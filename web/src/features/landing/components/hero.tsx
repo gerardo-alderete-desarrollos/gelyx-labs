@@ -17,6 +17,7 @@ export function Hero() {
           <a href="#servicios" className="text-muted-foreground hover:text-foreground">Servicios</a>
           <a href="#portafolio" className="text-muted-foreground hover:text-foreground">Portafolio</a>
           <a href="#precios" className="text-muted-foreground hover:text-foreground">Precios</a>
+          <a href="/cotizador" className="text-muted-foreground hover:text-foreground">Cotizador</a>
           <a href="#proceso" className="text-muted-foreground hover:text-foreground">Proceso</a>
           <a href="#cotizacion" className="text-muted-foreground hover:text-foreground">Cotización</a>
         </nav>

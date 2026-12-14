@@ -84,7 +84,7 @@ export function Pricing() {
                 <ul className="mt-6 flex-1 space-y-2 text-sm text-muted-foreground">
                   {p.features.map((f) => <li key={f} className="flex gap-2"><span className="text-[var(--brand-cyan)]">✓</span><span>{f}</span></li>)}
                 </ul>
-                <a href="#cotizador" className={`mt-6 inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium transition ${p.featured ? "bg-[var(--brand-gradient)] text-white hover:opacity-90" : "border border-border hover:bg-muted"}`}>
+                <a href="/cotizador" className={`mt-6 inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium transition ${p.featured ? "bg-[var(--brand-gradient)] text-white hover:opacity-90" : "border border-border hover:bg-muted"}`}>
                   {p.cta}
                 </a>
               </div>
