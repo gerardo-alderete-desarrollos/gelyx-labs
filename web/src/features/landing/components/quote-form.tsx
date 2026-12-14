@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -34,10 +34,11 @@ const projectTypes = [
 ];
 
 const budgets = [
-  "Menos de $5,000 MXN",
-  "$5,000 – $10,000 MXN",
-  "$10,000 – $25,000 MXN",
-  "$25,000 – $50,000 MXN",
+  "Menos de $3,000 MXN",
+  "$3,000 – $6,000 MXN",
+  "$6,000 – $10,000 MXN",
+  "$10,000 – $20,000 MXN",
+  "$20,000 – $50,000 MXN",
   "Más de $50,000 MXN",
   "Prefiero recibir propuesta",
 ];
@@ -48,6 +49,18 @@ export function QuoteForm() {
     resolver: zodResolver(schema),
     defaultValues: { name: "", email: "", phone: "", message: "", projectType: "", preferredContact: "whatsapp", meetingRequested: false },
   });
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const d = (e as CustomEvent<{ projectType?: string; budget?: string; message?: string }>).detail;
+      if (!d) return;
+      if (d.projectType) form.setValue("projectType", d.projectType, { shouldValidate: true });
+      if (d.budget) form.setValue("budget", d.budget);
+      if (d.message) form.setValue("message", d.message);
+    };
+    window.addEventListener("gelyx:quote", handler as EventListener);
+    return () => window.removeEventListener("gelyx:quote", handler as EventListener);
+  }, [form]);
 
   async function onSubmit(values: FormValues) {
     setPending(true);
@@ -98,10 +111,10 @@ export function QuoteForm() {
           </select>
           {err.projectType && <p className="mt-1 text-xs text-destructive">{err.projectType.message}</p>}
         </div>
-        <select className={selectCls} {...form.register("budget")}>
-          <option value="">Presupuesto estimado</option>
-          {budgets.map((b) => <option key={b} value={b}>{b}</option>)}
-        </select>
+        <Input placeholder="Presupuesto estimado (ej. $6,990 MXN)" list="budget-options" {...form.register("budget")} />
+        <datalist id="budget-options">
+          {budgets.map((b) => <option key={b} value={b} />)}
+        </datalist>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <select className={selectCls} {...form.register("timeline")}>
