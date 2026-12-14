@@ -39,7 +39,7 @@ export function CaseStudy() {
           </Reveal>
           <div className="relative h-80 overflow-hidden rounded-2xl border border-border bg-black">
             <img
-              src="https://image.thum.io/get/width/800/crop/600/noanimate/https://gymerup-web.vercel.app/"
+              src="/portfolio/gymerup.webp"
               alt="GymerUp preview"
               className="absolute inset-0 h-full w-full object-contain transition-transform duration-700"
               style={{ transform: `translateY(${offset}px) scale(1.05)` }}

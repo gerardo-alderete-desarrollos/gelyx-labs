@@ -8,13 +8,11 @@ type Project = {
   isFeatured: boolean;
 };
 
-const thumb = (u: string) => `https://image.thum.io/get/width/800/crop/600/noanimate/${u}`;
-
 const fallback = [
-  { id: "gymerup", name: "GymerUp", shortDescription: "Seguimiento de entrenamiento y ecosistema fitness.", url: "https://gymerup-web.vercel.app/", imageUrl: thumb("https://gymerup-web.vercel.app/"), category: "Fitness", isFeatured: true },
-  { id: "bookeritos", name: "Bookeritos", shortDescription: "Suscripción y gestión de libros infantiles.", url: "https://bookeritos-web-v2.vercel.app/", imageUrl: thumb("https://bookeritos-web-v2.vercel.app/"), category: "Educación", isFeatured: true },
-  { id: "cambiaeltrip", name: "Cambia el Trip", shortDescription: "Experiencias turísticas habilitadas por tecnología propia.", url: "https://cambiandoeltrip-web.vercel.app/", imageUrl: thumb("https://cambiandoeltrip-web.vercel.app/"), category: "Turismo", isFeatured: true },
-  { id: "contasync", name: "ContaSync", shortDescription: "Automatización contable y conciliación.", url: "https://contasync-web.vercel.app/", imageUrl: thumb("https://contasync-web.vercel.app/"), category: "Fintech", isFeatured: true },
+  { id: "gymerup", name: "GymerUp", shortDescription: "Seguimiento de entrenamiento y ecosistema fitness.", url: "https://gymerup-web.vercel.app/", imageUrl: "/portfolio/gymerup.webp", category: "Fitness", isFeatured: true },
+  { id: "bookeritos", name: "Bookeritos", shortDescription: "Suscripción y gestión de libros infantiles.", url: "https://bookeritos-web-v2.vercel.app/", imageUrl: "/portfolio/bookeritos.webp", category: "Educación", isFeatured: true },
+  { id: "cambiaeltrip", name: "Cambia el Trip", shortDescription: "Experiencias turísticas habilitadas por tecnología propia.", url: "https://cambiandoeltrip-web.vercel.app/", imageUrl: "/portfolio/trip.webp", category: "Turismo", isFeatured: true },
+  { id: "contasync", name: "ContaSync", shortDescription: "Automatización contable y conciliación.", url: "https://contasync-web.vercel.app/", imageUrl: "/portfolio/contasync.webp", category: "Fintech", isFeatured: true },
 ];
 
 import { Reveal } from "./reveal";
