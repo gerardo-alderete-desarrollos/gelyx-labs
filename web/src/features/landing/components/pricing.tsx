@@ -54,9 +54,9 @@ const plans = [
 ];
 
 const support = [
-  { name: "Esencial", price: "$490/mes", items: ["Revisión mensual de disponibilidad", "Revisión básica de funcionamiento", "1 hora de cambios menores", "Respuesta máx. 2 días hábiles"] },
-  { name: "Negocio", price: "$990/mes", items: ["Todo lo de Esencial", "Hasta 2 horas de modificaciones", "Actualización de textos e imágenes", "Respuesta máx. 1 día hábil"] },
-  { name: "Premium", price: "$1,990/mes", items: ["Todo lo de Negocio", "Hasta 5 horas de soporte/cambios", "Revisión técnica mensual", "Respuesta máx. 8 horas hábiles"] },
+  { name: "Esencial", price: "$490/mes", items: ["Revisión mensual de disponibilidad", "Revisión básica de funcionamiento", "1 hora de cambios menores", "Respaldo mensual", "Monitoreo de disponibilidad", "Actualizaciones de seguridad (plugins, núcleo y tema)", "Garantía de corrección de 90 días", "Respuesta máx. 2 días hábiles"] },
+  { name: "Negocio", price: "$890/mes", items: ["Todo lo de Esencial", "Hasta 2 horas de modificaciones", "Actualización de textos e imágenes", "Reporte mensual", "Respuesta máx. 1 día hábiles"] },
+  { name: "Premium", price: "$1,790/mes", items: ["Todo lo de Negocio", "Hasta 5 horas de soporte/cambios", "Revisión técnica mensual", "Reporte mensual", "Respuesta máx. 4 horas hábiles"] },
 ];
 
 export function Pricing() {
@@ -116,7 +116,7 @@ export function Pricing() {
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">* Precios antes de IVA. No incluyen dominio, hosting, correo empresarial, licencias de terceros, comisiones de pasarela, pauta, redacción/fotografía ni carga masiva, salvo indicación expresa. El dominio y las cuentas se recomiendan a nombre del cliente. 70% anticipo / 30% contra entrega. Garantía de 30 días por errores atribuibles al desarrollo. El precio final se confirma por escrito según alcance.</p>
+            <p className="mt-4 text-xs text-muted-foreground">* Precios antes de IVA. No incluyen hosting, correo empresarial, licencias de terceros, comisiones de pasarela, pauta, redacción/fotografía ni carga masiva, salvo indicación expresa. El dominio (.com / .com.mx) se puede agregar como extra opcional en el cotizador. Los planes de soporte incluyen respaldo mensual, monitoreo de disponibilidad y actualizaciones de seguridad (plugins, núcleo y tema); Negocio y Premium incluyen reporte mensual. La garantía de corrección de 90 días se aplica solo a las correcciones ya realizadas: durante ese periodo el plan Esencial de soporte permanece vigente. 70% anticipo / 30% contra entrega. Garantía de 30 días por errores atribuibles al desarrollo. El precio final se confirma por escrito según alcance.</p>
           </div>
         </Reveal>
       </div>

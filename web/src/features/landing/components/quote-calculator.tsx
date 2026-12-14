@@ -20,6 +20,8 @@ const extras = [
   { id: "wa", label: "Chat WhatsApp Pro / automatización", price: 1200 },
   { id: "catalog", label: "Carga extra de catálogo (+20 prod.)", price: 2000 },
   { id: "mantenimiento", label: "Plan mantenimiento (1er mes)", price: 490 },
+  { id: "dominio-com", label: "Dominio .com (primer año)", price: 230 },
+  { id: "dominio-commx", label: "Dominio .com.mx (primer año)", price: 345 },
 ];
 
 const fmt = (n: number) => n.toLocaleString("es-MX");
@@ -106,7 +108,7 @@ export function QuoteCalculator() {
               <button type="button" onClick={applyToForm} className="w-full rounded-full bg-[var(--brand-gradient)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90">Solicitar esta cotización</button>
               <a href={`https://wa.me/525562300984?text=${waText}`} target="_blank" rel="noreferrer" className="block w-full rounded-full border border-border px-5 py-3 text-center text-sm font-medium hover:bg-muted">Cotizar por WhatsApp</a>
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">* No incluye dominio, hosting, correo, licencias de terceros, comisiones de pasarela, pauta ni redacción/fotografía salvo que se agregue. 70% anticipo / 30% contra entrega. Garantía 30 días por errores atribuibles al desarrollo.</p>
+            <p className="mt-4 text-xs text-muted-foreground">* El dominio (.com / .com.mx) se puede agregar como extra opcional. No incluye hosting, correo, licencias de terceros, comisiones de pasarela, pauta ni redacción/fotografía salvo que se agregue. 70% anticipo / 30% contra entrega. Garantía 30 días por errores atribuibles al desarrollo.</p>
           </div>
         </div>
       </div>
