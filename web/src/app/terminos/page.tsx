@@ -76,6 +76,9 @@ export default function TermsPage() {
             <p className="mt-2">
               Salvo que se acuerde lo contrario, los desarrollos incluyen una garantía limitada (por ejemplo 30 días) para corregir errores atribuibles al desarrollo, sin cubrir cambios de alcance, nuevos requerimientos o fallas por terceros.
             </p>
+            <p className="mt-2">
+              Los planes de soporte y mantenimiento (Esencial, Negocio y Premium) incluyen respaldo mensual, monitoreo de disponibilidad y actualizaciones de seguridad de plugins, núcleo y tema; los planes Negocio y Premium incluyen además un reporte mensual. La garantía de corrección de 90 días se aplica a las correcciones ya realizadas: durante ese periodo el plan Esencial de soporte permanece vigente; una vez cumplido el plazo, el cliente deberá elegir un plan si desea continuar con soporte.
+            </p>
           </section>
 
           <section>

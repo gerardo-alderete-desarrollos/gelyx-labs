@@ -57,6 +57,7 @@ export default function PrivacyPage() {
               <li>Comunicarnos contigo por correo, teléfono o WhatsApp para dar seguimiento a tu proyecto.</li>
               <li>Agendar reuniones o llamadas cuando lo solicites.</li>
               <li>Prestar, administrar y dar soporte a los servicios contratados.</li>
+              <li>Brindar los planes de soporte y mantenimiento (Esencial, Negocio y Premium) contratados, con respaldo mensual, monitoreo de disponibilidad, actualizaciones de seguridad y reporte mensual en los niveles superiores.</li>
             </ul>
             <p className="mt-2">De manera secundaria, podemos usarlos para mejorar nuestro sitio y servicios. Si no deseas que se usen con fines secundarios, escríbenos a <a className="text-[var(--brand-cyan)] underline" href="mailto:gelyxlabs@gmail.com">gelyxlabs@gmail.com</a>.</p>
           </section>
