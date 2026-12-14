@@ -63,10 +63,25 @@ export function QuoteCalculator() {
   }
 
   function applyToForm() {
-    const extraNames = extras.filter((e) => selected.includes(e.id)).map((e) => e.label);
+    const selectedExtras = extras.filter((e) => selected.includes(e.id));
+    const extraNames = selectedExtras.map((e) => e.label);
+    const hasSupport = selected.some((x) => x === "plan-mensual" || x === "plan-anual");
     const detail = {
       projectType: pkgId,
       budget: `$${fmt(total)} MXN (estimado)`,
+      quote: {
+        packageId: pkg.id,
+        packageName: pkg.name,
+        basePrice: pkg.price,
+        extras: selectedExtras.map((e) => ({ id: e.id, label: e.label, price: e.price })),
+        scope: pkg.includes,
+        supportPlanId: hasSupport ? supportPlan.id : undefined,
+        supportPlanName: hasSupport ? supportPlan.name : undefined,
+        annualSupport: selected.includes("plan-anual") || undefined,
+        subtotal: total,
+        currency: "MXN",
+        generatedAt: new Date().toISOString(),
+      },
       message: `Cotización estimada desde el cotizador:\n- Paquete: ${pkg.name} (desde $${fmt(pkg.price)} MXN + IVA)\n- Extras: ${extraNames.length ? extraNames.join(", ") : "Ninguno"}\n- Total estimado: $${fmt(total)} MXN + IVA\n\nCuéntame más sobre mi proyecto: `,
     };
     window.dispatchEvent(new CustomEvent("gelyx:quote", { detail }));

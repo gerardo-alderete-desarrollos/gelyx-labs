@@ -47,5 +47,6 @@ public sealed class LeadsRepository : ILeadsRepository
     private static LeadDto Map(Lead l) => new(
         l.Id, l.Name, l.Email, l.Phone, l.Company, l.Service, l.Budget, l.Message,
         l.Status, l.Notes, l.CreatedAt, l.ContactedAt, l.RespondedAt, l.ResponseChannel,
-        l.ProjectType, l.Timeline, l.PreferredContact, l.MeetingRequested, l.MeetingAt, l.MeetingStatus, l.Source);
+        l.ProjectType, l.Timeline, l.PreferredContact, l.MeetingRequested, l.MeetingAt, l.MeetingStatus, l.Source,
+        l.QuoteJson, l.QuoteTotal, l.ResponseSubject, l.ResponseBody);
 }

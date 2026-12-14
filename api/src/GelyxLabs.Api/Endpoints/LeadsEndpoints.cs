@@ -18,12 +18,13 @@ public sealed class LeadsEndpoints : IEndpointGroup
         group.MapPut("{id:guid}", UpdateAsync).RequirePermission("leads.update");
         group.MapDelete("{id:guid}", DeleteAsync).RequirePermission("leads.delete");
         group.MapPost("{id:guid}/respond", RespondAsync).RequirePermission("leads.respond");
+        group.MapGet("{id:guid}/quote-template", GetQuoteTemplateAsync).RequirePermission("leads.read");
     }
 
     private static async Task<IResult> CreateAsync([FromBody] CreateLeadRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var command = new CreateLeadCommand(request.Name, request.Email, request.Phone, request.Company, request.Service, request.Budget, request.Message,
-            request.ProjectType, request.Timeline, request.PreferredContact, request.MeetingRequested, request.Source);
+            request.ProjectType, request.Timeline, request.PreferredContact, request.MeetingRequested, request.Source, request.Quote);
         var result = await dispatcher.Send(command, cancellationToken);
         return result.IsSuccess ? Results.Created($"/api/v1/leads/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
     }
@@ -60,11 +61,19 @@ public sealed class LeadsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> GetQuoteTemplateAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetQuoteTemplateQuery(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static IResult CreateProblemResult(Error error)
     {
         var statusCode = error.Code switch
         {
             "lead_not_found" => StatusCodes.Status404NotFound,
+            "lead_already_responded" => StatusCodes.Status409Conflict,
+            "lead_without_quote" => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status400BadRequest
         };
         return Results.Problem(statusCode: statusCode, title: error.Description,
@@ -74,6 +83,7 @@ public sealed class LeadsEndpoints : IEndpointGroup
 
 public sealed record CreateLeadRequest(
     string Name, string Email, string? Phone, string? Company, string? Service, string? Budget, string Message,
-    string? ProjectType = null, string? Timeline = null, string? PreferredContact = null, bool MeetingRequested = false, string? Source = null);
+    string? ProjectType = null, string? Timeline = null, string? PreferredContact = null, bool MeetingRequested = false, string? Source = null,
+    LeadQuoteDto? Quote = null);
 public sealed record UpdateLeadRequest(string Status, string? Notes, string? MeetingStatus = null, DateTimeOffset? MeetingAt = null);
 public sealed record RespondLeadRequest(string Channel, string? Subject, string? Body);

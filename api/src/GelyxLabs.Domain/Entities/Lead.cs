@@ -43,4 +43,12 @@ public class Lead
     public string? MeetingStatus { get; set; }
 
     public string? Source { get; set; }
+
+    public string? QuoteJson { get; set; }
+
+    public decimal? QuoteTotal { get; set; }
+
+    public string? ResponseSubject { get; set; }
+
+    public string? ResponseBody { get; set; }
 }

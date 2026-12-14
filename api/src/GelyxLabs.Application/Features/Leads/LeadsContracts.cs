@@ -14,7 +14,8 @@ public sealed record CreateLeadCommand(
     string? Timeline = null,
     string? PreferredContact = null,
     bool MeetingRequested = false,
-    string? Source = null) : ICommand<LeadDto>;
+    string? Source = null,
+    LeadQuoteDto? Quote = null) : ICommand<LeadDto>;
 
 public sealed record GetLeadsQuery(string? Status = null) : IQuery<IReadOnlyList<LeadDto>>;
 public sealed record GetLeadByIdQuery(Guid Id) : IQuery<LeadDto>;
@@ -30,6 +31,25 @@ public sealed record RespondLeadCommand(
     string Channel,
     string? Subject,
     string? Body) : ICommand<LeadDto>;
+
+public sealed record GetQuoteTemplateQuery(Guid Id) : IQuery<QuoteTemplateDto>;
+
+public sealed record QuoteItemDto(string Id, string Label, decimal Price);
+
+public sealed record LeadQuoteDto(
+    string? PackageId,
+    string? PackageName,
+    decimal BasePrice,
+    IReadOnlyList<QuoteItemDto>? Extras,
+    IReadOnlyList<string>? Scope,
+    string? SupportPlanId,
+    string? SupportPlanName,
+    bool? AnnualSupport,
+    decimal Subtotal,
+    string? Currency = "MXN",
+    DateTimeOffset? GeneratedAt = null);
+
+public sealed record QuoteTemplateDto(string Subject, string BodyText);
 
 public sealed record LeadDto(
     Guid Id,
@@ -52,7 +72,11 @@ public sealed record LeadDto(
     bool MeetingRequested,
     DateTimeOffset? MeetingAt,
     string? MeetingStatus,
-    string? Source);
+    string? Source,
+    string? QuoteJson = null,
+    decimal? QuoteTotal = null,
+    string? ResponseSubject = null,
+    string? ResponseBody = null);
 
 public interface ILeadsRepository
 {
@@ -68,4 +92,10 @@ public static class LeadsError
 {
     public static readonly GelyxLabs.Domain.Errors.Error NotFound =
         new("lead_not_found", "Lead was not found.");
+
+    public static readonly GelyxLabs.Domain.Errors.Error AlreadyResponded =
+        new("lead_already_responded", "This lead has already been responded to.");
+
+    public static readonly GelyxLabs.Domain.Errors.Error NoQuote =
+        new("lead_without_quote", "This lead has no quote selection to build a template from.");
 }

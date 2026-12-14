@@ -43,8 +43,17 @@ const budgets = [
   "Prefiero recibir propuesta",
 ];
 
+type QuotePayload = {
+  packageId?: string; packageName?: string; basePrice?: number;
+  extras?: { id: string; label: string; price: number }[];
+  scope?: string[];
+  supportPlanId?: string; supportPlanName?: string; annualSupport?: boolean;
+  subtotal?: number; currency?: string; generatedAt?: string;
+};
+
 export function QuoteForm() {
   const [pending, setPending] = useState(false);
+  const [quote, setQuote] = useState<QuotePayload | null>(null);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { name: "", email: "", phone: "", message: "", projectType: "", preferredContact: "whatsapp", meetingRequested: false },
@@ -52,11 +61,12 @@ export function QuoteForm() {
 
   useEffect(() => {
     const handler = (e: Event) => {
-      const d = (e as CustomEvent<{ projectType?: string; budget?: string; message?: string }>).detail;
+      const d = (e as CustomEvent<{ projectType?: string; budget?: string; message?: string; quote?: QuotePayload }>).detail;
       if (!d) return;
       if (d.projectType) form.setValue("projectType", d.projectType, { shouldValidate: true });
       if (d.budget) form.setValue("budget", d.budget);
       if (d.message) form.setValue("message", d.message);
+      setQuote(d.quote ?? null);
     };
     window.addEventListener("gelyx:quote", handler as EventListener);
     return () => window.removeEventListener("gelyx:quote", handler as EventListener);
@@ -68,7 +78,7 @@ export function QuoteForm() {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...values, source: "landing" }),
+        body: JSON.stringify({ ...values, source: "landing", quote }),
         signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw new Error("request_failed");

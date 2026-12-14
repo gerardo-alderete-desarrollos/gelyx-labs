@@ -37,7 +37,9 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
             MeetingRequested = command.MeetingRequested,
             MeetingStatus = command.MeetingRequested ? "requested" : null,
             Source = command.Source?.Trim() ?? "landing",
-            Status = "new"
+            Status = "new",
+            QuoteJson = command.Quote is null ? null : System.Text.Json.JsonSerializer.Serialize(command.Quote, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)),
+            QuoteTotal = command.Quote?.Subtotal
         };
         var dto = await _repository.AddAsync(lead, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -155,22 +157,39 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
     {
         var lead = await _repository.FindByIdAsync(command.Id, cancellationToken);
         if (lead is null) return Result.Failure<LeadDto>(LeadsError.NotFound);
+        if (lead.RespondedAt is not null) return Result.Failure<LeadDto>(LeadsError.AlreadyResponded);
 
+        var subject = command.Subject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
+        var body = command.Body ?? $"Hola {lead.Name},\n\nGracias por contactarnos. Te compartimos nuestra propuesta.\n\nSaludos,\nGELYX Labs";
         if (command.Channel == "email")
         {
-            var subject = command.Subject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
-            var body = command.Body ?? $"Hola {lead.Name},<br/><br/>Gracias por contactarnos. Adjuntamos nuestra propuesta.<br/><br/>Saludos,<br/>GELYX Labs";
-            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, body, "es"), cancellationToken);
+            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, QuoteTemplateBuilder.ToHtml(body), "es"), cancellationToken);
         }
 
         lead.Status = "responded";
         lead.RespondedAt = DateTimeOffset.UtcNow;
         lead.ResponseChannel = command.Channel;
+        lead.ResponseSubject = subject;
+        lead.ResponseBody = body;
         if (lead.ContactedAt is null) lead.ContactedAt = DateTimeOffset.UtcNow;
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("lead.responded", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["channel"] = command.Channel }, cancellationToken);
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The responded lead could not be loaded.");
         return Result.Success(dto);
+    }
+}
+
+public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuery, QuoteTemplateDto>
+{
+    private readonly ILeadsRepository _repository;
+    public GetQuoteTemplateHandler(ILeadsRepository repository) => _repository = repository;
+    public async Task<Result<QuoteTemplateDto>> Handle(GetQuoteTemplateQuery query, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindByIdAsync(query.Id, cancellationToken);
+        if (lead is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NotFound);
+        var quote = QuoteTemplateBuilder.ParseQuote(lead.QuoteJson);
+        if (quote is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NoQuote);
+        return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote));
     }
 }

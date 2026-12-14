@@ -23,8 +23,27 @@ type Lead = {
   meetingAt?: string | null;
   meetingStatus?: string | null;
   source?: string | null;
+  respondedAt?: string | null;
+  responseChannel?: string | null;
+  responseSubject?: string | null;
+  responseBody?: string | null;
+  quoteJson?: string | null;
+  quoteTotal?: number | null;
   createdAt: string;
 };
+
+type QuoteSummary = {
+  packageName?: string; basePrice?: number;
+  extras?: { label: string; price: number }[];
+  supportPlanName?: string; annualSupport?: boolean; subtotal?: number;
+};
+
+const fmt = (n: number) => n.toLocaleString("es-MX");
+
+function parseQuote(json?: string | null): QuoteSummary | null {
+  if (!json) return null;
+  try { return JSON.parse(json) as QuoteSummary; } catch { return null; }
+}
 
 const statusLabels: Record<string, string> = { new: "Nuevo", contacted: "Contactado", quoted: "Cotizado", responded: "Respondido", closed: "Cerrado" };
 const meetingLabels: Record<string, string> = { requested: "Solicitada", scheduled: "Agendada", done: "Realizada", cancelled: "Cancelada" };
@@ -54,8 +73,18 @@ export function LeadsPage() {
     setMeetingStatus(lead.meetingStatus ?? (lead.meetingRequested ? "requested" : ""));
     setMeetingAt(lead.meetingAt ? lead.meetingAt.slice(0, 16) : "");
     const kind = projectLabels[lead.projectType ?? ""] ?? lead.service ?? "desarrollo";
-    setSubject(`Cotización GELYX Labs - ${kind}`);
-    setBody(`Hola ${lead.name},\n\nGracias por contactarnos en GELYX Labs. Revisamos tu solicitud para ${kind}.\n\n[Incluye aquí la propuesta / precio / alcance]\n\nSi te parece, podemos agendar una breve reunión para revisar tu proyecto.\n\nSaludos,\nGELYX Labs`);
+    setSubject(lead.responseSubject ?? `Cotización GELYX Labs - ${kind}`);
+    setBody(lead.responseBody ?? `Hola ${lead.name},\n\nGracias por contactarnos en GELYX Labs. Revisamos tu solicitud para ${kind}.\n\n[Incluye aquí la propuesta / precio / alcance]\n\nSi te parece, podemos agendar una breve reunión para revisar tu proyecto.\n\nSaludos,\nGELYX Labs`);
+    if (lead.quoteJson) {
+      fetch(`/api/leads/${lead.id}/quote-template`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((t: { subject?: string; bodyText?: string } | null) => {
+          if (!t) return;
+          setSubject((prev) => (prev.startsWith("Cotización GELYX Labs - ") ? t.subject ?? prev : prev));
+          setBody((prev) => (prev.includes("[Incluye aquí") ? t.bodyText ?? prev : prev));
+        })
+        .catch(() => {});
+    }
   }
 
   async function save() {
@@ -77,7 +106,7 @@ export function LeadsPage() {
       const url = phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`;
       window.open(url, "_blank");
       await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "whatsapp", subject, body }) });
-      notify.success("WhatsApp abierto"); load(); return;
+      notify.success("WhatsApp abierto"); load(); setSelected(null); return;
     }
     const res = await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "email", subject, body }) });
     if (res.ok) { notify.success("Correo enviado"); load(); setSelected(null); }
@@ -143,6 +172,22 @@ export function LeadsPage() {
           </div>
           <div className="rounded-xl bg-muted/40 p-4 text-sm whitespace-pre-wrap">{selected.message}</div>
 
+          {(() => {
+            const q = parseQuote(selected.quoteJson);
+            if (!q) return null;
+            return (
+              <div className="rounded-xl border border-border p-4">
+                <h3 className="font-heading text-sm font-semibold">Selección del cotizador</h3>
+                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                  {q.packageName && <li>• Paquete: {q.packageName} (${fmt(q.basePrice ?? 0)})</li>}
+                  {(q.extras ?? []).map((e) => <li key={e.label}>• Extra: {e.label} (${fmt(e.price)})</li>)}
+                  {q.supportPlanName && <li>• {q.annualSupport ? "Soporte anual" : "Soporte mensual"}: {q.supportPlanName}</li>}
+                  {q.subtotal != null && <li className="font-medium text-foreground">• Total estimado: ${fmt(q.subtotal)} MXN + IVA</li>}
+                </ul>
+              </div>
+            );
+          })()}
+
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-sm">
               <span className="mb-1 block text-muted-foreground">Estado del lead</span>
@@ -175,15 +220,27 @@ export function LeadsPage() {
 
           <Button onClick={save}>Guardar seguimiento</Button>
 
-          <div className="border-t border-border pt-4 space-y-3">
-            <h3 className="font-heading text-sm font-semibold">Responder cotización</h3>
-            <Input placeholder="Asunto" value={subject} onChange={(e) => setSubject(e.target.value)} />
-            <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
-            <div className="flex gap-3">
-              <Button onClick={() => respond("email")}>Enviar por correo</Button>
-              <Button variant="outline" onClick={() => respond("whatsapp")}>Abrir WhatsApp</Button>
+          {selected.respondedAt ? (
+            <div className="border-t border-border pt-4 space-y-2">
+              <h3 className="font-heading text-sm font-semibold">Cotización enviada</h3>
+              <p className="text-sm text-muted-foreground">
+                Enviada el {new Date(selected.respondedAt).toLocaleString("es-MX")} por {selected.responseChannel === "email" ? "correo" : "WhatsApp"}.
+              </p>
+              {selected.responseSubject && <p className="text-sm font-medium">{selected.responseSubject}</p>}
+              {selected.responseBody && <div className="max-h-60 overflow-auto rounded-xl bg-muted/40 p-4 text-sm whitespace-pre-wrap">{selected.responseBody}</div>}
             </div>
-          </div>
+          ) : (
+            <div className="border-t border-border pt-4 space-y-3">
+              <h3 className="font-heading text-sm font-semibold">Responder cotización</h3>
+              <p className="text-xs text-muted-foreground">La plantilla se genera según la selección del cotizador; puedes ajustarla antes de enviar. Una vez enviada, ya no se puede volver a responder.</p>
+              <Input placeholder="Asunto" value={subject} onChange={(e) => setSubject(e.target.value)} />
+              <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs" rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
+              <div className="flex gap-3">
+                <Button onClick={() => respond("email")}>Enviar por correo</Button>
+                <Button variant="outline" onClick={() => respond("whatsapp")}>Abrir WhatsApp</Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

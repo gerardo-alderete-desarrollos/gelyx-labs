@@ -27,6 +27,10 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.Property(l => l.PreferredContact).HasMaxLength(50);
         builder.Property(l => l.MeetingStatus).HasMaxLength(50);
         builder.Property(l => l.Source).HasMaxLength(100);
+        builder.Property(l => l.QuoteJson).HasColumnType("jsonb");
+        builder.Property(l => l.QuoteTotal).HasPrecision(12, 2);
+        builder.Property(l => l.ResponseSubject).HasMaxLength(300);
+        builder.Property(l => l.ResponseBody);
         builder.Property(l => l.CreatedAt).IsRequired();
 
         builder.HasIndex(l => l.Email);
