@@ -68,7 +68,7 @@ export function ChangePasswordForm() {
           {fieldErrors[name] && <p className="text-sm text-destructive">{validation(fieldErrors[name]?.message ?? "requiredPassword")}</p>}
         </div>
       ))}
-      <p className="text-xs text-muted-foreground">{t("minimumLength")}</p>
+      <p className="text-xs text-muted-foreground">{t("minimumLength")} (mín. 10, mayúscula, minúscula y número)</p>
       <Button type="submit" disabled={isSubmitting}>{isSubmitting ? t("submitting") : t("submit")}</Button>
     </form>
   );

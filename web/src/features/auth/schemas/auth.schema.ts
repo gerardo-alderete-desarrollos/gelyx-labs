@@ -13,8 +13,11 @@ export const changePasswordSchema = z
     currentPassword: z.string().min(1, "requiredCurrentPassword"),
     newPassword: z
       .string()
-      .min(8, "passwordTooShort")
-      .max(128, "passwordTooLong"),
+      .min(10, "passwordTooShort")
+      .max(128, "passwordTooLong")
+      .regex(/[A-Z]/, "passwordRequiresUppercase")
+      .regex(/[a-z]/, "passwordRequiresLowercase")
+      .regex(/[0-9]/, "passwordRequiresDigit"),
     confirmPassword: z.string().min(1, "requiredConfirmPassword"),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {
@@ -31,5 +34,11 @@ export const forgotPasswordSchema = z.object({
 export const resetPasswordSchema = z.object({
   email: z.email("invalidEmail"),
   token: z.string().min(1, "invalidResetLink"),
-  newPassword: z.string().min(8, "passwordTooShort"),
+  newPassword: z
+    .string()
+    .min(10, "passwordTooShort")
+    .max(128, "passwordTooLong")
+    .regex(/[A-Z]/, "passwordRequiresUppercase")
+    .regex(/[a-z]/, "passwordRequiresLowercase")
+    .regex(/[0-9]/, "passwordRequiresDigit"),
 });
