@@ -11,13 +11,13 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
 {
     private readonly ILeadsRepository _repository;
     private readonly IAuditLogger _auditLogger;
-    private readonly IEmailSender _emailSender;
+    private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
-    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailSender emailSender, IConfiguration configuration)
+    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue, IConfiguration configuration)
     {
         _repository = repository;
         _auditLogger = auditLogger;
-        _emailSender = emailSender;
+        _emailQueue = emailQueue;
         _configuration = configuration;
     }
     public async Task<Result<LeadDto>> Handle(CreateLeadCommand command, CancellationToken cancellationToken)
@@ -63,7 +63,7 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
                 """;
             try
             {
-                await _emailSender.SendAsync(new EmailMessage(notifyTo, subject, body, "es"), cancellationToken);
+                await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, subject, body, "es"), cancellationToken);
             }
             catch
             {

@@ -56,6 +56,7 @@ export function QuoteForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...values, source: "landing" }),
+        signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw new Error("request_failed");
       notify.success("¡Gracias! Recibimos tu solicitud. Te contactaremos en menos de 24 horas hábiles.");

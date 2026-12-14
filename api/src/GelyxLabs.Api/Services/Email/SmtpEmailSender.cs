@@ -15,7 +15,8 @@ public sealed class SmtpEmailSender : IEmailSender
     {
         using var client = new SmtpClient(_options.SmtpHost!, _options.SmtpPort)
         {
-            EnableSsl = _options.SmtpUseSsl
+            EnableSsl = _options.SmtpUseSsl,
+            Timeout = 15000
         };
         if (!string.IsNullOrWhiteSpace(_options.SmtpUserName))
         {
