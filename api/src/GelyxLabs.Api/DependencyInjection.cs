@@ -20,6 +20,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddHttpClient<ResendEmailSender>(client => client.BaseAddress = new Uri("https://api.resend.com/"));
+        services.AddHttpClient<GmailApiEmailSender>();
         services.AddScoped<SmtpEmailSender>();
         services.AddScoped<LoggingEmailSender>();
         services.AddScoped<IEmailSender>(serviceProvider =>
@@ -29,6 +30,7 @@ public static class DependencyInjection
             {
                 "resend" => serviceProvider.GetRequiredService<ResendEmailSender>(),
                 "smtp" => serviceProvider.GetRequiredService<SmtpEmailSender>(),
+                "gmailapi" => serviceProvider.GetRequiredService<GmailApiEmailSender>(),
                 _ => serviceProvider.GetRequiredService<LoggingEmailSender>()
             };
         });

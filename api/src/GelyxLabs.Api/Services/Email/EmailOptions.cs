@@ -12,4 +12,10 @@ public sealed class EmailOptions
     public bool SmtpUseSsl { get; set; } = true;
     public string? SmtpUserName { get; set; }
     public string? SmtpPassword { get; set; }
+
+    // Gmail API (OAuth2) - works over HTTPS (no SMTP ports needed)
+    public string? GmailAccount { get; set; }
+    public string? GmailClientId { get; set; }
+    public string? GmailClientSecret { get; set; }
+    public string? GmailRefreshToken { get; set; }
 }
