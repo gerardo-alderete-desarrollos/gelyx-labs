@@ -9,14 +9,21 @@ public sealed record CreateLeadCommand(
     string? Company,
     string? Service,
     string? Budget,
-    string Message) : ICommand<LeadDto>;
+    string Message,
+    string? ProjectType = null,
+    string? Timeline = null,
+    string? PreferredContact = null,
+    bool MeetingRequested = false,
+    string? Source = null) : ICommand<LeadDto>;
 
 public sealed record GetLeadsQuery(string? Status = null) : IQuery<IReadOnlyList<LeadDto>>;
 public sealed record GetLeadByIdQuery(Guid Id) : IQuery<LeadDto>;
 public sealed record UpdateLeadCommand(
     Guid Id,
     string Status,
-    string? Notes) : ICommand<LeadDto>;
+    string? Notes,
+    string? MeetingStatus = null,
+    DateTimeOffset? MeetingAt = null) : ICommand<LeadDto>;
 public sealed record DeleteLeadCommand(Guid Id) : ICommand;
 public sealed record RespondLeadCommand(
     Guid Id,
@@ -38,7 +45,14 @@ public sealed record LeadDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ContactedAt,
     DateTimeOffset? RespondedAt,
-    string? ResponseChannel);
+    string? ResponseChannel,
+    string? ProjectType,
+    string? Timeline,
+    string? PreferredContact,
+    bool MeetingRequested,
+    DateTimeOffset? MeetingAt,
+    string? MeetingStatus,
+    string? Source);
 
 public interface ILeadsRepository
 {

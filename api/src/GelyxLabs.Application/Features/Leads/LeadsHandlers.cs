@@ -5,15 +5,20 @@ using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
+using Microsoft.Extensions.Configuration;
 
 public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadDto>
 {
     private readonly ILeadsRepository _repository;
     private readonly IAuditLogger _auditLogger;
-    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger)
+    private readonly IEmailSender _emailSender;
+    private readonly IConfiguration _configuration;
+    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailSender emailSender, IConfiguration configuration)
     {
         _repository = repository;
         _auditLogger = auditLogger;
+        _emailSender = emailSender;
+        _configuration = configuration;
     }
     public async Task<Result<LeadDto>> Handle(CreateLeadCommand command, CancellationToken cancellationToken)
     {
@@ -21,16 +26,51 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
         {
             Name = command.Name.Trim(),
             Email = command.Email.Trim(),
-            Phone = command.Phone,
-            Company = command.Company,
-            Service = command.Service,
-            Budget = command.Budget,
+            Phone = command.Phone?.Trim(),
+            Company = command.Company?.Trim(),
+            Service = command.Service?.Trim(),
+            Budget = command.Budget?.Trim(),
             Message = command.Message.Trim(),
+            ProjectType = command.ProjectType?.Trim(),
+            Timeline = command.Timeline?.Trim(),
+            PreferredContact = command.PreferredContact?.Trim(),
+            MeetingRequested = command.MeetingRequested,
+            MeetingStatus = command.MeetingRequested ? "requested" : null,
+            Source = command.Source?.Trim() ?? "landing",
             Status = "new"
         };
         var dto = await _repository.AddAsync(lead, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
-        await _auditLogger.LogAsync("lead.created", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["email"] = lead.Email }, cancellationToken);
+        await _auditLogger.LogAsync("lead.created", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["email"] = lead.Email, ["projectType"] = lead.ProjectType }, cancellationToken);
+
+        var notifyTo = _configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var subject = $"Nuevo lead: {lead.Name} - {lead.ProjectType ?? lead.Service ?? "cotización"}";
+            var meeting = lead.MeetingRequested ? "Sí" : "No";
+            var body = $"""
+                <h2>Nuevo contacto desde la landing</h2>
+                <p><strong>Nombre:</strong> {System.Net.WebUtility.HtmlEncode(lead.Name)}</p>
+                <p><strong>Correo:</strong> {System.Net.WebUtility.HtmlEncode(lead.Email)}</p>
+                <p><strong>Teléfono:</strong> {System.Net.WebUtility.HtmlEncode(lead.Phone ?? "-")}</p>
+                <p><strong>Empresa:</strong> {System.Net.WebUtility.HtmlEncode(lead.Company ?? "-")}</p>
+                <p><strong>Tipo de proyecto:</strong> {System.Net.WebUtility.HtmlEncode(lead.ProjectType ?? "-")}</p>
+                <p><strong>Presupuesto:</strong> {System.Net.WebUtility.HtmlEncode(lead.Budget ?? "-")}</p>
+                <p><strong>Timeline:</strong> {System.Net.WebUtility.HtmlEncode(lead.Timeline ?? "-")}</p>
+                <p><strong>Contacto preferido:</strong> {System.Net.WebUtility.HtmlEncode(lead.PreferredContact ?? "-")}</p>
+                <p><strong>Solicita reunión:</strong> {meeting}</p>
+                <p><strong>Mensaje:</strong><br/>{System.Net.WebUtility.HtmlEncode(lead.Message).Replace("\n", "<br/>")}</p>
+                """;
+            try
+            {
+                await _emailSender.SendAsync(new EmailMessage(notifyTo, subject, body, "es"), cancellationToken);
+            }
+            catch
+            {
+                // Do not fail lead capture if notification email fails.
+            }
+        }
+
         return Result.Success(dto);
     }
 }
@@ -69,9 +109,11 @@ public sealed class UpdateLeadHandler : ICommandHandler<UpdateLeadCommand, LeadD
         if (lead is null) return Result.Failure<LeadDto>(LeadsError.NotFound);
         lead.Status = command.Status;
         lead.Notes = command.Notes;
+        if (command.MeetingStatus is not null) lead.MeetingStatus = command.MeetingStatus;
+        if (command.MeetingAt.HasValue) lead.MeetingAt = command.MeetingAt;
         if (command.Status != "new" && lead.ContactedAt is null) lead.ContactedAt = DateTimeOffset.UtcNow;
         await _repository.SaveChangesAsync(cancellationToken);
-        await _auditLogger.LogAsync("lead.updated", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["status"] = lead.Status }, cancellationToken);
+        await _auditLogger.LogAsync("lead.updated", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["status"] = lead.Status, ["meetingStatus"] = lead.MeetingStatus }, cancellationToken);
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The updated lead could not be loaded.");
         return Result.Success(dto);
@@ -116,7 +158,7 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
 
         if (command.Channel == "email")
         {
-            var subject = command.Subject ?? $"Cotización GELYX Labs - {lead.Service ?? "desarrollo"}";
+            var subject = command.Subject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
             var body = command.Body ?? $"Hola {lead.Name},<br/><br/>Gracias por contactarnos. Adjuntamos nuestra propuesta.<br/><br/>Saludos,<br/>GELYX Labs";
             await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, body, "es"), cancellationToken);
         }

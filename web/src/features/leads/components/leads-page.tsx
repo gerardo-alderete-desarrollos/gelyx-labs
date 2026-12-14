@@ -16,13 +16,27 @@ type Lead = {
   message: string;
   status: string;
   notes?: string | null;
+  projectType?: string | null;
+  timeline?: string | null;
+  preferredContact?: string | null;
+  meetingRequested?: boolean;
+  meetingAt?: string | null;
+  meetingStatus?: string | null;
+  source?: string | null;
+  createdAt: string;
 };
+
+const statusLabels: Record<string, string> = { new: "Nuevo", contacted: "Contactado", quoted: "Cotizado", responded: "Respondido", closed: "Cerrado" };
+const meetingLabels: Record<string, string> = { requested: "Solicitada", scheduled: "Agendada", done: "Realizada", cancelled: "Cancelada" };
+const projectLabels: Record<string, string> = { landing: "Landing page", web: "Sitio web", ecommerce: "Tienda en línea", sistema: "Sistema a la medida", app: "App / producto", otro: "Otro" };
 
 export function LeadsPage() {
   const [items, setItems] = useState<Lead[]>([]);
   const [selected, setSelected] = useState<Lead | null>(null);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState("new");
+  const [meetingStatus, setMeetingStatus] = useState("");
+  const [meetingAt, setMeetingAt] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
 
@@ -31,21 +45,17 @@ export function LeadsPage() {
     if (res.ok) setItems(await res.json());
   }
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/leads")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => { if (active) setItems(data); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
+  useEffect(() => { load().catch(() => {}); }, []);
 
   function open(lead: Lead) {
     setSelected(lead);
     setNotes(lead.notes ?? "");
     setStatus(lead.status);
-    setSubject(`Cotización GELYX Labs - ${lead.service ?? "desarrollo"}`);
-    setBody(`Hola ${lead.name},\n\nGracias por contactarnos. Adjuntamos nuestra propuesta.\n\nSaludos,\nGELYX Labs`);
+    setMeetingStatus(lead.meetingStatus ?? (lead.meetingRequested ? "requested" : ""));
+    setMeetingAt(lead.meetingAt ? lead.meetingAt.slice(0, 16) : "");
+    const kind = projectLabels[lead.projectType ?? ""] ?? lead.service ?? "desarrollo";
+    setSubject(`Cotización GELYX Labs - ${kind}`);
+    setBody(`Hola ${lead.name},\n\nGracias por contactarnos en GELYX Labs. Revisamos tu solicitud para ${kind}.\n\n[Incluye aquí la propuesta / precio / alcance]\n\nSi te parece, podemos agendar una breve reunión para revisar tu proyecto.\n\nSaludos,\nGELYX Labs`);
   }
 
   async function save() {
@@ -53,7 +63,7 @@ export function LeadsPage() {
     const res = await fetch(`/api/leads/${selected.id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, notes }),
+      body: JSON.stringify({ status, notes, meetingStatus: meetingStatus || null, meetingAt: meetingAt ? new Date(meetingAt).toISOString() : null }),
     });
     if (res.ok) { notify.success("Lead actualizado"); load(); setSelected(null); }
     else notify.error("No se pudo actualizar");
@@ -64,37 +74,30 @@ export function LeadsPage() {
     if (channel === "whatsapp") {
       const phone = (selected.phone ?? "").replace(/\D/g, "");
       const text = encodeURIComponent(body);
-      const url = phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+      const url = phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`;
       window.open(url, "_blank");
-      // mark responded
-      await fetch(`/api/leads/${selected.id}/respond`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel: "whatsapp", subject, body }),
-      });
-      notify.success("WhatsApp abierto");
-      load();
-      return;
+      await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "whatsapp", subject, body }) });
+      notify.success("WhatsApp abierto"); load(); return;
     }
-    const res = await fetch(`/api/leads/${selected.id}/respond`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ channel: "email", subject, body }),
-    });
+    const res = await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "email", subject, body }) });
     if (res.ok) { notify.success("Correo enviado"); load(); setSelected(null); }
     else notify.error("No se pudo enviar el correo");
   }
 
   return (
     <div className="space-y-6">
-      <h1 className="font-heading text-2xl font-bold">Leads / Cotizaciones</h1>
+      <div>
+        <h1 className="font-heading text-2xl font-bold">Leads / Cotizaciones</h1>
+        <p className="text-sm text-muted-foreground">Contactos recibidos desde la landing. Da seguimiento, agenda reunión y responde.</p>
+      </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40">
             <tr>
               <th className="px-4 py-3 text-left">Nombre</th>
-              <th className="px-4 py-3 text-left">Correo</th>
-              <th className="px-4 py-3 text-left">Servicio</th>
+              <th className="px-4 py-3 text-left">Contacto</th>
+              <th className="px-4 py-3 text-left">Proyecto</th>
+              <th className="px-4 py-3 text-left">Reunión</th>
               <th className="px-4 py-3 text-left">Estado</th>
               <th className="px-4 py-3 text-left">Acciones</th>
             </tr>
@@ -102,45 +105,80 @@ export function LeadsPage() {
           <tbody>
             {items.map((l) => (
               <tr key={l.id} className="border-b border-border/60">
-                <td className="px-4 py-3">{l.name}</td>
-                <td className="px-4 py-3">{l.email}</td>
-                <td className="px-4 py-3">{l.service ?? "-"}</td>
-                <td className="px-4 py-3">{l.status}</td>
                 <td className="px-4 py-3">
-                  <Button size="sm" variant="outline" onClick={() => open(l)}>Ver</Button>
+                  <div className="font-medium">{l.name}</div>
+                  <div className="text-xs text-muted-foreground">{l.company || "-"}</div>
                 </td>
+                <td className="px-4 py-3">
+                  <div>{l.email}</div>
+                  <div className="text-xs text-muted-foreground">{l.phone || "-"}</div>
+                </td>
+                <td className="px-4 py-3">{projectLabels[l.projectType ?? ""] ?? l.service ?? "-"}</td>
+                <td className="px-4 py-3">{l.meetingRequested ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">{meetingLabels[l.meetingStatus ?? "requested"] ?? "Solicitada"}</span> : <span className="text-muted-foreground">-</span>}</td>
+                <td className="px-4 py-3"><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{statusLabels[l.status] ?? l.status}</span></td>
+                <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={() => open(l)}>Ver</Button></td>
               </tr>
             ))}
+            {items.length === 0 && <tr><td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>Aún no hay leads.</td></tr>}
           </tbody>
         </table>
       </div>
 
       {selected && (
         <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
-          <h2 className="font-heading text-lg font-semibold">{selected.name}</h2>
-          <p className="text-sm text-muted-foreground">{selected.email} {selected.phone ? `· ${selected.phone}` : ""}</p>
-          <p className="text-sm">{selected.message}</p>
-          <div className="grid gap-3 md:grid-cols-2">
-            <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="new">Nuevo</option>
-              <option value="contacted">Contactado</option>
-              <option value="quoted">Cotizado</option>
-              <option value="responded">Respondido</option>
-              <option value="closed">Cerrado</option>
-            </select>
-            <Input placeholder="Notas" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="font-heading text-lg font-semibold">{selected.name}</h2>
+              <p className="text-sm text-muted-foreground">{selected.email} {selected.phone ? `· ${selected.phone}` : ""} {selected.company ? `· ${selected.company}` : ""}</p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>Cerrar</Button>
           </div>
-          <Button onClick={save}>Guardar estado</Button>
+          <div className="grid gap-3 text-sm md:grid-cols-2">
+            <div><span className="text-muted-foreground">Proyecto:</span> {projectLabels[selected.projectType ?? ""] ?? "-"}</div>
+            <div><span className="text-muted-foreground">Presupuesto:</span> {selected.budget ?? "-"}</div>
+            <div><span className="text-muted-foreground">Timeline:</span> {selected.timeline ?? "-"}</div>
+            <div><span className="text-muted-foreground">Contacto preferido:</span> {selected.preferredContact ?? "-"}</div>
+            <div><span className="text-muted-foreground">Fuente:</span> {selected.source ?? "-"}</div>
+            <div><span className="text-muted-foreground">Fecha:</span> {new Date(selected.createdAt).toLocaleString("es-MX")}</div>
+          </div>
+          <div className="rounded-xl bg-muted/40 p-4 text-sm whitespace-pre-wrap">{selected.message}</div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="text-sm">
+              <span className="mb-1 block text-muted-foreground">Estado del lead</span>
+              <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="new">Nuevo</option><option value="contacted">Contactado</option><option value="quoted">Cotizado</option><option value="responded">Respondido</option><option value="closed">Cerrado</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block text-muted-foreground">Notas internas</span>
+              <Input placeholder="Notas" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </label>
+          </div>
+
+          <div className="rounded-xl border border-border p-4 space-y-3">
+            <h3 className="font-heading text-sm font-semibold">Seguimiento de reunión</h3>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Estado de reunión</span>
+                <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={meetingStatus} onChange={(e) => setMeetingStatus(e.target.value)}>
+                  <option value="">Sin reunión</option><option value="requested">Solicitada</option><option value="scheduled">Agendada</option><option value="done">Realizada</option><option value="cancelled">Cancelada</option>
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Fecha/hora de reunión</span>
+                <Input type="datetime-local" value={meetingAt} onChange={(e) => setMeetingAt(e.target.value)} />
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">Tip: agenda en Google Calendar y pega aquí la fecha para dar seguimiento.</p>
+          </div>
+
+          <Button onClick={save}>Guardar seguimiento</Button>
 
           <div className="border-t border-border pt-4 space-y-3">
             <h3 className="font-heading text-sm font-semibold">Responder cotización</h3>
             <Input placeholder="Asunto" value={subject} onChange={(e) => setSubject(e.target.value)} />
-            <textarea
-              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs"
-              rows={5}
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-            />
+            <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
             <div className="flex gap-3">
               <Button onClick={() => respond("email")}>Enviar por correo</Button>
               <Button variant="outline" onClick={() => respond("whatsapp")}>Abrir WhatsApp</Button>

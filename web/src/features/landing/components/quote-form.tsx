@@ -11,18 +11,43 @@ import { notify } from "@/lib/notify";
 const schema = z.object({
   name: z.string().min(2, "Nombre requerido"),
   email: z.string().email("Correo inválido"),
-  phone: z.string().optional(),
+  phone: z.string().min(8, "Teléfono requerido (WhatsApp)"),
   company: z.string().optional(),
+  projectType: z.string().min(1, "Selecciona un tipo de proyecto"),
   service: z.string().optional(),
   budget: z.string().optional(),
-  message: z.string().min(10, "Cuéntanos un poco más"),
+  timeline: z.string().optional(),
+  preferredContact: z.string().optional(),
+  meetingRequested: z.boolean().optional(),
+  message: z.string().min(10, "Cuéntanos un poco más sobre tu proyecto"),
 });
 
 type FormValues = z.infer<typeof schema>;
 
+const projectTypes = [
+  { value: "landing", label: "Landing page" },
+  { value: "web", label: "Sitio web / corporativo" },
+  { value: "ecommerce", label: "Tienda en línea" },
+  { value: "sistema", label: "Sistema a la medida" },
+  { value: "app", label: "App / producto digital" },
+  { value: "otro", label: "Otro / no estoy seguro" },
+];
+
+const budgets = [
+  "Menos de $5,000 MXN",
+  "$5,000 – $10,000 MXN",
+  "$10,000 – $25,000 MXN",
+  "$25,000 – $50,000 MXN",
+  "Más de $50,000 MXN",
+  "Prefiero recibir propuesta",
+];
+
 export function QuoteForm() {
   const [pending, setPending] = useState(false);
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", message: "" } });
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { name: "", email: "", phone: "", message: "", projectType: "", preferredContact: "whatsapp", meetingRequested: false },
+  });
 
   async function onSubmit(values: FormValues) {
     setPending(true);
@@ -30,50 +55,85 @@ export function QuoteForm() {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, source: "landing" }),
       });
       if (!res.ok) throw new Error("request_failed");
-      notify.success("¡Gracias! Te contactaremos pronto.");
-      form.reset();
+      notify.success("¡Gracias! Recibimos tu solicitud. Te contactaremos en menos de 24 horas hábiles.");
+      form.reset({ name: "", email: "", phone: "", company: "", projectType: "", service: "", budget: "", timeline: "", preferredContact: "whatsapp", meetingRequested: false, message: "" });
     } catch {
-      notify.error("No se pudo enviar la solicitud. Intenta de nuevo.");
+      notify.error("No se pudo enviar la solicitud. Intenta de nuevo o escríbenos por WhatsApp.");
     } finally {
       setPending(false);
     }
   }
 
+  const err = form.formState.errors;
+  const selectCls = "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 rounded-2xl border border-border bg-card p-6">
       <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <Input placeholder="Nombre" {...form.register("name")} />
-          {form.formState.errors.name && <p className="mt-1 text-xs text-destructive">{form.formState.errors.name.message}</p>}
+          <Input placeholder="Nombre completo *" {...form.register("name")} />
+          {err.name && <p className="mt-1 text-xs text-destructive">{err.name.message}</p>}
         </div>
         <div>
-          <Input placeholder="Correo" type="email" {...form.register("email")} />
-          {form.formState.errors.email && <p className="mt-1 text-xs text-destructive">{form.formState.errors.email.message}</p>}
+          <Input placeholder="Correo *" type="email" {...form.register("email")} />
+          {err.email && <p className="mt-1 text-xs text-destructive">{err.email.message}</p>}
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <Input placeholder="Teléfono (opcional)" {...form.register("phone")} />
+        <div>
+          <Input placeholder="WhatsApp / Teléfono *" {...form.register("phone")} />
+          {err.phone && <p className="mt-1 text-xs text-destructive">{err.phone.message}</p>}
+        </div>
         <Input placeholder="Empresa (opcional)" {...form.register("company")} />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <Input placeholder="Servicio de interés" {...form.register("service")} />
-        <Input placeholder="Presupuesto estimado" {...form.register("budget")} />
+        <div>
+          <select className={selectCls} {...form.register("projectType")}>
+            <option value="">Tipo de proyecto *</option>
+            {projectTypes.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+          {err.projectType && <p className="mt-1 text-xs text-destructive">{err.projectType.message}</p>}
+        </div>
+        <select className={selectCls} {...form.register("budget")}>
+          <option value="">Presupuesto estimado</option>
+          {budgets.map((b) => <option key={b} value={b}>{b}</option>)}
+        </select>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <select className={selectCls} {...form.register("timeline")}>
+          <option value="">¿Para cuándo lo necesitas?</option>
+          <option value="asap">Lo antes posible</option>
+          <option value="1m">En 1 mes</option>
+          <option value="1-3m">En 1 a 3 meses</option>
+          <option value="3m+">Más de 3 meses</option>
+          <option value="explorando">Solo estoy explorando</option>
+        </select>
+        <select className={selectCls} {...form.register("preferredContact")}>
+          <option value="whatsapp">Prefiero contacto por WhatsApp</option>
+          <option value="email">Prefiero contacto por correo</option>
+          <option value="llamada">Prefiero una llamada</option>
+        </select>
       </div>
       <div>
         <textarea
-          placeholder="Cuéntanos tu proyecto"
+          placeholder="Cuéntanos tu proyecto: ¿qué necesitas, qué problema quieres resolver, tienes referencias? *"
           rows={5}
           className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           {...form.register("message")}
         />
-        {form.formState.errors.message && <p className="mt-1 text-xs text-destructive">{form.formState.errors.message.message}</p>}
+        {err.message && <p className="mt-1 text-xs text-destructive">{err.message.message}</p>}
       </div>
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <input type="checkbox" className="h-4 w-4 rounded border-input" {...form.register("meetingRequested")} />
+        Quiero agendar una reunión para revisar mi proyecto
+      </label>
       <Button type="submit" disabled={pending} className="w-full">
-        {pending ? "Enviando..." : "Enviar solicitud"}
+        {pending ? "Enviando..." : "Solicitar cotización"}
       </Button>
+      <p className="text-xs text-muted-foreground">Al enviar aceptas que te contactemos sobre tu solicitud. No compartimos tu información.</p>
     </form>
   );
 }

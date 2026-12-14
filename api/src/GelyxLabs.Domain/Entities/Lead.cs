@@ -29,4 +29,18 @@ public class Lead
     public DateTimeOffset? RespondedAt { get; set; }
 
     public string? ResponseChannel { get; set; }
+
+    public string? ProjectType { get; set; }
+
+    public string? Timeline { get; set; }
+
+    public string? PreferredContact { get; set; }
+
+    public bool MeetingRequested { get; set; }
+
+    public DateTimeOffset? MeetingAt { get; set; }
+
+    public string? MeetingStatus { get; set; }
+
+    public string? Source { get; set; }
 }

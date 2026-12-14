@@ -12,44 +12,25 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
 
         builder.HasKey(l => l.Id);
 
-        builder.Property(l => l.Name)
-            .HasMaxLength(200)
-            .IsRequired();
-
-        builder.Property(l => l.Email)
-            .HasMaxLength(200)
-            .IsRequired();
-
-        builder.Property(l => l.Phone)
-            .HasMaxLength(50);
-
-        builder.Property(l => l.Company)
-            .HasMaxLength(200);
-
-        builder.Property(l => l.Service)
-            .HasMaxLength(100);
-
-        builder.Property(l => l.Budget)
-            .HasMaxLength(100);
-
-        builder.Property(l => l.Message)
-            .HasMaxLength(4000)
-            .IsRequired();
-
-        builder.Property(l => l.Status)
-            .HasMaxLength(50)
-            .IsRequired();
-
-        builder.Property(l => l.Notes)
-            .HasMaxLength(4000);
-
-        builder.Property(l => l.ResponseChannel)
-            .HasMaxLength(50);
-
-        builder.Property(l => l.CreatedAt)
-            .IsRequired();
+        builder.Property(l => l.Name).HasMaxLength(200).IsRequired();
+        builder.Property(l => l.Email).HasMaxLength(200).IsRequired();
+        builder.Property(l => l.Phone).HasMaxLength(50);
+        builder.Property(l => l.Company).HasMaxLength(200);
+        builder.Property(l => l.Service).HasMaxLength(100);
+        builder.Property(l => l.Budget).HasMaxLength(100);
+        builder.Property(l => l.Message).HasMaxLength(4000).IsRequired();
+        builder.Property(l => l.Status).HasMaxLength(50).IsRequired();
+        builder.Property(l => l.Notes).HasMaxLength(4000);
+        builder.Property(l => l.ResponseChannel).HasMaxLength(50);
+        builder.Property(l => l.ProjectType).HasMaxLength(100);
+        builder.Property(l => l.Timeline).HasMaxLength(100);
+        builder.Property(l => l.PreferredContact).HasMaxLength(50);
+        builder.Property(l => l.MeetingStatus).HasMaxLength(50);
+        builder.Property(l => l.Source).HasMaxLength(100);
+        builder.Property(l => l.CreatedAt).IsRequired();
 
         builder.HasIndex(l => l.Email);
         builder.HasIndex(l => l.Status);
+        builder.HasIndex(l => l.CreatedAt);
     }
 }
