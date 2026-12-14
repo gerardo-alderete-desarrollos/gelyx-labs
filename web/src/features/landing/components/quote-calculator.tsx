@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Reveal } from "./reveal";
 
 type Pkg = { id: string; name: string; price: number; desc: string; includes: string[] };
+type Extra = { id: string; label: string; price: number; originalPrice?: number };
 
 const packages: Pkg[] = [
   { id: "landing", name: "Landing Express", price: 2990, desc: "1 página para presentar tu oferta y recibir contactos.", includes: ["Hasta 5 bloques", "Diseño responsive", "WhatsApp + formulario", "Integración de contenido", "1 ronda de ajustes", "Entrega 3-5 días hábiles"] },
@@ -12,7 +13,7 @@ const packages: Pkg[] = [
   { id: "sistema", name: "Software a la medida", price: 29900, desc: "Sistemas, portales y automatización.", includes: ["Levantamiento de requerimientos", "Propuesta funcional/técnica", "Diseño UX/UI", "Desarrollo por fases", "Pruebas y despliegue", "Capacitación y garantía"] },
 ];
 
-const baseExtras = [
+const baseExtras: Extra[] = [
   { id: "bloques", label: "Landing Negocio (hasta 8 bloques)", price: 2000 },
   { id: "blog", label: "Blog / sección de noticias", price: 1500 },
   { id: "seo", label: "SEO inicial + analítica", price: 1200 },
@@ -38,14 +39,27 @@ export function QuoteCalculator() {
 
   const pkg = packages.find((p) => p.id === pkgId)!;
   const supportPlan = supportPlans.find((p) => p.id === supportPlanId)!;
-  const planExtras = useMemo(() => [
+  const planExtras = useMemo((): Extra[] => [
     { id: "plan-mensual", label: `Plan mantenimiento mensual (${supportPlan.name})`, price: supportPlan.monthly },
-    { id: "plan-anual", label: `Plan soporte anual (${supportPlan.name})`, price: Math.round(supportPlan.monthly * 12 * 0.9) },
+    { id: "plan-anual", label: `Plan soporte anual (${supportPlan.name})`, price: Math.round(supportPlan.monthly * 12 * 0.9), originalPrice: supportPlan.monthly * 12 },
   ], [supportPlan]);
   const extras = useMemo(() => [...baseExtras, ...planExtras], [planExtras]);
   const total = useMemo(() => pkg.price + extras.filter((e) => selected.includes(e.id)).reduce((s, e) => s + e.price, 0), [pkg, selected, extras]);
 
-  function toggle(id: string) { setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); }
+  function toggle(id: string) {
+    setSelected((prev) => {
+      let next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      // Dominio .com y .com.mx son excluyentes
+      if (id === "dominio-com" || id === "dominio-commx") {
+        next = next.filter((x) => x !== (id === "dominio-com" ? "dominio-commx" : "dominio-com"));
+      }
+      // El plan mensual y el plan anual de soporte son excluyentes
+      if (id === "plan-mensual" || id === "plan-anual") {
+        next = next.filter((x) => x !== (id === "plan-mensual" ? "plan-anual" : "plan-mensual"));
+      }
+      return next;
+    });
+  }
 
   function applyToForm() {
     const extraNames = extras.filter((e) => selected.includes(e.id)).map((e) => e.label);
@@ -113,7 +127,15 @@ export function QuoteCalculator() {
                       <input type="checkbox" checked={selected.includes(e.id)} onChange={() => toggle(e.id)} className="h-4 w-4 rounded border-input" />
                       {e.label}
                     </span>
-                    <span className="text-xs text-muted-foreground">+${fmt(e.price)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {e.originalPrice !== undefined ? (
+                        <span>
+                          <s>+${fmt(e.originalPrice)}</s> → <span className="font-semibold text-foreground">+${fmt(e.price)}</span>
+                        </span>
+                      ) : (
+                        `+${fmt(e.price)}`
+                      )}
+                    </span>
                   </label>
                 ))}
               </div>
