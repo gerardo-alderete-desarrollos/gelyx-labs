@@ -147,7 +147,7 @@ export function QuoteForm() {
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Enviando..." : "Solicitar cotización"}
       </Button>
-      <p className="text-xs text-muted-foreground">Al enviar aceptas que te contactemos sobre tu solicitud. No compartimos tu información.</p>
+      <p className="text-xs text-muted-foreground">Al enviar aceptas que te contactemos para dar seguimiento a tu solicitud. Consulta nuestro <a href="/privacidad" className="underline hover:text-foreground">Aviso de privacidad</a>.</p>
     </form>
   );
 }

@@ -49,8 +49,12 @@ export function SiteFooter() {
             </ul>
           </div>
         </div>
-        <div className="mt-12 border-t border-white/10 pt-6 text-xs text-white/50">
-          © {new Date().getFullYear()} GELYX Labs. Todos los derechos reservados.
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-white/50 md:flex-row">
+          <p>© {new Date().getFullYear()} GELYX Labs. Todos los derechos reservados.</p>
+          <div className="flex gap-4">
+            <a href="/privacidad" className="hover:text-white">Aviso de privacidad</a>
+            <a href="/terminos" className="hover:text-white">Términos y condiciones</a>
+          </div>
         </div>
       </div>
     </footer>
