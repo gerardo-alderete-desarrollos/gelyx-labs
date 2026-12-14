@@ -7,6 +7,8 @@ import { Portfolio } from "@/features/landing/components/portfolio";
 import { CaseStudy } from "@/features/landing/components/case-study";
 import { Process } from "@/features/landing/components/process";
 import { Testimonials } from "@/features/landing/components/testimonials";
+import { Pricing } from "@/features/landing/components/pricing";
+import { QuoteCalculator } from "@/features/landing/components/quote-calculator";
 import { QuoteSection } from "@/features/landing/components/quote-section";
 import { SiteFooter } from "@/features/landing/components/footer";
 
@@ -45,6 +47,8 @@ export default async function HomePage() {
       <Services />
       <Portfolio projects={projects} />
       <CaseStudy />
+      <Pricing />
+      <QuoteCalculator />
       <Process />
       <Testimonials />
       <QuoteSection />
