@@ -18,7 +18,7 @@ export function PageLoader() {
   if (!show) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background transition-opacity duration-500">
-      <img src="/brand/isotipo.png" alt="GELYX Labs" className="h-16 w-16 animate-pulse" />
+      <img src="/brand/isotipo-transparente.png" alt="GELYX Labs" className="h-16 w-16 animate-pulse" />
     </div>
   );
 }

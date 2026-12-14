@@ -10,7 +10,7 @@ export function Hero() {
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,var(--brand-cyan)/15%,transparent_60%)]" />
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
         <div className="flex items-center gap-3">
-          <img src="/brand/isotipo.png" alt="GELYX Labs" className="h-9 w-9" />
+          <img src="/brand/isotipo-transparente.png" alt="GELYX Labs" className="h-9 w-9" />
           <span className="font-heading text-xl font-bold tracking-tight">GELYX Labs</span>
         </div>
         <nav className="hidden items-center gap-8 text-sm md:flex">
