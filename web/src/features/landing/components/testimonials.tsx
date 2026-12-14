@@ -1,9 +1,9 @@
 import { Reveal } from "./reveal";
 
 const items = [
-  { quote: "GELYX Labs nos ayudó a automatizar procesos que nos quitaban horas cada semana. El resultado superó nuestras expectativas.", author: "Cliente PYME", role: "Director de Operaciones" },
-  { quote: "El equipo entendió nuestro negocio antes de escribir una línea de código. La solución fue práctica y escalable.", author: "Startup", role: "Fundador" },
-  { quote: "Profesionales, ágiles y cercanos. Recomiendo GELYX Labs para cualquier proyecto digital.", author: "Empresa en crecimiento", role: "CEO" },
+  { quote: "GELYX Labs entendió el ritmo de un gimnasio: la plataforma de seguimiento quedó rápida para entrenadores y atletas, con métricas claras y lista para crecer con nosotros.", author: "GymerUp", role: "Fundador · Ecosistema fitness" },
+  { quote: "El equipo entendió nuestro negocio antes de escribir una línea de código. La gestión de suscripciones y libros infantiles ahora es simple para las familias y escalable para nosotros.", author: "Bookeritos", role: "Dirección de producto · Libros infantiles" },
+  { quote: "Profesionales, ágiles y cercanos. Nos construyeron la plataforma con la que operamos reservas y experiencias turísticas todo el año. Los recomiendo para cualquier proyecto digital.", author: "Cambia el Trip", role: "Dirección general · Turismo" },
 ];
 
 export function Testimonials() {
