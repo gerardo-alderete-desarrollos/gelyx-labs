@@ -12,26 +12,38 @@ const packages: Pkg[] = [
   { id: "sistema", name: "Software a la medida", price: 29900, desc: "Sistemas, portales y automatización.", includes: ["Levantamiento de requerimientos", "Propuesta funcional/técnica", "Diseño UX/UI", "Desarrollo por fases", "Pruebas y despliegue", "Capacitación y garantía"] },
 ];
 
-const extras = [
+const baseExtras = [
   { id: "bloques", label: "Landing Negocio (hasta 8 bloques)", price: 2000 },
   { id: "blog", label: "Blog / sección de noticias", price: 1500 },
   { id: "seo", label: "SEO inicial + analítica", price: 1200 },
   { id: "copy", label: "Redacción de textos", price: 1500 },
   { id: "wa", label: "Chat WhatsApp Pro / automatización", price: 1200 },
   { id: "catalog", label: "Carga extra de catálogo (+20 prod.)", price: 2000 },
-  { id: "mantenimiento", label: "Plan mantenimiento (1er mes)", price: 490 },
   { id: "dominio-com", label: "Dominio .com (primer año)", price: 230 },
   { id: "dominio-commx", label: "Dominio .com.mx (primer año)", price: 345 },
+];
+
+const supportPlans = [
+  { id: "esencial", name: "Esencial", monthly: 490 },
+  { id: "negocio", name: "Negocio", monthly: 890 },
+  { id: "premium", name: "Premium", monthly: 1790 },
 ];
 
 const fmt = (n: number) => n.toLocaleString("es-MX");
 
 export function QuoteCalculator() {
   const [pkgId, setPkgId] = useState("landing");
+  const [supportPlanId, setSupportPlanId] = useState("esencial");
   const [selected, setSelected] = useState<string[]>([]);
 
   const pkg = packages.find((p) => p.id === pkgId)!;
-  const total = useMemo(() => pkg.price + extras.filter((e) => selected.includes(e.id)).reduce((s, e) => s + e.price, 0), [pkg, selected]);
+  const supportPlan = supportPlans.find((p) => p.id === supportPlanId)!;
+  const planExtras = useMemo(() => [
+    { id: "plan-mensual", label: `Plan mantenimiento mensual (${supportPlan.name})`, price: supportPlan.monthly },
+    { id: "plan-anual", label: `Plan soporte anual (${supportPlan.name})`, price: Math.round(supportPlan.monthly * 12 * 0.9) },
+  ], [supportPlan]);
+  const extras = useMemo(() => [...baseExtras, ...planExtras], [planExtras]);
+  const total = useMemo(() => pkg.price + extras.filter((e) => selected.includes(e.id)).reduce((s, e) => s + e.price, 0), [pkg, selected, extras]);
 
   function toggle(id: string) { setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); }
 
@@ -71,6 +83,22 @@ export function QuoteCalculator() {
                       <span className="text-xs text-muted-foreground">{isCustom && p.id==="sistema" ? "desde " : "desde "}${fmt(p.price)}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{p.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-3 text-sm font-medium">Plan de soporte (opcional)</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {supportPlans.map((p) => (
+                  <button key={p.id} type="button" onClick={() => setSupportPlanId(p.id)}
+                    className={`rounded-xl border p-4 text-left transition ${supportPlanId === p.id ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-heading font-semibold">{p.name}</span>
+                      <span className="text-xs text-muted-foreground">{fmt(p.monthly)}/mes</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">Plan de soporte y mantenimiento</p>
                   </button>
                 ))}
               </div>
