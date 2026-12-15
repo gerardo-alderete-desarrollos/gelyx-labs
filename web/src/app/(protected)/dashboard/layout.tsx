@@ -8,6 +8,9 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   if (session.mustChangePassword) {
     redirect("/change-password");
   }
+  if (!session.permissions.includes("dashboard.access")) {
+    redirect("/portal");
+  }
 
   return (
     <SessionProvider initialSession={session}>

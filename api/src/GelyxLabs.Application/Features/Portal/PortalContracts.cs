@@ -1,0 +1,48 @@
+namespace GelyxLabs.Application.Features.Portal;
+
+using GelyxLabs.Application.Abstractions.Cqrs;
+using GelyxLabs.Domain.Errors;
+
+public sealed record GetPortalMeQuery : IQuery<PortalMeDto>;
+public sealed record InvitePortalUserCommand(Guid ClientProjectId) : ICommand<PortalInviteDto>;
+
+public sealed record PortalMeDto(string Name, string Email, IReadOnlyList<PortalProjectDto> Projects);
+
+public sealed record PortalProjectDto(
+    Guid Id,
+    string Name,
+    string? Folio,
+    string Status,
+    DateTimeOffset CreatedAt,
+    string? IntakeToken,
+    string? QuoteToken,
+    string? NpsToken,
+    decimal? QuoteTotal,
+    string? QuoteStatus,
+    string? NpsStatus);
+
+public sealed record PortalInviteDto(string Email, bool UserCreated);
+
+public sealed record PortalUserInfo(string Email, string Name);
+
+public interface IPortalRepository
+{
+    Task<PortalUserInfo?> FindUserAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GelyxLabs.Domain.Entities.ClientProject>> GetProjectsForEmailAsync(string email, CancellationToken cancellationToken);
+    Task<GelyxLabs.Domain.Entities.ProjectIntake?> FindIntakeAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<GelyxLabs.Domain.Entities.FinalQuote?> FindLatestFinalQuoteAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<GelyxLabs.Domain.Entities.NpsSurvey?> FindNpsAsync(Guid projectId, CancellationToken cancellationToken);
+    Task EnsureClientRoleAsync(CancellationToken cancellationToken);
+}
+
+public static class ClientPortalRole
+{
+    public const string Name = "Cliente";
+}
+
+public static class PortalError
+{
+    public static readonly Error Unauthorized = new("unauthorized", "Authentication is required.");
+    public static readonly Error LeadEmailRequired = new("lead_email_required", "The lead has no email address for the portal.");
+    public static readonly Error UserCreateFailed = new("portal_user_create_failed", "The client user could not be created.");
+}
