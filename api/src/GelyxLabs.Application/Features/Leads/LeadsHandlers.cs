@@ -221,12 +221,15 @@ public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuer
 {
     private readonly ILeadsRepository _repository;
     private readonly GelyxLabs.Application.Features.Meetings.IMeetingsRepository _meetingsRepository;
+    private readonly GelyxLabs.Application.Abstractions.Settings.IAppSettingsService _settings;
     private readonly IConfiguration _configuration;
 
-    public GetQuoteTemplateHandler(ILeadsRepository repository, GelyxLabs.Application.Features.Meetings.IMeetingsRepository meetingsRepository, IConfiguration configuration)
+    public GetQuoteTemplateHandler(ILeadsRepository repository, GelyxLabs.Application.Features.Meetings.IMeetingsRepository meetingsRepository,
+        GelyxLabs.Application.Abstractions.Settings.IAppSettingsService settings, IConfiguration configuration)
     {
         _repository = repository;
         _meetingsRepository = meetingsRepository;
+        _settings = settings;
         _configuration = configuration;
     }
 
@@ -238,7 +241,30 @@ public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuer
         if (quote is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NoQuote);
 
         var bookingUrl = await EnsureBookingUrlAsync(lead.Id, cancellationToken);
-        return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote, bookingUrl));
+        var texts = await ReadTextsAsync(cancellationToken);
+        return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote, bookingUrl, texts));
+    }
+
+    private async Task<QuoteTemplateBuilder.TemplateTexts> ReadTextsAsync(CancellationToken cancellationToken)
+    {
+        var defaults = QuoteTemplateBuilder.DefaultTexts;
+        return new QuoteTemplateBuilder.TemplateTexts(
+            await ReadSettingAsync("quote.paymentTerms", defaults.PaymentTerms, cancellationToken),
+            await ReadSettingAsync("quote.validityDays", defaults.ValidityDays, cancellationToken),
+            await ReadSettingAsync("quote.preliminaryNotice", defaults.PreliminaryNotice, cancellationToken),
+            await ReadSettingAsync("quote.meetingHint", defaults.MeetingHint, cancellationToken));
+    }
+
+    private async Task<string> ReadSettingAsync(string key, string fallback, CancellationToken cancellationToken)
+    {
+        var setting = await _settings.GetAsync(key, cancellationToken);
+        if (setting is null || string.IsNullOrWhiteSpace(setting.Value) || setting.Value == "null") return fallback;
+        var value = setting.Value;
+        if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
+        {
+            try { value = System.Text.Json.JsonSerializer.Deserialize<string>(value) ?? fallback; } catch (System.Text.Json.JsonException) { }
+        }
+        return string.IsNullOrWhiteSpace(value) ? fallback : value;
     }
 
     /// <summary>Reuses an open booking invitation or creates a new one so the quote always includes the link.</summary>

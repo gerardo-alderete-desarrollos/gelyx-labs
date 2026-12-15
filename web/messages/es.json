@@ -511,6 +511,13 @@
     "stateSaved": "Estado del módulo actualizado."
   },
   "settings": {
+      "quoteSection": "Textos de la cotización",
+      "quoteSectionHint": "Estos textos se usan en el correo de cotización que se envía al cliente.",
+      "quotePaymentTerms": "Condiciones de pago",
+      "quoteValidityDays": "Vigencia (días)",
+      "quotePreliminaryNotice": "Leyenda de cotización preliminar",
+      "quoteMeetingHint": "Invitación a reunión (cuando no hay enlace de agenda)",
+      
     "metadata": "Configuración",
     "title": "Configuración",
     "description": "Administra la configuración general del sistema.",

@@ -139,7 +139,7 @@ public sealed class LeadsBusinessRulesTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
             .Build();
 
-        var handler = new GetQuoteTemplateHandler(leads, meetings, configuration);
+        var handler = new GetQuoteTemplateHandler(leads, meetings, Substitute.For<GelyxLabs.Application.Abstractions.Settings.IAppSettingsService>(), configuration);
         var result = await handler.Handle(new GetQuoteTemplateQuery(lead.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -160,7 +160,7 @@ public sealed class LeadsBusinessRulesTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
             .Build();
 
-        var handler = new GetQuoteTemplateHandler(leads, meetings, configuration);
+        var handler = new GetQuoteTemplateHandler(leads, meetings, Substitute.For<GelyxLabs.Application.Abstractions.Settings.IAppSettingsService>(), configuration);
         var result = await handler.Handle(new GetQuoteTemplateQuery(lead.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);

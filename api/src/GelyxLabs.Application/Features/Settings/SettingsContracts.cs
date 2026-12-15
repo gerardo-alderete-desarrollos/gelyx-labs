@@ -22,11 +22,15 @@ public static class SettingsCatalog
         ["payments.rfc"] = StringType,
         ["payments.accountNumber"] = StringType,
         ["payments.clabe"] = StringType,
-        ["payments.referencePrefix"] = StringType
+        ["payments.referencePrefix"] = StringType,
+        ["quote.paymentTerms"] = StringType,
+        ["quote.validityDays"] = StringType,
+        ["quote.preliminaryNotice"] = StringType,
+        ["quote.meetingHint"] = StringType
     };
 
     public static readonly IReadOnlySet<string> PublicKeys =
-        new HashSet<string>(KnownSettings.Keys.Where(key => !key.StartsWith("payments.", StringComparison.Ordinal)), StringComparer.Ordinal);
+        new HashSet<string>(KnownSettings.Keys.Where(key => !key.StartsWith("payments.", StringComparison.Ordinal) && !key.StartsWith("quote.", StringComparison.Ordinal)), StringComparer.Ordinal);
 
     public static bool TryGetType(string key, out string type)
     {

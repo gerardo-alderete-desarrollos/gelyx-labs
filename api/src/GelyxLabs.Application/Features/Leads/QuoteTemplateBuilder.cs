@@ -25,8 +25,17 @@ public static class QuoteTemplateBuilder
         }
     }
 
-    public static QuoteTemplateDto Build(string name, string? projectType, LeadQuoteDto quote, string? bookingUrl = null)
+    public sealed record TemplateTexts(string PaymentTerms, string ValidityDays, string PreliminaryNotice, string MeetingHint);
+
+    public static readonly TemplateTexts DefaultTexts = new(
+        "50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final.",
+        "15",
+        "Este precio es una estimación inicial. En la reunión que agendes revisamos tu proyecto a detalle: ahí ajustamos el alcance si hace falta y te confirmamos por escrito el precio y alcance final.",
+        "Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto. Responde a este correo o escríbenos por WhatsApp al +52 55 6230 0984.");
+
+    public static QuoteTemplateDto Build(string name, string? projectType, LeadQuoteDto quote, string? bookingUrl = null, TemplateTexts? texts = null)
     {
+        texts ??= DefaultTexts;
         var kind = quote.PackageName ?? projectType ?? "desarrollo";
         var subject = $"Cotización GELYX Labs - {kind}";
         var sb = new StringBuilder();
@@ -55,7 +64,7 @@ public static class QuoteTemplateBuilder
         sb.AppendLine($"PRECIO ESTIMADO: ${Money(quote.Subtotal)} MXN + IVA");
         sb.AppendLine();
         sb.AppendLine("COTIZACIÓN PRELIMINAR");
-        sb.AppendLine("Este precio es una estimación inicial. En la reunión que agendes revisamos tu proyecto a detalle: ahí ajustamos el alcance si hace falta y te confirmamos por escrito el precio y alcance final.");
+        sb.AppendLine(texts.PreliminaryNotice);
         sb.AppendLine();
 
         if (quote.Scope is { Count: > 0 })
@@ -69,8 +78,8 @@ public static class QuoteTemplateBuilder
         }
 
         sb.AppendLine("CONDICIONES");
-        sb.AppendLine("- 50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final.");
-        sb.AppendLine("- Cotización válida por 15 días hábiles.");
+        sb.AppendLine($"- {texts.PaymentTerms}");
+        sb.AppendLine($"- Cotización válida por {texts.ValidityDays} días hábiles.");
         sb.AppendLine("- No incluye hosting, correo empresarial, licencias de terceros, comisiones de pasarela ni pauta, salvo indicación expresa.");
         sb.AppendLine();
         if (!string.IsNullOrWhiteSpace(bookingUrl))
@@ -80,7 +89,7 @@ public static class QuoteTemplateBuilder
         }
         else
         {
-            sb.AppendLine("Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto. Responde a este correo o escríbenos por WhatsApp al +52 55 6230 0984.");
+            sb.AppendLine(texts.MeetingHint);
         }
         sb.AppendLine();
         sb.AppendLine("Saludos,");

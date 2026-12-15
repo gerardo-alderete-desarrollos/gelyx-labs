@@ -511,6 +511,13 @@
     "stateSaved": "Module state updated."
   },
   "settings": {
+      "quoteSection": "Quote texts",
+      "quoteSectionHint": "These texts are used in the quote email sent to the client.",
+      "quotePaymentTerms": "Payment terms",
+      "quoteValidityDays": "Validity (days)",
+      "quotePreliminaryNotice": "Preliminary quote notice",
+      "quoteMeetingHint": "Meeting invite (when there is no booking link)",
+      
     "metadata": "Settings",
     "title": "Settings",
     "description": "Manage general system settings.",
