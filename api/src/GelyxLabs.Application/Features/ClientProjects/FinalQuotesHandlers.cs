@@ -43,9 +43,10 @@ internal static class FinalQuoteText
         foreach (var (key, label) in fields)
         {
             var value = await settings.GetAsync(key, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(value?.Value) && value.Value != "null")
+            var decoded = value is null ? null : DecodeSetting(value.Value);
+            if (!string.IsNullOrWhiteSpace(decoded) && decoded != "null")
             {
-                lines.Add($"{label}: {DecodeSetting(value.Value)}");
+                lines.Add($"{label}: {decoded}");
             }
         }
         return lines;
