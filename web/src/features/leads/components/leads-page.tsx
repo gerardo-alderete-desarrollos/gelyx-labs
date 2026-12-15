@@ -65,12 +65,34 @@ export function LeadsPage() {
   const [page, setPage] = useState(0);
   const [responding, setResponding] = useState(false);
 
-  async function load() {
-    const res = await fetch("/api/leads");
-    if (res.ok) setItems(await res.json());
+  const [total, setTotal] = useState(0);
+  const pageSize = 10;
+
+  async function load(searchTerm = search, statusValue = statusFilter, pageNumber = page) {
+    const params = new URLSearchParams({ page: String(pageNumber + 1), pageSize: String(pageSize) });
+    if (searchTerm.trim()) params.set("search", searchTerm.trim());
+    if (statusValue) params.set("status", statusValue);
+    const res = await fetch(`/api/leads?${params}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { items: Lead[]; total: number };
+    setItems(data.items);
+    setTotal(data.total);
   }
 
-  useEffect(() => { load().catch(() => {}); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({ page: String(page + 1), pageSize: "10" });
+      if (search.trim()) params.set("search", search.trim());
+      if (statusFilter) params.set("status", statusFilter);
+      const res = await fetch(`/api/leads?${params}`);
+      if (cancelled || !res.ok) return;
+      const data = (await res.json()) as { items: Lead[]; total: number };
+      setItems(data.items);
+      setTotal(data.total);
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [page, statusFilter, search]);
 
   function open(lead: Lead) {
     setSelected(lead);
@@ -157,16 +179,8 @@ export function LeadsPage() {
     }
   }
 
-  const filtered = items.filter((l) => {
-    if (statusFilter && l.status !== statusFilter) return false;
-    const term = search.trim().toLowerCase();
-    if (!term) return true;
-    return [l.name, l.email, l.company, l.phone].some((value) => (value ?? "").toLowerCase().includes(term));
-  });
-  const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const paged = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize);
 
   return (
     <div className="space-y-6">
@@ -180,7 +194,8 @@ export function LeadsPage() {
           <option value="">Todos los estados</option>
           {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <span className="text-sm text-muted-foreground">{filtered.length} resultado(s)</span>
+        <span className="text-sm text-muted-foreground">{total} resultado(s)</span>
+        <Button size="sm" variant="outline" onClick={() => window.open("/api/leads/export", "_blank")}>Exportar CSV</Button>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
@@ -195,7 +210,7 @@ export function LeadsPage() {
             </tr>
           </thead>
           <tbody>
-            {paged.map((l) => (
+            {items.map((l) => (
               <tr key={l.id} className="border-b border-border/60">
                 <td className="px-4 py-3">
                   <div className="font-medium">{l.name}</div>
@@ -211,7 +226,7 @@ export function LeadsPage() {
                 <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={() => open(l)}>Ver</Button></td>
               </tr>
             ))}
-            {paged.length === 0 && <tr><td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>{items.length === 0 ? "Aún no hay leads." : "Sin resultados con esos filtros."}</td></tr>}
+            {items.length === 0 && <tr><td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>{search || statusFilter ? "Sin resultados con esos filtros." : "Aún no hay leads."}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -4,6 +4,8 @@ import { QuickLinks } from "@/features/dashboard/components/quick-links";
 import { RecentLogins } from "@/features/dashboard/components/recent-logins";
 import { SummaryCards } from "@/features/dashboard/components/summary-cards";
 import { BusinessMetricsCards } from "@/features/dashboard/components/business-metrics-cards";
+import { GlobalSearch } from "@/features/dashboard/components/global-search";
+import { LeadsChart } from "@/features/dashboard/components/leads-chart";
 import { getBusinessMetrics, getUsersSummary } from "@/features/dashboard/services/dashboard.service";
 import { getSession } from "@/lib/auth/get-session";
 import { getTranslations } from "next-intl/server";
@@ -42,10 +44,17 @@ export default async function DashboardPage() {
         </p>
       </section>
 
+      {hasLeadsRead && (
+        <section className="space-y-4">
+          <GlobalSearch />
+        </section>
+      )}
+
       {hasLeadsRead && metrics && (
         <section className="space-y-4">
           <h2 className="font-heading text-xl font-semibold">{t("businessSummary")}</h2>
           <BusinessMetricsCards metrics={metrics} />
+          <LeadsChart metrics={metrics} />
         </section>
       )}
 

@@ -192,6 +192,14 @@
     },
     "dashboard": {
       "businessSummary": "Resumen de negocio",
+      "search": {
+        "placeholder": "Buscar leads, proyectos o reuniones…",
+        "leads": "Leads",
+        "clientProjects": "Proyectos de clientes",
+        "meetings": "Reuniones",
+        "empty": "Sin resultados."
+      },
+      "leadsLastMonths": "Leads por mes (últimos 6 meses)",
       "metrics": {
         "newLeads": "Leads nuevos",
         "leadsThisMonth": "Leads este mes",

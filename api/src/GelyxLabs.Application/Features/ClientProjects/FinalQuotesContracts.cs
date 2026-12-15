@@ -8,7 +8,7 @@ public sealed record FinalQuoteItemDto(string Concept, int Quantity, decimal Uni
 
 public sealed record SaveFinalQuoteCommand(Guid ClientProjectId, IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions) : ICommand<FinalQuoteDto>;
 public sealed record SendFinalQuoteCommand(Guid QuoteId) : ICommand<FinalQuoteDto>;
-public sealed record SignFinalQuoteCommand(Guid QuoteId) : ICommand<FinalQuoteDto>;
+public sealed record SignFinalQuoteCommand(Guid QuoteId, string? Ip = null, string? UserAgent = null) : ICommand<FinalQuoteDto>;
 public sealed record GetFinalQuotesQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<FinalQuoteDto>>;
 public sealed record GetPublicQuoteQuery(string Token) : IQuery<PublicQuoteDto>;
 public sealed record SignClientQuoteCommand(string Token, string Name, string Rfc, string? Email, string? Position, string? Ip, string? UserAgent) : ICommand<PublicQuoteDto>;
@@ -89,6 +89,7 @@ public static class FinalQuotesError
     public static readonly Error InvalidDeposit = new("invalid_deposit", "The deposit must be between 0 and the quote total.");
     public static readonly Error InvalidRfc = new("invalid_rfc", "The RFC format is not valid.");
     public static readonly Error InvalidAmount = new("invalid_amount", "The amount must be greater than zero.");
+    public static readonly Error TokenExpired = new("final_quote_token_expired", "This link has expired.");
 }
 
 public static class FinalQuoteStatuses

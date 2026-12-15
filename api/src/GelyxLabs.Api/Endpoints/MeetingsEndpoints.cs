@@ -26,6 +26,7 @@ public sealed class MeetingsEndpoints : IEndpointGroup
         group.MapPost("advisors", CreateAdvisorAsync).RequirePermission("meetings.create");
         group.MapDelete("advisors/{id:guid}", DeleteAdvisorAsync).RequirePermission("meetings.delete");
         group.MapGet("types", GetTypesAsync).RequirePermission("meetings.read");
+        group.MapGet("export", ExportAsync).RequirePermission("meetings.read");
 
         var publicGroup = app.MapGroup("public/meetings").WithTags("Public Meetings");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
@@ -111,6 +112,12 @@ public sealed class MeetingsEndpoints : IEndpointGroup
     {
         var result = await dispatcher.Send(new DeleteAdvisorCommand(id), cancellationToken);
         return result.IsSuccess ? Results.NoContent() : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> ExportAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new ExportMeetingsQuery(), cancellationToken);
+        return Results.File(System.Text.Encoding.UTF8.GetBytes(result.Value!), "text/csv", "reuniones.csv");
     }
 
     private static async Task<IResult> GetTypesAsync(IDispatcher dispatcher, CancellationToken cancellationToken)

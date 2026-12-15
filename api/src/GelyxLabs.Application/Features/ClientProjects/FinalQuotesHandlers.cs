@@ -82,6 +82,9 @@ internal static class FinalQuoteText
 
     public static bool IsValidRfc(string rfc) => RfcPattern.IsMatch(rfc.Trim().ToUpperInvariant());
 
+    public static bool IsTokenExpired(FinalQuote quote, DateTimeOffset now) =>
+        quote.TokenExpiresAt is not null && quote.TokenExpiresAt < now;
+
     private static string DecodeSetting(string value)
     {
         if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
@@ -180,6 +183,7 @@ public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteComman
         quote.Status = FinalQuoteStatuses.Sent;
         quote.SentAt = DateTimeOffset.UtcNow;
         quote.LockedAt = DateTimeOffset.UtcNow;
+        quote.TokenExpiresAt = DateTimeOffset.UtcNow.AddDays(30);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
@@ -249,6 +253,8 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
             FinalQuoteId = quote.Id,
             SignerType = "gelyx",
             SignerName = signerName,
+            Ip = command.Ip,
+            UserAgent = command.UserAgent,
             SignedAt = gelyxSignedAt,
             DocumentHash = gelyxHash,
             DocumentSnapshot = FinalQuoteText.Snapshot(quote, "gelyx", signerName, null, gelyxSignedAt, gelyxHash)
@@ -327,6 +333,7 @@ public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, P
     {
         var quote = await _repository.FindFinalQuoteByTokenAsync(query.Token, cancellationToken);
         if (quote is null) return Result.Failure<PublicQuoteDto>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.TokenExpired);
         var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
         var bankLines = quote.Status == FinalQuoteStatuses.SignedBoth
@@ -368,6 +375,7 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
     {
         var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
         if (quote is null) return Result.Failure<PublicQuoteDto>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.TokenExpired);
         if (quote.Status == FinalQuoteStatuses.Draft) return Result.Failure<PublicQuoteDto>(FinalQuotesError.NotSent);
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
         if (signatures.Any(s => s.SignerType == "client")) return Result.Failure<PublicQuoteDto>(FinalQuotesError.AlreadySignedByClient);
@@ -443,6 +451,7 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
     {
         var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
         if (quote is null) return Result.Failure<ReceiptDto>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<ReceiptDto>(FinalQuotesError.TokenExpired);
         if (quote.Status != FinalQuoteStatuses.SignedBoth)
             return Result.Failure<ReceiptDto>(new Error("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt."));
 
@@ -576,6 +585,7 @@ public sealed class RejectFinalQuoteHandler : ICommandHandler<RejectFinalQuoteCo
     {
         var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
         if (quote is null) return Result.Failure<PublicQuoteDto>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.TokenExpired);
         if (quote.Status != FinalQuoteStatuses.Sent)
             return Result.Failure<PublicQuoteDto>(new Error("final_quote_not_rejectable", "This quote can no longer be rejected."));
         var reason = command.Reason?.Trim();

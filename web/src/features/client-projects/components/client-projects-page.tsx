@@ -28,25 +28,47 @@ export function ClientProjectsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
 
-  async function load() {
-    const res = await fetch("/api/client-projects");
-    if (res.ok) setProjects((await res.json()) as Summary[]);
+  const [total, setTotal] = useState(0);
+
+  async function load(pageNumber = page, searchTerm = search, statusValue = statusFilter) {
+    const params = new URLSearchParams({ page: String(pageNumber + 1), pageSize: "10" });
+    if (searchTerm.trim()) params.set("search", searchTerm.trim());
+    if (statusValue) params.set("status", statusValue);
+    const res = await fetch(`/api/client-projects?${params}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { items: Summary[]; total: number };
+    setProjects(data.items);
+    setTotal(data.total);
   }
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [leadsRes, projectsRes] = await Promise.all([fetch("/api/leads"), fetch("/api/client-projects")]);
+      const leadsRes = await fetch("/api/leads?page=1&pageSize=100");
       if (cancelled) return;
       if (leadsRes.ok) {
-        const items = (await leadsRes.json()) as Lead[];
+        const items = ((await leadsRes.json()) as { items: Lead[] }).items;
         setLeads(items);
         if (items[0]) setLeadId(items[0].id);
       }
-      if (projectsRes.ok) setProjects((await projectsRes.json()) as Summary[]);
     })();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({ page: String(page + 1), pageSize: "10" });
+      if (search.trim()) params.set("search", search.trim());
+      if (statusFilter) params.set("status", statusFilter);
+      const res = await fetch(`/api/client-projects?${params}`);
+      if (cancelled || !res.ok) return;
+      const data = (await res.json()) as { items: Summary[]; total: number };
+      setProjects(data.items);
+      setTotal(data.total);
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [page, statusFilter, search]);
 
   async function open(id: string) {
     const res = await fetch(`/api/client-projects/${id}`);
@@ -95,15 +117,9 @@ export function ClientProjectsPage() {
     else notify.error("No se pudo actualizar");
   }
 
-  const filtered = projects.filter((p) => {
-    if (statusFilter && p.status !== statusFilter) return false;
-    const term = search.trim().toLowerCase();
-    return !term || p.name.toLowerCase().includes(term);
-  });
   const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const paged = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize);
 
   return (
     <div className="space-y-6">
@@ -129,7 +145,7 @@ export function ClientProjectsPage() {
           <option value="">Todos los estados</option>
           {Object.entries(projectStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <span className="text-sm text-muted-foreground">{filtered.length} resultado(s)</span>
+        <span className="text-sm text-muted-foreground">{total} resultado(s)</span>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
@@ -137,7 +153,7 @@ export function ClientProjectsPage() {
             <tr><th className="px-4 py-3">Proyecto</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Soporte</th><th className="px-4 py-3">Insumos</th><th className="px-4 py-3">Acciones</th></tr>
           </thead>
           <tbody>
-            {paged.map((p) => (
+            {projects.map((p) => (
               <tr key={p.id} className="border-b border-border/60">
                 <td className="px-4 py-3"><div className="font-medium">{p.name}</div><div className="text-xs text-muted-foreground">{p.folio ?? "-"}</div></td>
                 <td className="px-4 py-3"><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{projectStatuses[p.status] ?? p.status}</span></td>
@@ -146,7 +162,7 @@ export function ClientProjectsPage() {
                 <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={() => open(p.id)}>Ver</Button></td>
               </tr>
             ))}
-            {paged.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">{projects.length === 0 ? "Aún no hay proyectos." : "Sin resultados con esos filtros."}</td></tr>}
+            {projects.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">{search || statusFilter ? "Sin resultados con esos filtros." : "Aún no hay proyectos."}</td></tr>}
           </tbody>
         </table>
       </div>

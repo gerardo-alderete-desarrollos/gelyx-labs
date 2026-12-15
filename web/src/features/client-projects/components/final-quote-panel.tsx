@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 
 type Signature = { id: string; signerType: string; signerName: string; signerRfc: string | null; signedAt: string; documentHash: string };
-type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; signatures: Signature[]; folio?: string | null };
+type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; createdAt: string; signatures: Signature[]; folio?: string | null };
 type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null };
 type QuoteItem = { concept: string; quantity: number; unitPrice: number };
 type BankSettings = { bankName: string; accountHolder: string; rfc: string; accountNumber: string; clabe: string; referencePrefix: string };
@@ -75,6 +75,22 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+
+  const timeline = useMemo(() => {
+    const entries: { at: string; text: string }[] = [];
+    for (const quote of quotes) {
+      const label = quote.folio ?? `v${quote.version}`;
+      entries.push({ at: quote.createdAt, text: `Cotización ${label} creada` });
+      if (quote.sentAt) entries.push({ at: quote.sentAt, text: `Cotización ${label} enviada a firma` });
+      for (const sig of quote.signatures) {
+        entries.push({ at: sig.signedAt, text: `${sig.signerType === "client" ? "Cliente" : "GELYX"} firmó ${label}` });
+      }
+    }
+    for (const receipt of receipts) {
+      entries.push({ at: receipt.receivedAt, text: `Comprobante recibido (${money(receipt.amount)}) · ${receiptStatus[receipt.status] ?? receipt.status}` });
+    }
+    return entries.sort((a, b) => b.at.localeCompare(a.at));
+  }, [quotes, receipts]);
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const tax = Math.round(subtotal * (Number(taxRate) || 0)) / 100;
@@ -189,6 +205,22 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
           </div>
         ))}
         {quotes.length === 0 && <p className="text-sm text-muted-foreground">Sin cotización final todavía.</p>}
+      </div>
+
+      <div>
+        <h4 className="text-sm font-semibold">Historial del proyecto</h4>
+        <ul className="mt-2 space-y-2 text-sm">
+          {timeline.map((entry, index) => (
+            <li key={index} className="flex gap-3">
+              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--brand-cyan)]" />
+              <div>
+                <p>{entry.text}</p>
+                <p className="text-xs text-muted-foreground">{new Date(entry.at).toLocaleString("es-MX")}</p>
+              </div>
+            </li>
+          ))}
+          {timeline.length === 0 && <li className="text-muted-foreground">Sin eventos todavía.</li>}
+        </ul>
       </div>
 
       <div>

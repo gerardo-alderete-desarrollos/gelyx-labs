@@ -18,6 +18,7 @@ public sealed record GetAdvisorsQuery : IQuery<IReadOnlyList<AdvisorDto>>;
 public sealed record CreateAdvisorCommand(string Name, string Email, string? CalendarId) : ICommand<AdvisorDto>;
 public sealed record DeleteAdvisorCommand(Guid Id) : ICommand;
 public sealed record GetMeetingTypesQuery : IQuery<IReadOnlyList<MeetingTypeDto>>;
+public sealed record ExportMeetingsQuery : IQuery<string>;
 public sealed record GetMeetingEligibilityQuery(Guid LeadId) : IQuery<IReadOnlyList<MeetingEligibilityDto>>;
 public sealed record SendMeetingInvitationCommand(Guid LeadId, string MeetingTypeKey) : ICommand<MeetingInvitationDto>;
 
@@ -94,6 +95,7 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<Meeting>> GetMeetingsInRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
     Task<IReadOnlyList<Meeting>> GetMeetingsStartingBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken);
     Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken);
+    IAsyncEnumerable<Meeting> ExportMeetingsAsync(CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken);
     Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingByAttendeeTokenAsync(string token, CancellationToken cancellationToken);

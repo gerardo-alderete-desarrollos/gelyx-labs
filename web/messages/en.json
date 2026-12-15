@@ -192,6 +192,14 @@
     },
     "dashboard": {
       "businessSummary": "Business summary",
+      "search": {
+        "placeholder": "Search leads, projects or meetings…",
+        "leads": "Leads",
+        "clientProjects": "Client projects",
+        "meetings": "Meetings",
+        "empty": "No results."
+      },
+      "leadsLastMonths": "Leads per month (last 6 months)",
       "metrics": {
         "newLeads": "New leads",
         "leadsThisMonth": "Leads this month",

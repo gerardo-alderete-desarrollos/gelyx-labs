@@ -14,6 +14,7 @@ public sealed class LeadsEndpoints : IEndpointGroup
         var group = app.MapGroup("leads").WithTags("Leads");
         group.MapPost("", CreateAsync).AllowAnonymous().RequireRateLimiting("public");
         group.MapGet("", GetAllAsync).RequirePermission("leads.read");
+        group.MapGet("export", ExportAsync).RequirePermission("leads.read");
         group.MapGet("{id:guid}", GetByIdAsync).RequirePermission("leads.read");
         group.MapPut("{id:guid}", UpdateAsync).RequirePermission("leads.update");
         group.MapDelete("{id:guid}", DeleteAsync).RequirePermission("leads.delete");
@@ -31,10 +32,17 @@ public sealed class LeadsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Created($"/api/v1/leads/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
     }
 
-    private static async Task<IResult> GetAllAsync(IDispatcher dispatcher, [FromQuery] string? status, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAllAsync(IDispatcher dispatcher, [FromQuery] string? status, [FromQuery] string? search,
+        [FromQuery] int page, [FromQuery] int pageSize, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new GetLeadsQuery(status), cancellationToken);
+        var result = await dispatcher.Send(new GetLeadsQuery(status, search, page <= 0 ? 1 : page, pageSize <= 0 ? 10 : pageSize), cancellationToken);
         return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> ExportAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new ExportLeadsQuery(), cancellationToken);
+        return Results.File(System.Text.Encoding.UTF8.GetBytes(result.Value!), "text/csv", "leads.csv");
     }
 
     private static async Task<IResult> GetByIdAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)

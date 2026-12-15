@@ -49,9 +49,10 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Created($"/api/v1/client-projects/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
     }
 
-    private static async Task<IResult> GetAllAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAllAsync(IDispatcher dispatcher, [FromQuery] int page, [FromQuery] int pageSize,
+        [FromQuery] string? search, [FromQuery] string? status, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new GetClientProjectsQuery(), cancellationToken);
+        var result = await dispatcher.Send(new GetClientProjectsQuery(page <= 0 ? 1 : page, pageSize <= 0 ? 10 : pageSize, search, status), cancellationToken);
         return Results.Ok(result.Value);
     }
 
@@ -115,9 +116,11 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
-    private static async Task<IResult> SignFinalQuoteAsync(Guid quoteId, IDispatcher dispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> SignFinalQuoteAsync(Guid quoteId, HttpContext context, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new SignFinalQuoteCommand(quoteId), cancellationToken);
+        var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim();
+        var ip = string.IsNullOrWhiteSpace(forwarded) ? context.Connection.RemoteIpAddress?.ToString() : forwarded;
+        var result = await dispatcher.Send(new SignFinalQuoteCommand(quoteId, ip, context.Request.Headers.UserAgent.ToString()), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -197,6 +200,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
             "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" or "file_not_found" => StatusCodes.Status404NotFound,
             "intake_closed" or "intake_required_pending" or "final_quote_not_sent" or "final_quote_client_signed" or "final_quote_gelyx_signed"
                 or "final_quote_client_signature_required" or "final_quote_not_signed" or "final_quote_not_rejectable" => StatusCodes.Status409Conflict,
+            "final_quote_token_expired" or "intake_token_expired" => StatusCodes.Status410Gone,
             _ => StatusCodes.Status400BadRequest
         };
         return Results.Problem(statusCode: statusCode, title: error.Description,

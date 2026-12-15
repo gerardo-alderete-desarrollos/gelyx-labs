@@ -46,6 +46,8 @@ public class FinalQuote
     public string? RejectionReason { get; set; }
 
     public DateTimeOffset? RejectedAt { get; set; }
+
+    public DateTimeOffset? TokenExpiresAt { get; set; }
 }
 
 public class QuoteSignature

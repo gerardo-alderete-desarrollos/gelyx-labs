@@ -18,7 +18,7 @@ public sealed record CreateLeadCommand(
     LeadQuoteDto? Quote = null,
     bool PrivacyAccepted = false) : ICommand<LeadDto>;
 
-public sealed record GetLeadsQuery(string? Status = null) : IQuery<IReadOnlyList<LeadDto>>;
+public sealed record GetLeadsQuery(string? Status = null, string? Search = null, int Page = 1, int PageSize = 10) : IQuery<GelyxLabs.Application.PagedResult<LeadDto>>;
 public sealed record GetLeadByIdQuery(Guid Id) : IQuery<LeadDto>;
 public sealed record UpdateLeadCommand(
     Guid Id,
@@ -35,6 +35,7 @@ public sealed record RespondLeadCommand(
 
 public sealed record GetQuoteTemplateQuery(Guid Id) : IQuery<QuoteTemplateDto>;
 public sealed record GetLeadActivitiesQuery(Guid LeadId) : IQuery<IReadOnlyList<LeadActivityDto>>;
+public sealed record ExportLeadsQuery : IQuery<string>;
 public sealed record ResendLeadQuoteCommand(Guid Id, string Channel) : ICommand<LeadDto>;
 
 public sealed record LeadActivityDto(Guid Id, string Type, string Description, DateTimeOffset CreatedAt);
@@ -86,7 +87,8 @@ public sealed record LeadDto(
 public interface ILeadsRepository
 {
     Task<LeadDto> AddAsync(GelyxLabs.Domain.Entities.Lead lead, CancellationToken cancellationToken);
-    Task<IReadOnlyList<LeadDto>> GetLeadsAsync(string? status, CancellationToken cancellationToken);
+    Task<GelyxLabs.Application.PagedResult<LeadDto>> GetLeadsAsync(string? status, string? search, int page, int pageSize, CancellationToken cancellationToken);
+    IAsyncEnumerable<LeadDto> ExportLeadsAsync(CancellationToken cancellationToken);
     Task<LeadDto?> GetLeadAsync(Guid id, CancellationToken cancellationToken);
     Task<GelyxLabs.Domain.Entities.Lead?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);

@@ -88,12 +88,12 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
     }
 }
 
-public sealed class GetLeadsHandler : IQueryHandler<GetLeadsQuery, IReadOnlyList<LeadDto>>
+public sealed class GetLeadsHandler : IQueryHandler<GetLeadsQuery, GelyxLabs.Application.PagedResult<LeadDto>>
 {
     private readonly ILeadsRepository _repository;
     public GetLeadsHandler(ILeadsRepository repository) => _repository = repository;
-    public async Task<Result<IReadOnlyList<LeadDto>>> Handle(GetLeadsQuery query, CancellationToken cancellationToken) =>
-        Result.Success(await _repository.GetLeadsAsync(query.Status, cancellationToken));
+    public async Task<Result<GelyxLabs.Application.PagedResult<LeadDto>>> Handle(GetLeadsQuery query, CancellationToken cancellationToken) =>
+        Result.Success(await _repository.GetLeadsAsync(query.Status, query.Search, query.Page, query.PageSize, cancellationToken));
 }
 
 public sealed class GetLeadByIdHandler : IQueryHandler<GetLeadByIdQuery, LeadDto>
@@ -327,5 +327,23 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The resent lead could not be loaded.");
         return Result.Success(dto);
+    }
+}
+
+public sealed class ExportLeadsHandler : IQueryHandler<ExportLeadsQuery, string>
+{
+    private readonly ILeadsRepository _repository;
+    public ExportLeadsHandler(ILeadsRepository repository) => _repository = repository;
+
+    public async Task<Result<string>> Handle(ExportLeadsQuery query, CancellationToken cancellationToken)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(GelyxLabs.Application.Csv.Row("Nombre", "Correo", "Teléfono", "Empresa", "Proyecto", "Estado", "Reunión", "Fecha reunión", "Creado"));
+        await foreach (var lead in _repository.ExportLeadsAsync(cancellationToken))
+        {
+            sb.Append(GelyxLabs.Application.Csv.Row(lead.Name, lead.Email, lead.Phone, lead.Company, lead.ProjectType ?? lead.Service,
+                lead.Status, lead.MeetingStatus, lead.MeetingAt?.ToString("yyyy-MM-dd HH:mm"), lead.CreatedAt.ToString("yyyy-MM-dd HH:mm")));
+        }
+        return Result.Success(sb.ToString());
     }
 }

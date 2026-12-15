@@ -41,6 +41,8 @@ public class ProjectIntake
     public int ReminderCount { get; set; }
 
     public DateTimeOffset? LastReminderAt { get; set; }
+
+    public DateTimeOffset? TokenExpiresAt { get; set; }
 }
 
 public class ProjectIntakeItem

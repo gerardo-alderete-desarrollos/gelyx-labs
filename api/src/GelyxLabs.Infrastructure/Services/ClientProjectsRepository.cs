@@ -17,8 +17,21 @@ public sealed class ClientProjectsRepository : IClientProjectsRepository
     public async Task AddProjectAsync(ClientProject project, CancellationToken cancellationToken) =>
         await _context.ClientProjects.AddAsync(project, cancellationToken);
 
-    public async Task<IReadOnlyList<ClientProject>> GetProjectsAsync(CancellationToken cancellationToken) =>
-        await _context.ClientProjects.AsNoTracking().OrderByDescending(p => p.CreatedAt).ToListAsync(cancellationToken);
+    public async Task<GelyxLabs.Application.PagedResult<ClientProject>> GetProjectsAsync(string? status, string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var query = _context.ClientProjects.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(p => p.Status == status);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(term) || (p.Folio != null && p.Folio.ToLower().Contains(term)));
+        }
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderByDescending(p => p.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return GelyxLabs.Application.PagedResult<ClientProject>.Of(items, total, page, pageSize);
+    }
 
     public Task<ClientProject?> FindProjectAsync(Guid id, CancellationToken cancellationToken) =>
         _context.ClientProjects.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);

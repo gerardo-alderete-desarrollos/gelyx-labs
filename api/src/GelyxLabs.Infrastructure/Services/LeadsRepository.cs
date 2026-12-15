@@ -18,18 +18,42 @@ public sealed class LeadsRepository : ILeadsRepository
         return Map(lead);
     }
 
-    public async Task<IReadOnlyList<LeadDto>> GetLeadsAsync(string? status, CancellationToken cancellationToken)
+    public async Task<GelyxLabs.Application.PagedResult<LeadDto>> GetLeadsAsync(string? status, string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
         var query = _context.Leads.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(l => l.Status == status);
-        var items = await query.OrderByDescending(l => l.CreatedAt).ToListAsync(cancellationToken);
-        return items.Select(Map).ToArray();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(l =>
+                l.Name.ToLower().Contains(term) ||
+                l.Email.ToLower().Contains(term) ||
+                (l.Company != null && l.Company.ToLower().Contains(term)) ||
+                (l.Phone != null && l.Phone.Contains(term)));
+        }
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderByDescending(l => l.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return GelyxLabs.Application.PagedResult<LeadDto>.Of(items.Select(Map).ToArray(), total, page, pageSize);
     }
 
     public async Task<LeadDto?> GetLeadAsync(Guid id, CancellationToken cancellationToken)
     {
         var lead = await _context.Leads.AsNoTracking().SingleOrDefaultAsync(l => l.Id == id, cancellationToken);
         return lead is null ? null : Map(lead);
+    }
+
+    public async IAsyncEnumerable<LeadDto> ExportLeadsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var query = _context.Leads.AsNoTracking().OrderByDescending(l => l.CreatedAt).Take(10_000).AsAsyncEnumerable();
+        await foreach (var lead in query.WithCancellation(cancellationToken))
+        {
+            yield return Map(lead);
+        }
     }
 
     public Task<Lead?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>

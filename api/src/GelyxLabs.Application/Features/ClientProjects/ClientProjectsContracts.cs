@@ -5,7 +5,7 @@ using GelyxLabs.Domain.Entities;
 using GelyxLabs.Domain.Errors;
 
 public sealed record CreateClientProjectCommand(Guid LeadId) : ICommand<ClientProjectDto>;
-public sealed record GetClientProjectsQuery : IQuery<IReadOnlyList<ClientProjectSummaryDto>>;
+public sealed record GetClientProjectsQuery(int Page = 1, int PageSize = 10, string? Search = null, string? Status = null) : IQuery<GelyxLabs.Application.PagedResult<ClientProjectSummaryDto>>;
 public sealed record GetClientProjectQuery(Guid Id) : IQuery<ClientProjectDto>;
 public sealed record UpdateClientProjectStatusCommand(Guid Id, string Status) : ICommand<ClientProjectDto>;
 public sealed record ReviewIntakeCommand(Guid ProjectId, bool Approve) : ICommand<ClientProjectDto>;
@@ -55,7 +55,7 @@ public interface IClientProjectsRepository
 {
     Task<Lead?> FindLeadAsync(Guid id, CancellationToken cancellationToken);
     Task AddProjectAsync(ClientProject project, CancellationToken cancellationToken);
-    Task<IReadOnlyList<ClientProject>> GetProjectsAsync(CancellationToken cancellationToken);
+    Task<GelyxLabs.Application.PagedResult<ClientProject>> GetProjectsAsync(string? status, string? search, int page, int pageSize, CancellationToken cancellationToken);
     Task<ClientProject?> FindProjectAsync(Guid id, CancellationToken cancellationToken);
     Task AddIntakeAsync(ProjectIntake intake, CancellationToken cancellationToken);
     Task<ProjectIntake?> FindIntakeByProjectAsync(Guid projectId, CancellationToken cancellationToken);
@@ -77,6 +77,7 @@ public static class ClientProjectsError
     public static readonly Error IntakeClosed = new("intake_closed", "This intake was already submitted.");
     public static readonly Error RequiredPending = new("intake_required_pending", "Required intake items are still pending.");
     public static readonly Error InvalidStatus = new("invalid_status", "The requested status is not valid.");
+    public static readonly Error IntakeTokenExpired = new("intake_token_expired", "This intake link has expired.");
 }
 
 public static class ClientProjectStatuses

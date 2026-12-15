@@ -97,6 +97,15 @@ public sealed class MeetingsRepository : IMeetingsRepository
     public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken) =>
         await _context.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).Take(200).ToListAsync(cancellationToken);
 
+    public async IAsyncEnumerable<Meeting> ExportMeetingsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var query = _context.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).Take(10_000).AsAsyncEnumerable();
+        await foreach (var meeting in query.WithCancellation(cancellationToken))
+        {
+            yield return meeting;
+        }
+    }
+
     public Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken) =>
         _context.Meetings.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
 

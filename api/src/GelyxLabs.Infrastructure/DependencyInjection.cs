@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IClientProjectsRepository, ClientProjectsRepository>();
         services.AddScoped<IFinalQuotesRepository, FinalQuotesRepository>();
         services.AddScoped<IDashboardMetricsRepository, DashboardMetricsRepository>();
+        services.AddScoped<ISearchRepository, SearchRepository>();
         services.AddScoped<IFileStorage, FileStorage>();
         services.AddScoped<ISessionsRepository, SessionsRepository>();
         services.AddHostedService<StartupInitializer>();

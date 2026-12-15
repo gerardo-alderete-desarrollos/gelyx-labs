@@ -7,4 +7,5 @@ export type BusinessMetrics = {
   signedQuotesTotal: number;
   pendingReceipts: number;
   pendingIntakes: number;
+  leadsByMonth?: { month: string; count: number }[];
 };

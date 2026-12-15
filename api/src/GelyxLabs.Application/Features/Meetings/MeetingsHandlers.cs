@@ -722,3 +722,22 @@ public sealed class GetMeetingAvailabilityHandler : IQueryHandler<GetMeetingAvai
             holidays.Select(h => h.Date).ToHashSet(), meetings));
     }
 }
+
+public sealed class ExportMeetingsHandler : IQueryHandler<ExportMeetingsQuery, string>
+{
+    private readonly IMeetingsRepository _repository;
+    public ExportMeetingsHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<string>> Handle(ExportMeetingsQuery query, CancellationToken cancellationToken)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(GelyxLabs.Application.Csv.Row("Fecha", "Tipo", "Estado", "Cliente", "Correo", "Teléfono", "Duración (min)", "Google Event"));
+        await foreach (var meeting in _repository.ExportMeetingsAsync(cancellationToken))
+        {
+            sb.Append(GelyxLabs.Application.Csv.Row(meeting.StartsAt.ToString("yyyy-MM-dd HH:mm"), meeting.MeetingTypeKey,
+                meeting.Status, meeting.AttendeeName, meeting.AttendeeEmail, meeting.AttendeePhone,
+                meeting.DurationMinutes.ToString(), meeting.GoogleEventId));
+        }
+        return Result.Success(sb.ToString());
+    }
+}

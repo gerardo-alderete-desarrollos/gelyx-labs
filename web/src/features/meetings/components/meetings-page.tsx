@@ -54,15 +54,15 @@ export function MeetingsPage() {
     let cancelled = false;
     (async () => {
       const [leadItems, typeItems, meetingItems, advisorItems] = await Promise.all([
-        getJson<Lead[]>("/api/leads"),
+        getJson<{ items: Lead[] }>("/api/leads?page=1&pageSize=100"),
         getJson<MeetingType[]>("/api/meetings/types"),
         getJson<Meeting[]>("/api/meetings"),
         getJson<Advisor[]>("/api/meetings/advisors"),
       ]);
       if (cancelled) return;
       if (leadItems) {
-        setLeads(leadItems);
-        if (leadItems[0]) setLeadId(leadItems[0].id);
+        setLeads(leadItems.items);
+        if (leadItems.items[0]) setLeadId(leadItems.items[0].id);
       }
       setTypes(typeItems ?? []);
       setMeetings(meetingItems ?? []);
@@ -228,6 +228,7 @@ export function MeetingsPage() {
             <option value="done">Realizadas</option>
           </select>
           <span className="text-sm text-muted-foreground">{filteredMeetings.length} resultado(s)</span>
+          <Button size="sm" variant="outline" onClick={() => window.open("/api/meetings/export", "_blank")}>Exportar CSV</Button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

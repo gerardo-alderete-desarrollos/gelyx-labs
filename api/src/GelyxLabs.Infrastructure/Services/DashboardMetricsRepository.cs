@@ -14,6 +14,16 @@ public sealed class DashboardMetricsRepository : IDashboardMetricsRepository
     {
         var monthStart = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
         var weekAhead = now.AddDays(7);
+        var sixMonthsAgo = monthStart.AddMonths(-5);
+        var grouped = await _context.Leads
+            .Where(l => l.CreatedAt >= sixMonthsAgo)
+            .GroupBy(l => new { l.CreatedAt.Year, l.CreatedAt.Month })
+            .Select(g => new { g.Key.Year, g.Key.Month, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var leadsByMonth = Enumerable.Range(0, 6)
+            .Select(offset => sixMonthsAgo.AddMonths(offset))
+            .Select(m => new MonthlyLeadsDto($"{m.Year}-{m.Month:00}", grouped.FirstOrDefault(g => g.Year == m.Year && g.Month == m.Month)?.Count ?? 0))
+            .ToArray();
 
         return new DashboardMetricsDto(
             NewLeads: await _context.Leads.CountAsync(l => l.Status == "new", cancellationToken),
@@ -23,6 +33,7 @@ public sealed class DashboardMetricsRepository : IDashboardMetricsRepository
             SignedQuotes: await _context.FinalQuotes.CountAsync(q => q.Status == "signed_both", cancellationToken),
             SignedQuotesTotal: await _context.FinalQuotes.Where(q => q.Status == "signed_both").SumAsync(q => q.Total, cancellationToken),
             PendingReceipts: await _context.PaymentReceipts.CountAsync(r => r.Status == "pending", cancellationToken),
-            PendingIntakes: await _context.ProjectIntakes.CountAsync(i => i.Status != "approved", cancellationToken));
+            PendingIntakes: await _context.ProjectIntakes.CountAsync(i => i.Status != "approved", cancellationToken),
+            LeadsByMonth: leadsByMonth);
     }
 }

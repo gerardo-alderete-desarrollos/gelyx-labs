@@ -40,7 +40,8 @@ public sealed class CreateClientProjectHandler : ICommandHandler<CreateClientPro
         var intake = new ProjectIntake
         {
             ClientProjectId = project.Id,
-            Token = IntakeTemplate.CreateToken()
+            Token = IntakeTemplate.CreateToken(),
+            TokenExpiresAt = DateTimeOffset.UtcNow.AddDays(60)
         };
         await _repository.AddIntakeAsync(intake, cancellationToken);
         await _repository.AddIntakeItemsAsync(IntakeTemplate.CreateItems(intake.Id), cancellationToken);
@@ -73,17 +74,17 @@ public sealed class CreateClientProjectHandler : ICommandHandler<CreateClientPro
         new(item.Id, item.Category, item.Key, item.Label, item.Value, item.Status, item.IsRequired, item.SortOrder);
 }
 
-public sealed class GetClientProjectsHandler : IQueryHandler<GetClientProjectsQuery, IReadOnlyList<ClientProjectSummaryDto>>
+public sealed class GetClientProjectsHandler : IQueryHandler<GetClientProjectsQuery, GelyxLabs.Application.PagedResult<ClientProjectSummaryDto>>
 {
     private readonly IClientProjectsRepository _repository;
 
     public GetClientProjectsHandler(IClientProjectsRepository repository) => _repository = repository;
 
-    public async Task<Result<IReadOnlyList<ClientProjectSummaryDto>>> Handle(GetClientProjectsQuery query, CancellationToken cancellationToken)
+    public async Task<Result<GelyxLabs.Application.PagedResult<ClientProjectSummaryDto>>> Handle(GetClientProjectsQuery query, CancellationToken cancellationToken)
     {
-        var projects = await _repository.GetProjectsAsync(cancellationToken);
+        var projects = await _repository.GetProjectsAsync(query.Status, query.Search, query.Page, query.PageSize, cancellationToken);
         var result = new List<ClientProjectSummaryDto>();
-        foreach (var project in projects)
+        foreach (var project in projects.Items)
         {
             var intake = await _repository.FindIntakeByProjectAsync(project.Id, cancellationToken);
             var (total, done) = (0, 0);
@@ -95,7 +96,7 @@ public sealed class GetClientProjectsHandler : IQueryHandler<GetClientProjectsQu
             result.Add(new ClientProjectSummaryDto(project.Id, project.Name, project.Status, project.SupportPlanName,
                 project.CreatedAt, total, done, intake?.Status ?? "none", project.Folio));
         }
-        return Result.Success<IReadOnlyList<ClientProjectSummaryDto>>(result);
+        return Result.Success(GelyxLabs.Application.PagedResult<ClientProjectSummaryDto>.Of(result, projects.Total, projects.Page, projects.PageSize));
     }
 }
 
@@ -227,6 +228,7 @@ public sealed class GetIntakeByTokenHandler : IQueryHandler<GetIntakeByTokenQuer
     {
         var intake = await _repository.FindIntakeByTokenAsync(query.Token, cancellationToken);
         if (intake is null) return Result.Failure<PublicIntakeDto>(ClientProjectsError.IntakeNotFound);
+        if (intake.TokenExpiresAt is not null && intake.TokenExpiresAt < DateTimeOffset.UtcNow) return Result.Failure<PublicIntakeDto>(ClientProjectsError.IntakeTokenExpired);
         var project = await _repository.FindProjectAsync(intake.ClientProjectId, cancellationToken);
         var items = await _repository.GetIntakeItemsAsync(intake.Id, cancellationToken);
         return Result.Success(new PublicIntakeDto(project?.Name ?? "Proyecto", intake.Status,
@@ -244,6 +246,7 @@ public sealed class SaveIntakeItemHandler : ICommandHandler<SaveIntakeItemComman
     {
         var intake = await _repository.FindIntakeByTokenAsync(command.Token, cancellationToken);
         if (intake is null) return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeNotFound);
+        if (intake.TokenExpiresAt is not null && intake.TokenExpiresAt < DateTimeOffset.UtcNow) return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeTokenExpired);
         if (intake.Status is "submitted" or "approved") return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeClosed);
         var item = await _repository.FindIntakeItemAsync(command.ItemId, cancellationToken);
         if (item is null || item.IntakeId != intake.Id) return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeItemNotFound);
@@ -273,6 +276,7 @@ public sealed class SubmitIntakeHandler : ICommandHandler<SubmitIntakeCommand, P
     {
         var intake = await _repository.FindIntakeByTokenAsync(command.Token, cancellationToken);
         if (intake is null) return Result.Failure<PublicIntakeDto>(ClientProjectsError.IntakeNotFound);
+        if (intake.TokenExpiresAt is not null && intake.TokenExpiresAt < DateTimeOffset.UtcNow) return Result.Failure<PublicIntakeDto>(ClientProjectsError.IntakeTokenExpired);
         if (intake.Status is "submitted" or "approved") return Result.Failure<PublicIntakeDto>(ClientProjectsError.IntakeClosed);
         var items = await _repository.GetIntakeItemsAsync(intake.Id, cancellationToken);
         var (_, done) = IntakeTemplate.Progress(items);

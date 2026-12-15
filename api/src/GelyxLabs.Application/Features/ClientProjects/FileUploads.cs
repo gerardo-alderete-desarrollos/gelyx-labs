@@ -51,6 +51,7 @@ public sealed class UploadIntakeFileHandler : ICommandHandler<UploadIntakeFileCo
             return Result.Failure<IntakeItemDto>(new Error("invalid_file", "Only PDF, PNG, JPG or WebP up to 5 MB are allowed."));
         var intake = await _projects.FindIntakeByTokenAsync(command.Token, cancellationToken);
         if (intake is null) return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeNotFound);
+        if (intake.TokenExpiresAt is not null && intake.TokenExpiresAt < DateTimeOffset.UtcNow) return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeTokenExpired);
         if (intake.Status is "submitted" or "approved") return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeClosed);
         var item = await _projects.FindIntakeItemAsync(command.ItemId, cancellationToken);
         if (item is null || item.IntakeId != intake.Id) return Result.Failure<IntakeItemDto>(ClientProjectsError.IntakeItemNotFound);
@@ -87,6 +88,7 @@ public sealed class UploadReceiptFileHandler : ICommandHandler<UploadReceiptFile
         if (command.Amount <= 0) return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidAmount);
         var quote = await _quotes.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
         if (quote is null) return Result.Failure<ReceiptDto>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<ReceiptDto>(FinalQuotesError.TokenExpired);
         if (quote.Status != FinalQuoteStatuses.SignedBoth)
             return Result.Failure<ReceiptDto>(new Error("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt."));
 

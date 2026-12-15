@@ -210,7 +210,7 @@ export default function FirmaPage() {
               <Input placeholder="Puesto (opcional)" value={position} onChange={(e) => setPosition(e.target.value)} />
               <label className="flex items-center gap-2 text-sm text-muted-foreground">
                 <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="h-4 w-4 rounded border-input" />
-                He leído y acepto la cotización, las condiciones y el alcance descrito.
+                He leído y acepto la cotización, las condiciones y el <a href="/privacidad" target="_blank" rel="noreferrer" className="underline">aviso de privacidad</a>.
               </label>
               <Button onClick={sign} disabled={sending || !accepted || !name.trim() || !rfc.trim()}>
                 {sending ? "Firmando…" : "Firmar digitalmente"}

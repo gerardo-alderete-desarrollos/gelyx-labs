@@ -4,6 +4,8 @@ using GelyxLabs.Application.Abstractions.Cqrs;
 
 public sealed record GetDashboardMetricsQuery : IQuery<DashboardMetricsDto>;
 
+public sealed record MonthlyLeadsDto(string Month, int Count);
+
 public sealed record DashboardMetricsDto(
     int NewLeads,
     int LeadsThisMonth,
@@ -12,7 +14,22 @@ public sealed record DashboardMetricsDto(
     int SignedQuotes,
     decimal SignedQuotesTotal,
     int PendingReceipts,
-    int PendingIntakes);
+    int PendingIntakes,
+    IReadOnlyList<MonthlyLeadsDto>? LeadsByMonth = null);
+
+public sealed record SearchQuery(string Term) : IQuery<SearchResultsDto>;
+
+public sealed record SearchHitDto(string Id, string Title, string Subtitle, string Kind, string Href);
+
+public sealed record SearchResultsDto(
+    IReadOnlyList<SearchHitDto> Leads,
+    IReadOnlyList<SearchHitDto> ClientProjects,
+    IReadOnlyList<SearchHitDto> Meetings);
+
+public interface ISearchRepository
+{
+    Task<SearchResultsDto> SearchAsync(string term, CancellationToken cancellationToken);
+}
 
 public interface IDashboardMetricsRepository
 {
