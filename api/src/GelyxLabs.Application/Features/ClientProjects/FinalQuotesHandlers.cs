@@ -1,0 +1,456 @@
+namespace GelyxLabs.Application.Features.ClientProjects;
+
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using GelyxLabs.Application.Abstractions.Audit;
+using GelyxLabs.Application.Abstractions.Cqrs;
+using GelyxLabs.Application.Abstractions.Email;
+using GelyxLabs.Application.Abstractions.Security;
+using GelyxLabs.Application.Abstractions.Settings;
+using GelyxLabs.Domain.Common;
+using GelyxLabs.Domain.Errors;
+using GelyxLabs.Domain.Entities;
+using Microsoft.Extensions.Configuration;
+
+internal static class FinalQuoteText
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public static string ItemsJson(IReadOnlyList<FinalQuoteItemDto> items) =>
+        JsonSerializer.Serialize(items.Select(i => new { concept = i.Concept.Trim(), quantity = i.Quantity, unitPrice = i.UnitPrice }), JsonOptions);
+
+    public static string DocumentHash(FinalQuote quote)
+    {
+        var canonical = $"{quote.ClientProjectId}|{quote.Version}|{quote.ItemsJson}|{quote.Subtotal:0.00}|{quote.Tax:0.00}|{quote.Total:0.00}|{quote.DepositAmount:0.00}|{quote.Conditions}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+    }
+
+    public static string Money(decimal value) => value.ToString("N2");
+
+    public static async Task<IReadOnlyList<string>> BankLinesAsync(IAppSettingsService settings, CancellationToken cancellationToken)
+    {
+        (string Key, string Label)[] fields =
+        [
+            ("payments.bankName", "Banco"),
+            ("payments.accountHolder", "Beneficiario"),
+            ("payments.rfc", "RFC"),
+            ("payments.accountNumber", "Cuenta"),
+            ("payments.clabe", "CLABE"),
+            ("payments.referencePrefix", "Referencia")
+        ];
+        var lines = new List<string>();
+        foreach (var (key, label) in fields)
+        {
+            var value = await settings.GetAsync(key, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(value?.Value) && value.Value != "null") lines.Add($"{label}: {value.Value}");
+        }
+        return lines;
+    }
+}
+
+public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteCommand, FinalQuoteDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IAuditLogger _auditLogger;
+
+    public SaveFinalQuoteHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<FinalQuoteDto>> Handle(SaveFinalQuoteCommand command, CancellationToken cancellationToken)
+    {
+        if (command.Items.Count == 0) return Result.Failure<FinalQuoteDto>(FinalQuotesError.EmptyItems);
+        var project = await _repository.FindProjectAsync(command.ClientProjectId, cancellationToken);
+        if (project is null) return Result.Failure<FinalQuoteDto>(FinalQuotesError.ProjectNotFound);
+
+        var subtotal = Math.Round(command.Items.Sum(i => i.Quantity * i.UnitPrice), 2);
+        var tax = Math.Round(subtotal * command.TaxRate / 100m, 2);
+        var existing = await _repository.GetFinalQuotesAsync(project.Id, cancellationToken);
+        var quote = existing.FirstOrDefault(q => q.Status == FinalQuoteStatuses.Draft);
+        if (quote is null)
+        {
+            foreach (var previous in existing.Where(q => q.Status != FinalQuoteStatuses.Superseded))
+            {
+                previous.Status = FinalQuoteStatuses.Superseded;
+            }
+            quote = new FinalQuote
+            {
+                ClientProjectId = project.Id,
+                Version = existing.Count == 0 ? 1 : existing.Max(q => q.Version) + 1,
+                Token = IntakeTemplate.CreateToken()
+            };
+            await _repository.AddFinalQuoteAsync(quote, cancellationToken);
+        }
+
+        quote.ItemsJson = FinalQuoteText.ItemsJson(command.Items);
+        quote.Subtotal = subtotal;
+        quote.Tax = tax;
+        quote.Total = subtotal + tax;
+        quote.DepositAmount = Math.Round(command.DepositAmount, 2);
+        quote.Conditions = command.Conditions?.Trim();
+        quote.DocumentHash = FinalQuoteText.DocumentHash(quote);
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("final_quote.saved", "final_quote", quote.Id.ToString(),
+            new Dictionary<string, object?> { ["quoteId"] = quote.Id, ["total"] = quote.Total }, cancellationToken);
+        return Result.Success(await ToDtoAsync(quote, cancellationToken));
+    }
+
+    private async Task<FinalQuoteDto> ToDtoAsync(FinalQuote quote, CancellationToken cancellationToken)
+    {
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        return new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
+            quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
+            quote.CreatedAt, quote.SentAt, signatures.Select(MapSignature).ToArray());
+    }
+
+    internal static QuoteSignatureDto MapSignature(QuoteSignature signature) =>
+        new(signature.SignerType, signature.SignerName, signature.SignerRfc, signature.SignedAt);
+}
+
+public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteCommand, FinalQuoteDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IConfiguration _configuration;
+
+    public SendFinalQuoteHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IConfiguration configuration)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<FinalQuoteDto>> Handle(SendFinalQuoteCommand command, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteAsync(command.QuoteId, cancellationToken);
+        if (quote is null) return Result.Failure<FinalQuoteDto>(FinalQuotesError.QuoteNotFound);
+        if (quote.Status is FinalQuoteStatuses.SignedByClient or FinalQuoteStatuses.SignedBoth or FinalQuoteStatuses.Superseded)
+            return Result.Failure<FinalQuoteDto>(FinalQuotesError.AlreadySignedByClient);
+
+        quote.DocumentHash = FinalQuoteText.DocumentHash(quote);
+        quote.Status = FinalQuoteStatuses.Sent;
+        quote.SentAt = DateTimeOffset.UtcNow;
+        quote.LockedAt = DateTimeOffset.UtcNow;
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
+        {
+            var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
+            var link = $"{baseUrl}/firma/{quote.Token}";
+            var html = $"""
+                <h2>Tu cotización final está lista para firma</h2>
+                <p>Hola {System.Net.WebUtility.HtmlEncode(lead.Name)},</p>
+                <p>Adjuntamos el resumen de lo acordado en tu reunión con GELYX Labs:</p>
+                <ul>
+                  <li><strong>Subtotal:</strong> ${FinalQuoteText.Money(quote.Subtotal)} MXN</li>
+                  <li><strong>IVA:</strong> ${FinalQuoteText.Money(quote.Tax)} MXN</li>
+                  <li><strong>Total:</strong> ${FinalQuoteText.Money(quote.Total)} MXN</li>
+                  <li><strong>Anticipo:</strong> ${FinalQuoteText.Money(quote.DepositAmount)} MXN</li>
+                </ul>
+                <p>Revisa las condiciones y firma digitalmente aquí: <a href="{link}">{link}</a></p>
+                <p>Una vez firmada por ambas partes te enviaremos los datos de transferencia.</p>
+                <p>GELYX Labs · gelyxlabs@gmail.com</p>
+                """;
+            await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Cotización final para firma - GELYX Labs", html, "es"), cancellationToken);
+        }
+
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
+            quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
+            quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray()));
+    }
+}
+
+public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteCommand, FinalQuoteDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IAppSettingsService _settings;
+    private readonly IAuditLogger _auditLogger;
+    private readonly IConfiguration _configuration;
+
+    public SignFinalQuoteHandler(IFinalQuotesRepository repository, ICurrentUserService currentUser, IEmailQueue emailQueue, IAppSettingsService settings, IAuditLogger auditLogger, IConfiguration configuration)
+    {
+        _repository = repository;
+        _currentUser = currentUser;
+        _emailQueue = emailQueue;
+        _settings = settings;
+        _auditLogger = auditLogger;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<FinalQuoteDto>> Handle(SignFinalQuoteCommand command, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteAsync(command.QuoteId, cancellationToken);
+        if (quote is null) return Result.Failure<FinalQuoteDto>(FinalQuotesError.QuoteNotFound);
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        if (signatures.All(s => s.SignerType != "client")) return Result.Failure<FinalQuoteDto>(FinalQuotesError.ClientSignatureRequired);
+        if (signatures.Any(s => s.SignerType == "gelyx")) return Result.Failure<FinalQuoteDto>(FinalQuotesError.AlreadySignedByGelyx);
+
+        var signature = new QuoteSignature
+        {
+            FinalQuoteId = quote.Id,
+            SignerType = "gelyx",
+            SignerName = _currentUser.UserName ?? "GELYX Labs",
+            SignedAt = DateTimeOffset.UtcNow,
+            DocumentHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote)
+        };
+        await _repository.AddSignatureAsync(signature, cancellationToken);
+        quote.Status = FinalQuoteStatuses.SignedBoth;
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("final_quote.signed_gelyx", "final_quote", quote.Id.ToString(),
+            new Dictionary<string, object?> { ["quoteId"] = quote.Id, ["userId"] = _currentUser.UserId }, cancellationToken);
+
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
+        {
+            var bankLines = await FinalQuoteText.BankLinesAsync(_settings, cancellationToken);
+            var bankHtml = bankLines.Count == 0
+                ? "<p>Te compartiremos los datos de transferencia en breve.</p>"
+                : "<ul>" + string.Concat(bankLines.Select(l => $"<li>{System.Net.WebUtility.HtmlEncode(l)}</li>")) + "</ul>";
+            var html = $"""
+                <h2>¡Cotización firmada por ambas partes!</h2>
+                <p>Gracias, {System.Net.WebUtility.HtmlEncode(lead.Name)}. El acuerdo quedó cerrado.</p>
+                <p><strong>Anticipo a transferir:</strong> ${FinalQuoteText.Money(quote.DepositAmount)} MXN</p>
+                {bankHtml}
+                <p>Cuando hagas la transferencia, envía tu comprobante aquí:
+                <a href="{(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/')}/firma/{quote.Token}">{(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/')}/firma/{quote.Token}</a></p>
+                <p>GELYX Labs · gelyxlabs@gmail.com</p>
+                """;
+            await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Datos de transferencia - GELYX Labs", html, "es"), cancellationToken);
+        }
+
+        return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
+            quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
+            quote.CreatedAt, quote.SentAt, (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray()));
+    }
+}
+
+public sealed class GetFinalQuotesHandler : IQueryHandler<GetFinalQuotesQuery, IReadOnlyList<FinalQuoteDto>>
+{
+    private readonly IFinalQuotesRepository _repository;
+
+    public GetFinalQuotesHandler(IFinalQuotesRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<FinalQuoteDto>>> Handle(GetFinalQuotesQuery query, CancellationToken cancellationToken)
+    {
+        var quotes = await _repository.GetFinalQuotesAsync(query.ClientProjectId, cancellationToken);
+        var result = new List<FinalQuoteDto>();
+        foreach (var quote in quotes)
+        {
+            var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+            result.Add(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
+                quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
+                quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray()));
+        }
+        return Result.Success<IReadOnlyList<FinalQuoteDto>>(result);
+    }
+}
+
+public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, PublicQuoteDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IAppSettingsService _settings;
+
+    public GetPublicQuoteHandler(IFinalQuotesRepository repository, IAppSettingsService settings)
+    {
+        _repository = repository;
+        _settings = settings;
+    }
+
+    public async Task<Result<PublicQuoteDto>> Handle(GetPublicQuoteQuery query, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteByTokenAsync(query.Token, cancellationToken);
+        if (quote is null) return Result.Failure<PublicQuoteDto>(FinalQuotesError.QuoteNotFound);
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var bankLines = quote.Status == FinalQuoteStatuses.SignedBoth
+            ? await FinalQuoteText.BankLinesAsync(_settings, cancellationToken)
+            : [];
+        return Result.Success(new PublicQuoteDto(
+            project?.Name ?? "Proyecto",
+            quote.Status,
+            quote.ItemsJson,
+            quote.Subtotal,
+            quote.Tax,
+            quote.Total,
+            quote.DepositAmount,
+            quote.Conditions,
+            quote.DocumentHash,
+            signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
+            quote.Status == FinalQuoteStatuses.Sent,
+            quote.Status == FinalQuoteStatuses.SignedBoth,
+            bankLines));
+    }
+}
+
+public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteCommand, PublicQuoteDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IAuditLogger _auditLogger;
+
+    public SignClientQuoteHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<PublicQuoteDto>> Handle(SignClientQuoteCommand command, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
+        if (quote is null) return Result.Failure<PublicQuoteDto>(FinalQuotesError.QuoteNotFound);
+        if (quote.Status == FinalQuoteStatuses.Draft) return Result.Failure<PublicQuoteDto>(FinalQuotesError.NotSent);
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        if (signatures.Any(s => s.SignerType == "client")) return Result.Failure<PublicQuoteDto>(FinalQuotesError.AlreadySignedByClient);
+        if (string.IsNullOrWhiteSpace(command.Name) || string.IsNullOrWhiteSpace(command.Rfc))
+            return Result.Failure<PublicQuoteDto>(new Error("invalid_signature_data", "Name and RFC are required to sign."));
+
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        await _repository.AddSignatureAsync(new QuoteSignature
+        {
+            FinalQuoteId = quote.Id,
+            SignerType = "client",
+            SignerName = command.Name.Trim(),
+            SignerRfc = command.Rfc.Trim().ToUpperInvariant(),
+            SignerEmail = command.Email?.Trim() ?? lead?.Email,
+            SignerPosition = command.Position?.Trim(),
+            Ip = command.Ip,
+            UserAgent = command.UserAgent,
+            DocumentHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote)
+        }, cancellationToken);
+        quote.Status = FinalQuoteStatuses.SignedByClient;
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("final_quote.signed_client", "final_quote", quote.Id.ToString(),
+            new Dictionary<string, object?> { ["quoteId"] = quote.Id }, cancellationToken);
+
+        var notifyTo = lead?.Email;
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo,
+                "El cliente firmó la cotización - GELYX Labs",
+                $"<h2>Firma del cliente recibida</h2><p>{System.Net.WebUtility.HtmlEncode(command.Name.Trim())} (RFC {System.Net.WebUtility.HtmlEncode(command.Rfc.Trim().ToUpperInvariant())}) firmó la cotización de {System.Net.WebUtility.HtmlEncode(project?.Name ?? "proyecto")}.</p><p>Ya puedes firmar por parte de GELYX Labs en el panel de administración.</p>",
+                "es"), cancellationToken);
+        }
+
+        var bankLines = await FinalQuoteText.BankLinesAsync(SubstituteSettings.Instance, cancellationToken);
+        return Result.Success(new PublicQuoteDto(project?.Name ?? "Proyecto", quote.Status, quote.ItemsJson, quote.Subtotal, quote.Tax,
+            quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
+            (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
+            false, false, bankLines));
+    }
+}
+
+/// <summary>Placeholder settings used only to keep the public DTO shape after signing.</summary>
+internal sealed class SubstituteSettings : IAppSettingsService
+{
+    public static readonly SubstituteSettings Instance = new();
+    public Task<IReadOnlyList<AppSettingValue>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AppSettingValue>>([]);
+    public Task<AppSettingValue?> GetAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult<AppSettingValue?>(null);
+    public Task<bool> GetBooleanAsync(string key, bool fallback, CancellationToken cancellationToken = default) => Task.FromResult(fallback);
+    public Task<AppSettingValue> UpdateAsync(string key, string value, string type, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
+
+public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptCommand, ReceiptDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IConfiguration _configuration;
+
+    public RegisterReceiptHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IConfiguration configuration)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<ReceiptDto>> Handle(RegisterReceiptCommand command, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
+        if (quote is null) return Result.Failure<ReceiptDto>(FinalQuotesError.QuoteNotFound);
+        if (quote.Status != FinalQuoteStatuses.SignedBoth)
+            return Result.Failure<ReceiptDto>(new Error("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt."));
+
+        var receipt = new PaymentReceipt
+        {
+            ClientProjectId = quote.ClientProjectId,
+            FinalQuoteId = quote.Id,
+            Amount = Math.Round(command.Amount, 2),
+            Reference = command.Reference?.Trim(),
+            Link = command.Link?.Trim()
+        };
+        await _repository.AddReceiptAsync(receipt, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var notifyTo = _configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var html = $"""
+                <h2>Comprobante de pago recibido</h2>
+                <p><strong>Monto:</strong> ${FinalQuoteText.Money(receipt.Amount)} MXN</p>
+                <p><strong>Referencia:</strong> {System.Net.WebUtility.HtmlEncode(receipt.Reference ?? "-")}</p>
+                <p><strong>Comprobante:</strong> {System.Net.WebUtility.HtmlEncode(receipt.Link ?? "Enviado por correo electrónico")}</p>
+                """;
+            await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, "Comprobante de pago recibido - GELYX Labs", html, "es"), cancellationToken);
+        }
+
+        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
+    }
+}
+
+public sealed class GetReceiptsHandler : IQueryHandler<GetReceiptsQuery, IReadOnlyList<ReceiptDto>>
+{
+    private readonly IFinalQuotesRepository _repository;
+
+    public GetReceiptsHandler(IFinalQuotesRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<ReceiptDto>>> Handle(GetReceiptsQuery query, CancellationToken cancellationToken)
+    {
+        var receipts = await _repository.GetReceiptsAsync(query.ClientProjectId, cancellationToken);
+        return Result.Success<IReadOnlyList<ReceiptDto>>(receipts.Select(r =>
+            new ReceiptDto(r.Id, r.ClientProjectId, r.FinalQuoteId, r.Amount, r.Reference, r.Link, r.Status, r.ReceivedAt, r.VerifiedAt)).ToArray());
+    }
+}
+
+public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand, ReceiptDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IAuditLogger _auditLogger;
+
+    public VerifyReceiptHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<ReceiptDto>> Handle(VerifyReceiptCommand command, CancellationToken cancellationToken)
+    {
+        if (command.Status is not ("verified" or "rejected")) return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidStatus);
+        var receipt = await _repository.FindReceiptAsync(command.Id, cancellationToken);
+        if (receipt is null) return Result.Failure<ReceiptDto>(FinalQuotesError.ReceiptNotFound);
+        receipt.Status = command.Status;
+        receipt.VerifiedAt = DateTimeOffset.UtcNow;
+        if (command.Status == "verified")
+        {
+            var project = await _repository.FindProjectAsync(receipt.ClientProjectId, cancellationToken);
+            if (project is not null && project.Status is "quoted" or "accepted" or "intake")
+            {
+                project.Status = "in_development";
+                project.StartedAt ??= DateTimeOffset.UtcNow;
+            }
+        }
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("payment_receipt.reviewed", "payment_receipt", receipt.Id.ToString(),
+            new Dictionary<string, object?> { ["receiptId"] = receipt.Id, ["status"] = receipt.Status }, cancellationToken);
+        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
+    }
+}

@@ -44,3 +44,55 @@ public class ProjectIntakeItemConfiguration : IEntityTypeConfiguration<ProjectIn
         builder.HasIndex(i => i.IntakeId);
     }
 }
+
+public class FinalQuoteConfiguration : IEntityTypeConfiguration<FinalQuote>
+{
+    public void Configure(EntityTypeBuilder<FinalQuote> builder)
+    {
+        builder.ToTable("final_quotes");
+        builder.HasKey(q => q.Id);
+        builder.Property(q => q.ItemsJson).HasColumnType("jsonb").IsRequired();
+        builder.Property(q => q.Subtotal).HasPrecision(12, 2);
+        builder.Property(q => q.Tax).HasPrecision(12, 2);
+        builder.Property(q => q.Total).HasPrecision(12, 2);
+        builder.Property(q => q.DepositAmount).HasPrecision(12, 2);
+        builder.Property(q => q.Conditions);
+        builder.Property(q => q.Status).HasMaxLength(30).IsRequired();
+        builder.Property(q => q.Token).HasMaxLength(100).IsRequired();
+        builder.Property(q => q.DocumentHash).HasMaxLength(100);
+        builder.HasIndex(q => q.Token).IsUnique();
+        builder.HasIndex(q => q.ClientProjectId);
+    }
+}
+
+public class QuoteSignatureConfiguration : IEntityTypeConfiguration<QuoteSignature>
+{
+    public void Configure(EntityTypeBuilder<QuoteSignature> builder)
+    {
+        builder.ToTable("quote_signatures");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.SignerType).HasMaxLength(20).IsRequired();
+        builder.Property(s => s.SignerName).HasMaxLength(200).IsRequired();
+        builder.Property(s => s.SignerEmail).HasMaxLength(200);
+        builder.Property(s => s.SignerRfc).HasMaxLength(20);
+        builder.Property(s => s.SignerPosition).HasMaxLength(100);
+        builder.Property(s => s.Ip).HasMaxLength(64);
+        builder.Property(s => s.UserAgent).HasMaxLength(400);
+        builder.Property(s => s.DocumentHash).HasMaxLength(100).IsRequired();
+        builder.HasIndex(s => s.FinalQuoteId);
+    }
+}
+
+public class PaymentReceiptConfiguration : IEntityTypeConfiguration<PaymentReceipt>
+{
+    public void Configure(EntityTypeBuilder<PaymentReceipt> builder)
+    {
+        builder.ToTable("payment_receipts");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Amount).HasPrecision(12, 2);
+        builder.Property(r => r.Reference).HasMaxLength(200);
+        builder.Property(r => r.Link).HasMaxLength(500);
+        builder.Property(r => r.Status).HasMaxLength(20).IsRequired();
+        builder.HasIndex(r => r.ClientProjectId);
+    }
+}

@@ -18,11 +18,22 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         group.MapPut("{id:guid}/status", UpdateStatusAsync).RequirePermission("client-projects.update");
         group.MapPut("{id:guid}/intake/review", ReviewIntakeAsync).RequirePermission("client-projects.update");
         group.MapPut("intake-items/{itemId:guid}", UpdateItemAsync).RequirePermission("client-projects.update");
+        group.MapPost("{id:guid}/final-quotes", SaveFinalQuoteAsync).RequirePermission("client-projects.update");
+        group.MapGet("{id:guid}/final-quotes", GetFinalQuotesAsync).RequirePermission("client-projects.read");
+        group.MapPost("final-quotes/{quoteId:guid}/send", SendFinalQuoteAsync).RequirePermission("client-projects.update");
+        group.MapPost("final-quotes/{quoteId:guid}/sign", SignFinalQuoteAsync).RequirePermission("client-projects.sign");
+        group.MapGet("{id:guid}/receipts", GetReceiptsAsync).RequirePermission("client-projects.read");
+        group.MapPut("payment-receipts/{id:guid}/status", VerifyReceiptAsync).RequirePermission("client-projects.update");
 
         var publicGroup = app.MapGroup("public/intake").WithTags("Public intake");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
         publicGroup.MapPut("{token}/items/{itemId:guid}", SaveItemAsync).AllowAnonymous();
         publicGroup.MapPost("{token}/submit", SubmitAsync).AllowAnonymous();
+
+        var quotesGroup = app.MapGroup("public/quotes").WithTags("Public quotes");
+        quotesGroup.MapGet("{token}", GetPublicQuoteAsync).AllowAnonymous();
+        quotesGroup.MapPost("{token}/sign", SignClientQuoteAsync).AllowAnonymous();
+        quotesGroup.MapPost("{token}/receipt", RegisterReceiptAsync).AllowAnonymous();
     }
 
     private static async Task<IResult> CreateAsync([FromBody] CreateClientProjectRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -79,12 +90,70 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> SaveFinalQuoteAsync(Guid id, [FromBody] SaveFinalQuoteRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SaveFinalQuoteCommand(id, request.Items, request.TaxRate, request.DepositAmount, request.Conditions), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetFinalQuotesAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetFinalQuotesQuery(id), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> SendFinalQuoteAsync(Guid quoteId, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SendFinalQuoteCommand(quoteId), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> SignFinalQuoteAsync(Guid quoteId, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SignFinalQuoteCommand(quoteId), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetReceiptsAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetReceiptsQuery(id), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> VerifyReceiptAsync(Guid id, [FromBody] VerifyReceiptRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new VerifyReceiptCommand(id, request.Status), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetPublicQuoteAsync(string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPublicQuoteQuery(token), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> SignClientQuoteAsync(string token, [FromBody] SignClientQuoteRequest request, HttpContext context, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim();
+        var ip = string.IsNullOrWhiteSpace(forwarded) ? context.Connection.RemoteIpAddress?.ToString() : forwarded;
+        var userAgent = context.Request.Headers.UserAgent.ToString();
+        var result = await dispatcher.Send(new SignClientQuoteCommand(token, request.Name, request.Rfc, request.Email, request.Position, ip, userAgent), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> RegisterReceiptAsync(string token, [FromBody] RegisterReceiptRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new RegisterReceiptCommand(token, request.Amount, request.Reference, request.Link), cancellationToken);
+        return result.IsSuccess ? Results.Created("/api/v1/public/quotes", result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static IResult CreateProblemResult(Error error)
     {
         var statusCode = error.Code switch
         {
-            "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" => StatusCodes.Status404NotFound,
-            "intake_closed" or "intake_required_pending" => StatusCodes.Status409Conflict,
+            "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" => StatusCodes.Status404NotFound,
+            "intake_closed" or "intake_required_pending" or "final_quote_not_sent" or "final_quote_client_signed" or "final_quote_gelyx_signed"
+                or "final_quote_client_signature_required" or "final_quote_not_signed" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest
         };
         return Results.Problem(statusCode: statusCode, title: error.Description,
@@ -97,3 +166,7 @@ public sealed record UpdateClientProjectStatusRequest(string Status);
 public sealed record ReviewIntakeRequest(bool Approve);
 public sealed record UpdateIntakeItemRequest(string Status);
 public sealed record SaveIntakeItemRequest(string? Value);
+public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions);
+public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Email, string? Position);
+public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link);
+public sealed record VerifyReceiptRequest(string Status);

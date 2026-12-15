@@ -1,0 +1,49 @@
+namespace GelyxLabs.Infrastructure.Services;
+
+using GelyxLabs.Application.Features.ClientProjects;
+using GelyxLabs.Domain.Entities;
+using GelyxLabs.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+public sealed class FinalQuotesRepository : IFinalQuotesRepository
+{
+    private readonly AppDbContext _context;
+
+    public FinalQuotesRepository(AppDbContext context) => _context = context;
+
+    public Task<ClientProject?> FindProjectAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.ClientProjects.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public Task<Lead?> FindLeadAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.Leads.SingleOrDefaultAsync(l => l.Id == id, cancellationToken);
+
+    public async Task AddFinalQuoteAsync(FinalQuote quote, CancellationToken cancellationToken) =>
+        await _context.FinalQuotes.AddAsync(quote, cancellationToken);
+
+    public Task<FinalQuote?> FindFinalQuoteAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.FinalQuotes.SingleOrDefaultAsync(q => q.Id == id, cancellationToken);
+
+    public Task<FinalQuote?> FindFinalQuoteByTokenAsync(string token, CancellationToken cancellationToken) =>
+        _context.FinalQuotes.SingleOrDefaultAsync(q => q.Token == token, cancellationToken);
+
+    public async Task<IReadOnlyList<FinalQuote>> GetFinalQuotesAsync(Guid projectId, CancellationToken cancellationToken) =>
+        await _context.FinalQuotes.Where(q => q.ClientProjectId == projectId).OrderByDescending(q => q.Version).ToListAsync(cancellationToken);
+
+    public async Task AddSignatureAsync(QuoteSignature signature, CancellationToken cancellationToken) =>
+        await _context.QuoteSignatures.AddAsync(signature, cancellationToken);
+
+    public async Task<IReadOnlyList<QuoteSignature>> GetSignaturesAsync(Guid quoteId, CancellationToken cancellationToken) =>
+        await _context.QuoteSignatures.AsNoTracking().Where(s => s.FinalQuoteId == quoteId).OrderBy(s => s.SignedAt).ToListAsync(cancellationToken);
+
+    public async Task AddReceiptAsync(PaymentReceipt receipt, CancellationToken cancellationToken) =>
+        await _context.PaymentReceipts.AddAsync(receipt, cancellationToken);
+
+    public Task<PaymentReceipt?> FindReceiptAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.PaymentReceipts.SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken) =>
+        await _context.PaymentReceipts.AsNoTracking().Where(r => r.ClientProjectId == projectId).OrderByDescending(r => r.ReceivedAt).ToListAsync(cancellationToken);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) =>
+        _context.SaveChangesAsync(cancellationToken);
+}

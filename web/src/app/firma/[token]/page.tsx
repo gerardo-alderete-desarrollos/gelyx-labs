@@ -1,0 +1,212 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type Signature = { signerType: string; signerName: string; signerRfc: string | null; signedAt: string };
+type QuoteItem = { concept: string; quantity: number; unitPrice: number };
+type PublicQuote = {
+  projectName: string;
+  status: string;
+  itemsJson: string;
+  subtotal: number;
+  tax: number;
+  total: number;
+  depositAmount: number;
+  conditions: string | null;
+  documentHash: string | null;
+  signatures: Signature[];
+  canClientSign: boolean;
+  canRegisterReceipt: boolean;
+  bankLines: string[];
+};
+
+const money = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+const statusText: Record<string, string> = {
+  draft: "En preparación",
+  sent: "Pendiente de tu firma",
+  signed_by_client: "Firmada por el cliente · falta GELYX Labs",
+  signed_both: "Firmada por ambas partes",
+  superseded: "Reemplazada por una versión nueva",
+};
+
+export default function FirmaPage() {
+  const params = useParams<{ token: string }>();
+  const token = params.token;
+  const [quote, setQuote] = useState<PublicQuote | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [rfc, setRfc] = useState("");
+  const [email, setEmail] = useState("");
+  const [position, setPosition] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [receiptAmount, setReceiptAmount] = useState("");
+  const [receiptReference, setReceiptReference] = useState("");
+  const [receiptLink, setReceiptLink] = useState("");
+  const [receiptSent, setReceiptSent] = useState(false);
+
+  const items = useMemo<QuoteItem[]>(() => {
+    try { return JSON.parse(quote?.itemsJson ?? "[]") as QuoteItem[]; } catch { return []; }
+  }, [quote]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}`);
+      if (cancelled) return;
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { code?: string } | null;
+        setError(body?.code ?? "request_failed");
+        return;
+      }
+      setQuote((await res.json()) as PublicQuote);
+    })();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  async function sign() {
+    setSending(true);
+    try {
+      const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/sign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, rfc, email: email || null, position: position || null }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { code?: string } | null;
+        throw new Error(body?.code ?? "request_failed");
+      }
+      setQuote((await res.json()) as PublicQuote);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function registerReceipt() {
+    setSending(true);
+    try {
+      const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/receipt`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: Number(receiptAmount) || quote?.depositAmount || 0, reference: receiptReference || null, link: receiptLink || null }),
+      });
+      if (!res.ok) throw new Error("No se pudo registrar el comprobante");
+      setReceiptSent(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const errorMessage = error === "final_quote_not_found" ? "No encontramos esta cotización."
+    : error === "final_quote_client_signed" ? "Ya firmaste esta cotización."
+    : error === "invalid_signature_data" ? "Escribe tu nombre y RFC para firmar."
+    : error;
+
+  return (
+    <main className="mx-auto min-h-screen max-w-3xl px-6 py-16">
+      <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
+      <h1 className="mt-2 font-heading text-3xl font-bold">Cotización final</h1>
+
+      {errorMessage && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
+      {!quote && !errorMessage && <p className="mt-6 text-sm text-muted-foreground">Cargando cotización…</p>}
+
+      {quote && (
+        <div className="mt-8 space-y-6">
+          <div className="rounded-2xl border border-border p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">Proyecto: {quote.projectName}</p>
+              <span className="rounded-full bg-muted px-3 py-1 text-xs">{statusText[quote.status] ?? quote.status}</span>
+            </div>
+            <table className="mt-4 w-full text-sm">
+              <thead className="text-left text-muted-foreground">
+                <tr><th className="py-1">Concepto</th><th className="py-1 text-right">Cant.</th><th className="py-1 text-right">P. unitario</th><th className="py-1 text-right">Importe</th></tr>
+              </thead>
+              <tbody>
+                {items.map((item, index) => (
+                  <tr key={index} className="border-t border-border/60">
+                    <td className="py-1.5">{item.concept}</td>
+                    <td className="py-1.5 text-right">{item.quantity}</td>
+                    <td className="py-1.5 text-right">{money(item.unitPrice)}</td>
+                    <td className="py-1.5 text-right">{money(item.quantity * item.unitPrice)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <dl className="mt-4 space-y-1 text-sm">
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{money(quote.subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">IVA</dt><dd>{money(quote.tax)}</dd></div>
+              <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{money(quote.total)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Anticipo</dt><dd>{money(quote.depositAmount)}</dd></div>
+            </dl>
+            {quote.conditions && <p className="mt-4 whitespace-pre-wrap text-sm text-muted-foreground">{quote.conditions}</p>}
+            {quote.documentHash && <p className="mt-4 break-all text-xs text-muted-foreground">Huella del documento (SHA-256): {quote.documentHash}</p>}
+          </div>
+
+          <div className="rounded-2xl border border-border p-6">
+            <h2 className="font-heading text-lg font-semibold">Firmas</h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              {quote.signatures.map((sig, index) => (
+                <li key={index} className="rounded-lg bg-muted/40 px-3 py-2">
+                  <span className="font-medium">{sig.signerType === "client" ? "Cliente" : "GELYX Labs"}:</span> {sig.signerName}
+                  {sig.signerRfc && <span className="text-muted-foreground"> · RFC {sig.signerRfc}</span>}
+                  <span className="text-muted-foreground"> · {new Date(sig.signedAt).toLocaleString("es-MX")}</span>
+                </li>
+              ))}
+              {quote.signatures.length === 0 && <li className="text-muted-foreground">Sin firmas aún.</li>}
+            </ul>
+          </div>
+
+          {quote.canClientSign && (
+            <div className="space-y-3 rounded-2xl border border-border p-6">
+              <h2 className="font-heading text-lg font-semibold">Firma del cliente</h2>
+              <p className="text-sm text-muted-foreground">Al firmar aceptas el alcance, precio y condiciones de esta cotización. Tu firma quedará registrada con fecha, correo, IP y la huella del documento.</p>
+              <Input placeholder="Nombre completo" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input placeholder="RFC" value={rfc} onChange={(e) => setRfc(e.target.value)} />
+              <Input type="email" placeholder="Correo electrónico" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input placeholder="Puesto (opcional)" value={position} onChange={(e) => setPosition(e.target.value)} />
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="h-4 w-4 rounded border-input" />
+                He leído y acepto la cotización, las condiciones y el alcance descrito.
+              </label>
+              <Button onClick={sign} disabled={sending || !accepted || !name.trim() || !rfc.trim()}>
+                {sending ? "Firmando…" : "Firmar digitalmente"}
+              </Button>
+            </div>
+          )}
+
+          {quote.canRegisterReceipt && (
+            <div className="space-y-3 rounded-2xl border border-border p-6">
+              <h2 className="font-heading text-lg font-semibold">Datos de transferencia</h2>
+              {quote.bankLines.length > 0 ? (
+                <ul className="text-sm">
+                  {quote.bankLines.map((line) => <li key={line}>{line}</li>)}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Recibirás los datos de transferencia por correo.</p>
+              )}
+              <p className="text-sm text-muted-foreground">Anticipo: <span className="font-medium text-foreground">{money(quote.depositAmount)}</span></p>
+              {receiptSent ? (
+                <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">¡Gracias! Recibimos tu comprobante y lo revisaremos.</p>
+              ) : (
+                <>
+                  <Input placeholder="Monto transferido" value={receiptAmount} onChange={(e) => setReceiptAmount(e.target.value)} />
+                  <Input placeholder="Referencia o folio" value={receiptReference} onChange={(e) => setReceiptReference(e.target.value)} />
+                  <Input placeholder="Link de tu comprobante (Drive, etc.)" value={receiptLink} onChange={(e) => setReceiptLink(e.target.value)} />
+                  <Button variant="outline" onClick={registerReceipt} disabled={sending}>Registrar comprobante</Button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}

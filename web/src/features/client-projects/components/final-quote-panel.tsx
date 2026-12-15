@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { notify } from "@/lib/notify";
+
+type Signature = { signerType: string; signerName: string; signerRfc: string | null; signedAt: string };
+type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; signatures: Signature[] };
+type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null };
+type QuoteItem = { concept: string; quantity: number; unitPrice: number };
+type BankSettings = { bankName: string; accountHolder: string; rfc: string; accountNumber: string; clabe: string; referencePrefix: string };
+
+const quoteStatus: Record<string, string> = { draft: "Borrador", sent: "Enviada a firma", signed_by_client: "Firmada por cliente", signed_both: "Firmada por ambas partes", superseded: "Reemplazada" };
+const receiptStatus: Record<string, string> = { pending: "Pendiente", verified: "Verificado", rejected: "Rechazado" };
+
+const bankKeys: (keyof BankSettings)[] = ["bankName", "accountHolder", "rfc", "accountNumber", "clabe", "referencePrefix"];
+const bankLabels: Record<keyof BankSettings, string> = {
+  bankName: "Banco", accountHolder: "Beneficiario", rfc: "RFC", accountNumber: "Cuenta", clabe: "CLABE", referencePrefix: "Prefijo de referencia",
+};
+const emptyBank: BankSettings = { bankName: "", accountHolder: "", rfc: "", accountNumber: "", clabe: "", referencePrefix: "" };
+
+const money = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+export function FinalQuotePanel({ projectId }: { projectId: string }) {
+  const [quotes, setQuotes] = useState<FinalQuote[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [items, setItems] = useState<QuoteItem[]>([{ concept: "", quantity: 1, unitPrice: 0 }]);
+  const [taxRate, setTaxRate] = useState("16");
+  const [deposit, setDeposit] = useState("");
+  const [conditions, setConditions] = useState("");
+  const [bank, setBank] = useState<BankSettings>(emptyBank);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    const [quotesRes, receiptsRes] = await Promise.all([
+      fetch(`/api/client-projects/${projectId}/final-quotes`),
+      fetch(`/api/client-projects/${projectId}/receipts`),
+    ]);
+    if (quotesRes.ok) {
+      const list = (await quotesRes.json()) as FinalQuote[];
+      setQuotes(list);
+      const draft = list.find((q) => q.status === "draft");
+      if (draft) {
+        try {
+          const parsed = JSON.parse(draft.itemsJson) as QuoteItem[];
+          if (parsed.length > 0) setItems(parsed);
+        } catch { /* keep current items */ }
+        setDeposit(String(draft.depositAmount));
+        setConditions(draft.conditions ?? "");
+      }
+    }
+    if (receiptsRes.ok) setReceipts((await receiptsRes.json()) as Receipt[]);
+  }
+
+  async function loadBank() {
+    const res = await fetch("/api/settings");
+    if (!res.ok) return;
+    const settings = (await res.json()) as { key: string; value: string }[];
+    const next = { ...emptyBank };
+    for (const key of bankKeys) {
+      next[key] = settings.find((s) => s.key === `payments.${key}`)?.value ?? "";
+    }
+    setBank(next);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (cancelled) return;
+      await load();
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+
+  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const tax = Math.round(subtotal * (Number(taxRate) || 0)) / 100;
+  const total = subtotal + tax;
+
+  function updateItem(index: number, patch: Partial<QuoteItem>) {
+    setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  }
+
+  async function saveQuote() {
+    const clean = items.filter((i) => i.concept.trim() && i.quantity > 0);
+    if (clean.length === 0) { notify.error("Agrega al menos una partida"); return; }
+    setBusy(true);
+    const res = await fetch(`/api/client-projects/${projectId}/final-quotes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount: Number(deposit) || 0, conditions: conditions || null }),
+    });
+    setBusy(false);
+    if (res.ok) { notify.success("Cotización final guardada"); load(); } else notify.error("No se pudo guardar");
+  }
+
+  async function quoteAction(quoteId: string, action: "send" | "sign") {
+    setBusy(true);
+    const res = await fetch(`/api/client-projects/final-quotes/${quoteId}/${action}`, { method: "POST" });
+    setBusy(false);
+    if (res.ok) { notify.success(action === "send" ? "Enviada al cliente por correo" : "Firmada por GELYX Labs"); load(); }
+    else notify.error(action === "sign" ? "No se pudo firmar (¿falta la firma del cliente?)" : "No se pudo enviar");
+  }
+
+  async function verifyReceipt(id: string, status: "verified" | "rejected") {
+    const res = await fetch(`/api/client-projects/payment-receipts/${id}/status`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) { notify.success(status === "verified" ? "Comprobante verificado" : "Comprobante rechazado"); load(); }
+    else notify.error("No se pudo actualizar");
+  }
+
+  async function saveBank() {
+    setBusy(true);
+    const results = await Promise.all(bankKeys.map((key) =>
+      fetch(`/api/settings/payments.${key}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: bank[key] }),
+      })));
+    setBusy(false);
+    if (results.every((r) => r.ok)) { notify.success("Datos bancarios guardados"); setBankOpen(false); }
+    else notify.error("No se pudieron guardar todos los datos");
+  }
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border p-4">
+      <h3 className="font-heading text-sm font-semibold">Cotización final y firma</h3>
+
+      <div className="space-y-2">
+        {items.map((item, index) => (
+          <div key={index} className="grid gap-2 sm:grid-cols-[1fr_80px_120px_auto]">
+            <Input placeholder="Concepto" value={item.concept} onChange={(e) => updateItem(index, { concept: e.target.value })} />
+            <Input type="number" min={1} placeholder="Cant." value={item.quantity} onChange={(e) => updateItem(index, { quantity: Number(e.target.value) || 0 })} />
+            <Input type="number" min={0} placeholder="P. unitario" value={item.unitPrice} onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) || 0 })} />
+            <Button size="sm" variant="ghost" onClick={() => setItems((prev) => prev.filter((_, i) => i !== index))} disabled={items.length === 1}>Quitar</Button>
+          </div>
+        ))}
+        <Button size="sm" variant="outline" onClick={() => setItems((prev) => [...prev, { concept: "", quantity: 1, unitPrice: 0 }])}>+ Partida</Button>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="text-sm"><span className="mb-1 block text-muted-foreground">IVA (%)</span><Input type="number" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></label>
+        <label className="text-sm"><span className="mb-1 block text-muted-foreground">Anticipo (MXN)</span><Input type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></label>
+        <div className="text-sm"><span className="mb-1 block text-muted-foreground">Totales</span><p>Subtotal {money(subtotal)} · IVA {money(tax)} · <strong>Total {money(total)}</strong></p></div>
+      </div>
+      <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" rows={3} placeholder="Condiciones (opcional)" value={conditions} onChange={(e) => setConditions(e.target.value)} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={saveQuote} disabled={busy}>Guardar cotización</Button>
+        <Button size="sm" variant="outline" onClick={() => { setBankOpen((v) => !v); if (!bankOpen) loadBank(); }}>{bankOpen ? "Ocultar datos bancarios" : "Datos bancarios"}</Button>
+      </div>
+
+      {bankOpen && (
+        <div className="space-y-2 rounded-xl border border-border/60 p-3">
+          <p className="text-xs text-muted-foreground">Se envían al cliente cuando ambas partes firman.</p>
+          <div className="grid gap-2 md:grid-cols-2">
+            {bankKeys.map((key) => (
+              <label key={key} className="text-sm"><span className="mb-1 block text-muted-foreground">{bankLabels[key]}</span><Input value={bank[key]} onChange={(e) => setBank((prev) => ({ ...prev, [key]: e.target.value }))} /></label>
+            ))}
+          </div>
+          <Button size="sm" variant="outline" onClick={saveBank} disabled={busy}>Guardar datos bancarios</Button>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        {quotes.map((quote) => (
+          <div key={quote.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2 text-sm">
+            <span>
+              v{quote.version} · {quoteStatus[quote.status] ?? quote.status} · {money(quote.total)}
+              {quote.signatures.length > 0 && <span className="block text-xs text-muted-foreground">{quote.signatures.map((s) => `${s.signerType === "client" ? "Cliente" : "GELYX"}: ${s.signerName}`).join(" · ")}</span>}
+            </span>
+            <span className="flex gap-2">
+              {(quote.status === "draft" || quote.status === "sent") && <Button size="sm" variant="outline" onClick={() => quoteAction(quote.id, "send")} disabled={busy}>Enviar a firma</Button>}
+              {quote.status === "signed_by_client" && <Button size="sm" onClick={() => quoteAction(quote.id, "sign")} disabled={busy}>Firmar GELYX</Button>}
+            </span>
+          </div>
+        ))}
+        {quotes.length === 0 && <p className="text-sm text-muted-foreground">Sin cotización final todavía.</p>}
+      </div>
+
+      <div>
+        <h4 className="text-sm font-semibold">Comprobantes de pago</h4>
+        <ul className="mt-2 space-y-1 text-sm">
+          {receipts.map((receipt) => (
+            <li key={receipt.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5">
+              <span>
+                {money(receipt.amount)} · {receipt.reference ?? "sin referencia"} · {receiptStatus[receipt.status] ?? receipt.status}
+                {receipt.link && <a className="ml-2 underline" href={receipt.link} target="_blank" rel="noreferrer">ver comprobante</a>}
+              </span>
+              {receipt.status === "pending" && (
+                <span className="flex gap-2">
+                  <button type="button" className="text-xs text-emerald-700 hover:underline" onClick={() => verifyReceipt(receipt.id, "verified")}>Verificar</button>
+                  <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => verifyReceipt(receipt.id, "rejected")}>Rechazar</button>
+                </span>
+              )}
+            </li>
+          ))}
+          {receipts.length === 0 && <li className="text-muted-foreground">Sin comprobantes.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}

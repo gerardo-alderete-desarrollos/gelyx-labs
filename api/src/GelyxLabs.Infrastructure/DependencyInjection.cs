@@ -75,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<ILeadsRepository, LeadsRepository>();
         services.AddScoped<IMeetingsRepository, MeetingsRepository>();
         services.AddScoped<IClientProjectsRepository, ClientProjectsRepository>();
+        services.AddScoped<IFinalQuotesRepository, FinalQuotesRepository>();
         services.AddScoped<ISessionsRepository, SessionsRepository>();
         services.AddHostedService<StartupInitializer>();
 

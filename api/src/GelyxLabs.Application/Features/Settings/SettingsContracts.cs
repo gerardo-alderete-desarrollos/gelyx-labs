@@ -16,10 +16,17 @@ public static class SettingsCatalog
     {
         ["app.name"] = StringType,
         ["auth.allowSelfRegistration"] = BooleanType,
-        ["app.defaultLocale"] = StringType
+        ["app.defaultLocale"] = StringType,
+        ["payments.bankName"] = StringType,
+        ["payments.accountHolder"] = StringType,
+        ["payments.rfc"] = StringType,
+        ["payments.accountNumber"] = StringType,
+        ["payments.clabe"] = StringType,
+        ["payments.referencePrefix"] = StringType
     };
 
-    public static readonly IReadOnlySet<string> PublicKeys = new HashSet<string>(KnownSettings.Keys, StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> PublicKeys =
+        new HashSet<string>(KnownSettings.Keys.Where(key => !key.StartsWith("payments.", StringComparison.Ordinal)), StringComparer.Ordinal);
 
     public static bool TryGetType(string key, out string type)
     {

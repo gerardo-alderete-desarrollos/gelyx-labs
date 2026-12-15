@@ -26,5 +26,6 @@ public class ClientProjectsModule : IModuleDefinition
         yield return ("client-projects.create", "Crear proyectos de clientes");
         yield return ("client-projects.update", "Actualizar proyectos e insumos");
         yield return ("client-projects.delete", "Eliminar proyectos de clientes");
+        yield return ("client-projects.sign", "Firmar cotizaciones por GELYX Labs (solo Admin por defecto)");
     }
 }

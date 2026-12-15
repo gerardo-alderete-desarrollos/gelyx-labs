@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
+import { FinalQuotePanel } from "./final-quote-panel";
 
 type Lead = { id: string; name: string; email: string };
 type IntakeItem = { id: string; category: string; label: string; value: string | null; status: string; isRequired: boolean };
@@ -156,6 +157,8 @@ export function ClientProjectsPage() {
               </div>
             )}
           </div>
+
+          <FinalQuotePanel projectId={selected.id} />
 
           {selected.intake && (
             <div>

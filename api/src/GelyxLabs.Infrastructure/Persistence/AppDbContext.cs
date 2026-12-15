@@ -39,6 +39,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<ClientProject> ClientProjects => Set<ClientProject>();
     public DbSet<ProjectIntake> ProjectIntakes => Set<ProjectIntake>();
     public DbSet<ProjectIntakeItem> ProjectIntakeItems => Set<ProjectIntakeItem>();
+    public DbSet<FinalQuote> FinalQuotes => Set<FinalQuote>();
+    public DbSet<QuoteSignature> QuoteSignatures => Set<QuoteSignature>();
+    public DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -71,6 +74,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new ClientProjectConfiguration());
         builder.ApplyConfiguration(new ProjectIntakeConfiguration());
         builder.ApplyConfiguration(new ProjectIntakeItemConfiguration());
+        builder.ApplyConfiguration(new FinalQuoteConfiguration());
+        builder.ApplyConfiguration(new QuoteSignatureConfiguration());
+        builder.ApplyConfiguration(new PaymentReceiptConfiguration());
 
         builder.HasDefaultSchema("public");
     }
