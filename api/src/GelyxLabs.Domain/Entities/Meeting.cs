@@ -26,5 +26,8 @@ public class Meeting
 
     public string? GoogleEventId { get; set; }
 
+    /// <summary>Opaque token for the attendee to cancel or reschedule.</summary>
+    public string? AttendeeToken { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

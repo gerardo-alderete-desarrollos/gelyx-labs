@@ -157,10 +157,12 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             Status = "confirmed",
             AttendeeName = command.Name.Trim(),
             AttendeeEmail = command.Email.Trim(),
-            AttendeePhone = command.Phone?.Trim()
+            AttendeePhone = command.Phone?.Trim(),
+            AttendeeToken = MeetingReminders.CreateAttendeeToken()
         };
         await _repository.AddMeetingAsync(meeting, cancellationToken);
         invitation.IsUsed = true;
+        await _repository.AddRemindersAsync(MeetingReminders.Create(meeting.Id, meeting.StartsAt, now), cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
         var lead = await _repository.FindLeadAsync(invitation.LeadId, cancellationToken);
@@ -221,7 +223,7 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             <p>{when}</p>
             {(string.IsNullOrWhiteSpace(meetingLink) ? "" : $"<p>Videollamada: <a href=\"{meetingLink}\">{meetingLink}</a></p>")}
             <p><a href="{googleLink}">Agregar a Google Calendar</a> · El archivo adjunto (.ics) funciona con Outlook y Apple Calendar.</p>
-            <p>Si necesitas reprogramar, responde a este correo.</p>
+            <p><a href="{MeetingReminders.ManageUrl(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app", meeting.AttendeeToken ?? "")}">Cancelar o reprogramar</a> (hasta 1 hora antes).</p>
             <p>GELYX Labs · gelyxlabs@gmail.com</p>
             """;
         await _emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, summary, attendeeHtml, "es",
@@ -275,6 +277,8 @@ public sealed class CancelMeetingHandler : ICommandHandler<CancelMeetingCommand,
         var meeting = await _repository.FindMeetingAsync(command.Id, cancellationToken);
         if (meeting is null) return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
         meeting.Status = "cancelled";
+        var reminders = await _repository.GetRemindersAsync(meeting.Id, cancellationToken);
+        foreach (var reminder in reminders.Where(r => r.Status == "pending")) reminder.Status = "cancelled";
         await _repository.SaveChangesAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(meeting.GoogleEventId))
         {
@@ -387,5 +391,170 @@ public sealed class GetMeetingTypesHandler : IQueryHandler<GetMeetingTypesQuery,
     {
         var items = await _repository.GetMeetingTypesAsync(cancellationToken);
         return Result.Success<IReadOnlyList<MeetingTypeDto>>(items.Select(t => new MeetingTypeDto(t.Key, t.Name, t.DurationMinutes, t.ExtensionMinutes, t.RequiresSupportPlan)).ToArray());
+    }
+}
+
+public sealed class GetPublicMeetingHandler : IQueryHandler<GetPublicMeetingQuery, PublicMeetingDto>
+{
+    private readonly IMeetingsRepository _repository;
+
+    public GetPublicMeetingHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<PublicMeetingDto>> Handle(GetPublicMeetingQuery query, CancellationToken cancellationToken)
+    {
+        var meeting = await _repository.FindMeetingByAttendeeTokenAsync(query.Token, cancellationToken);
+        if (meeting is null) return Result.Failure<PublicMeetingDto>(MeetingsError.MeetingNotFound);
+        var type = await _repository.FindMeetingTypeAsync(meeting.MeetingTypeKey, cancellationToken);
+
+        var now = DateTimeOffset.UtcNow;
+        var deadline = meeting.StartsAt.AddHours(-1);
+        var canChange = meeting.Status == "confirmed" && now < deadline;
+        IReadOnlyList<DaySlotsDto> days = [];
+        if (canChange)
+        {
+            var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
+            var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
+            var meetings = (await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken))
+                .Where(m => m.Id != meeting.Id).ToArray();
+            days = MeetingAvailability.Compute(now, 30, meeting.DurationMinutes, advisors.Count,
+                holidays.Select(h => h.Date).ToHashSet(), meetings);
+        }
+
+        return Result.Success(new PublicMeetingDto(type?.Name ?? meeting.MeetingTypeKey, meeting.StartsAt,
+            meeting.DurationMinutes, meeting.Status, canChange, deadline, null, days));
+    }
+}
+
+public sealed class CancelPublicMeetingHandler : ICommandHandler<CancelPublicMeetingCommand, PublicMeetingDto>
+{
+    private readonly IMeetingsRepository _repository;
+    private readonly IGoogleCalendar _googleCalendar;
+
+    public CancelPublicMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar)
+    {
+        _repository = repository;
+        _googleCalendar = googleCalendar;
+    }
+
+    public async Task<Result<PublicMeetingDto>> Handle(CancelPublicMeetingCommand command, CancellationToken cancellationToken)
+    {
+        var meeting = await _repository.FindMeetingByAttendeeTokenAsync(command.Token, cancellationToken);
+        if (meeting is null) return Result.Failure<PublicMeetingDto>(MeetingsError.MeetingNotFound);
+        if (meeting.Status != "confirmed") return Result.Failure<PublicMeetingDto>(MeetingsError.MeetingCancelled);
+        if (DateTimeOffset.UtcNow >= meeting.StartsAt.AddHours(-1)) return Result.Failure<PublicMeetingDto>(MeetingsError.ChangeTooLate);
+
+        meeting.Status = "cancelled";
+        var reminders = await _repository.GetRemindersAsync(meeting.Id, cancellationToken);
+        foreach (var reminder in reminders.Where(r => r.Status == "pending")) reminder.Status = "cancelled";
+        await _repository.SaveChangesAsync(cancellationToken);
+        await CancelGoogleEventAsync(meeting, cancellationToken);
+        var type = await _repository.FindMeetingTypeAsync(meeting.MeetingTypeKey, cancellationToken);
+        return Result.Success(new PublicMeetingDto(type?.Name ?? meeting.MeetingTypeKey, meeting.StartsAt,
+            meeting.DurationMinutes, meeting.Status, false, meeting.StartsAt.AddHours(-1), null, []));
+    }
+
+    private async Task CancelGoogleEventAsync(Domain.Entities.Meeting meeting, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(meeting.GoogleEventId)) return;
+        try
+        {
+            var advisor = meeting.AdvisorId is null ? null : await _repository.FindAdvisorAsync(meeting.AdvisorId.Value, cancellationToken);
+            await _googleCalendar.CancelEventAsync(advisor?.CalendarId ?? "primary", meeting.GoogleEventId, cancellationToken);
+        }
+        catch
+        {
+            // Best-effort calendar sync.
+        }
+    }
+}
+
+public sealed class ReschedulePublicMeetingHandler : ICommandHandler<ReschedulePublicMeetingCommand, PublicMeetingDto>
+{
+    private readonly IMeetingsRepository _repository;
+    private readonly IGoogleCalendar _googleCalendar;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IConfiguration _configuration;
+
+    public ReschedulePublicMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration)
+    {
+        _repository = repository;
+        _googleCalendar = googleCalendar;
+        _emailQueue = emailQueue;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<PublicMeetingDto>> Handle(ReschedulePublicMeetingCommand command, CancellationToken cancellationToken)
+    {
+        var meeting = await _repository.FindMeetingByAttendeeTokenAsync(command.Token, cancellationToken);
+        if (meeting is null) return Result.Failure<PublicMeetingDto>(MeetingsError.MeetingNotFound);
+        if (meeting.Status != "confirmed") return Result.Failure<PublicMeetingDto>(MeetingsError.MeetingCancelled);
+        var now = DateTimeOffset.UtcNow;
+        if (now >= meeting.StartsAt.AddHours(-1)) return Result.Failure<PublicMeetingDto>(MeetingsError.ChangeTooLate);
+
+        var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
+        var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
+        var meetings = (await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken))
+            .Where(m => m.Id != meeting.Id).ToArray();
+        var days = MeetingAvailability.Compute(now, 30, meeting.DurationMinutes, advisors.Count,
+            holidays.Select(h => h.Date).ToHashSet(), meetings);
+        if (!MeetingAvailability.IsOffered(days, command.StartsAt))
+            return Result.Failure<PublicMeetingDto>(MeetingsError.SlotUnavailable);
+
+        var endsAt = command.StartsAt.AddMinutes(meeting.DurationMinutes);
+        var advisor = advisors
+            .OrderBy(a => meetings.Count(m => m.Status == "confirmed" && m.StartsAt < endsAt && m.StartsAt.AddMinutes(m.DurationMinutes) > command.StartsAt))
+            .ThenBy(a => a.SortOrder)
+            .FirstOrDefault();
+
+        // Move the calendar event: delete the old one and create a new one.
+        if (!string.IsNullOrWhiteSpace(meeting.GoogleEventId))
+        {
+            try
+            {
+                var previousAdvisor = meeting.AdvisorId is null ? null : await _repository.FindAdvisorAsync(meeting.AdvisorId.Value, cancellationToken);
+                await _googleCalendar.CancelEventAsync(previousAdvisor?.CalendarId ?? "primary", meeting.GoogleEventId, cancellationToken);
+            }
+            catch
+            {
+            }
+        }
+
+        meeting.StartsAt = command.StartsAt;
+        meeting.AdvisorId = advisor?.Id;
+        var reminders = await _repository.GetRemindersAsync(meeting.Id, cancellationToken);
+        foreach (var reminder in reminders.Where(r => r.Status == "pending")) reminder.Status = "cancelled";
+        await _repository.AddRemindersAsync(MeetingReminders.Create(meeting.Id, meeting.StartsAt, now), cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var type = await _repository.FindMeetingTypeAsync(meeting.MeetingTypeKey, cancellationToken);
+        var typeName = type?.Name ?? meeting.MeetingTypeKey;
+        try
+        {
+            var calendarResult = await _googleCalendar.CreateEventAsync(new CalendarEvent(
+                advisor?.CalendarId ?? "primary", $"Reunión GELYX Labs: {typeName}",
+                $"Reunión reprogramada de {typeName} con GELYX Labs.", meeting.StartsAt, endsAt, meeting.AttendeeEmail), cancellationToken);
+            if (calendarResult?.EventId is not null)
+            {
+                meeting.GoogleEventId = calendarResult.EventId;
+                await _repository.SaveChangesAsync(cancellationToken);
+            }
+        }
+        catch
+        {
+        }
+
+        // Confirmation of the change with the updated calendar file.
+        var local = TimeZoneInfo.ConvertTime(meeting.StartsAt, MeetingAvailability.TimeZone);
+        var localEnd = local.AddMinutes(meeting.DurationMinutes);
+        var when = $"{local:dddd d 'de' MMMM 'de' yyyy HH:mm} a {localEnd:HH:mm} (hora de Ciudad de México)";
+        var ics = IcsBuilder.Build(meeting.Id, $"Reunión GELYX Labs: {typeName}", "Reunión reprogramada", meeting.StartsAt, localEnd,
+            _configuration["Leads:NotifyEmail"] ?? "gelyxlabs@gmail.com", meeting.AttendeeEmail);
+        await _emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, $"Reunión reprogramada: {typeName}",
+            $"<h2>Tu reunión fue reprogramada</h2><p><strong>{System.Net.WebUtility.HtmlEncode(typeName)}</strong></p><p>{when}</p><p>Adjuntamos el evento actualizado (.ics).</p><p>GELYX Labs</p>",
+            "es", [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]),
+            cancellationToken);
+
+        return Result.Success(new PublicMeetingDto(typeName, meeting.StartsAt, meeting.DurationMinutes, meeting.Status,
+            true, meeting.StartsAt.AddHours(-1), null, days));
     }
 }

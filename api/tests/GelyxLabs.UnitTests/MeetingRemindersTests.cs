@@ -1,0 +1,91 @@
+using GelyxLabs.Application.Abstractions.Calendar;
+using GelyxLabs.Application.Features.Meetings;
+using GelyxLabs.Domain.Entities;
+using NSubstitute;
+using Xunit;
+
+namespace GelyxLabs.UnitTests;
+
+public sealed class MeetingRemindersTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Create_SchedulesAllFutureReminders()
+    {
+        var reminders = MeetingReminders.Create(Guid.NewGuid(), Now.AddHours(26), Now);
+        Assert.Equal(["24h", "1h", "30m", "15m"], reminders.Select(r => r.Kind));
+        Assert.All(reminders, r => Assert.Equal("pending", r.Status));
+        Assert.Equal(Now.AddHours(2), reminders[0].SendAt);
+    }
+
+    [Fact]
+    public void Create_SkipsRemindersInThePast()
+    {
+        var reminders = MeetingReminders.Create(Guid.NewGuid(), Now.AddHours(2), Now);
+        Assert.Equal(["1h", "30m", "15m"], reminders.Select(r => r.Kind));
+    }
+
+    [Fact]
+    public void Create_SchedulesNothingForImminentMeetings()
+    {
+        Assert.Empty(MeetingReminders.Create(Guid.NewGuid(), Now.AddMinutes(10), Now));
+    }
+
+    [Fact]
+    public async Task Cancel_FailsWithinTheLastHour()
+    {
+        var repository = Substitute.For<IMeetingsRepository>();
+        var meeting = new Meeting
+        {
+            AttendeeToken = "tok",
+            Status = "confirmed",
+            StartsAt = DateTimeOffset.UtcNow.AddMinutes(30)
+        };
+        repository.FindMeetingByAttendeeTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(meeting);
+
+        var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>());
+        var result = await handler.Handle(new CancelPublicMeetingCommand("tok"), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("meeting_change_too_late", result.Error.Code);
+        Assert.Equal("confirmed", meeting.Status);
+    }
+
+    [Fact]
+    public async Task Cancel_SucceedsOutsideTheLastHourAndCancelsReminders()
+    {
+        var repository = Substitute.For<IMeetingsRepository>();
+        var meeting = new Meeting
+        {
+            AttendeeToken = "tok",
+            Status = "confirmed",
+            StartsAt = DateTimeOffset.UtcNow.AddHours(3)
+        };
+        var reminder = new MeetingReminder { MeetingId = meeting.Id, Kind = "1h", Status = "pending" };
+        repository.FindMeetingByAttendeeTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(meeting);
+        repository.GetRemindersAsync(meeting.Id, Arg.Any<CancellationToken>()).Returns([reminder]);
+
+        var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>());
+        var result = await handler.Handle(new CancelPublicMeetingCommand("tok"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("cancelled", meeting.Status);
+        Assert.Equal("cancelled", reminder.Status);
+    }
+
+    [Fact]
+    public async Task GetPublicMeeting_DisablesChangesWithinTheLastHour()
+    {
+        var repository = Substitute.For<IMeetingsRepository>();
+        var meeting = new Meeting { AttendeeToken = "tok", Status = "confirmed", StartsAt = DateTimeOffset.UtcNow.AddMinutes(45) };
+        repository.FindMeetingByAttendeeTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(meeting);
+
+        var handler = new GetPublicMeetingHandler(repository);
+        var result = await handler.Handle(new GetPublicMeetingQuery("tok"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value!.CanChange);
+        Assert.Empty(result.Value.AvailableDays);
+    }
+}

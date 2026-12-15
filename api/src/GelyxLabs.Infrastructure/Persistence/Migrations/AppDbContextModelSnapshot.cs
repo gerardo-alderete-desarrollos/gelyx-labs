@@ -747,6 +747,11 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("attendee_phone");
 
+                    b.Property<string>("AttendeeToken")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("attendee_token");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -782,6 +787,10 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_meetings");
+
+                    b.HasIndex("AttendeeToken")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meetings_attendee_token");
 
                     b.HasIndex("LeadId")
                         .HasDatabaseName("ix_meetings_lead_id");
@@ -838,6 +847,49 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_meeting_invitations_token");
 
                     b.ToTable("meeting_invitations", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.MeetingReminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("MeetingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<DateTimeOffset>("SendAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("send_at");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meeting_reminders");
+
+                    b.HasIndex("MeetingId")
+                        .HasDatabaseName("ix_meeting_reminders_meeting_id");
+
+                    b.HasIndex("Status", "SendAt")
+                        .HasDatabaseName("ix_meeting_reminders_status_send_at");
+
+                    b.ToTable("meeting_reminders", "public");
                 });
 
             modelBuilder.Entity("GelyxLabs.Domain.Entities.MeetingType", b =>

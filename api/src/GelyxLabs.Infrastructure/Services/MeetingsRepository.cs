@@ -84,6 +84,28 @@ public sealed class MeetingsRepository : IMeetingsRepository
     public async Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken) =>
         await _context.Meetings.AddAsync(meeting, cancellationToken);
 
+    public Task<Meeting?> FindMeetingByAttendeeTokenAsync(string token, CancellationToken cancellationToken) =>
+        _context.Meetings.SingleOrDefaultAsync(m => m.AttendeeToken == token, cancellationToken);
+
+    public async Task AddRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken) =>
+        await _context.MeetingReminders.AddRangeAsync(reminders, cancellationToken);
+
+    public async Task<IReadOnlyList<MeetingReminder>> GetRemindersAsync(Guid meetingId, CancellationToken cancellationToken) =>
+        await _context.MeetingReminders.Where(r => r.MeetingId == meetingId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        await _context.MeetingReminders.AsNoTracking()
+            .Where(r => r.Status == "pending" && r.SendAt <= now)
+            .OrderBy(r => r.SendAt)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+    public Task DeleteRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken)
+    {
+        _context.MeetingReminders.RemoveRange(reminders);
+        return Task.CompletedTask;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

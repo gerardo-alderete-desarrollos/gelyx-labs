@@ -26,6 +26,9 @@ public sealed class MeetingsEndpoints : IEndpointGroup
         var publicGroup = app.MapGroup("public/meetings").WithTags("Public Meetings");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
         publicGroup.MapPost("{token}/book", BookAsync).AllowAnonymous();
+        publicGroup.MapGet("booking/{token}", GetPublicMeetingAsync).AllowAnonymous();
+        publicGroup.MapPost("booking/{token}/cancel", CancelPublicAsync).AllowAnonymous();
+        publicGroup.MapPost("booking/{token}/reschedule", ReschedulePublicAsync).AllowAnonymous();
     }
 
     private static async Task<IResult> CreateInvitationAsync([FromBody] CreateInvitationRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -100,12 +103,30 @@ public sealed class MeetingsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Created($"/api/v1/meetings/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> GetPublicMeetingAsync(string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPublicMeetingQuery(token), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> CancelPublicAsync(string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CancelPublicMeetingCommand(token), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> ReschedulePublicAsync(string token, [FromBody] RescheduleMeetingRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new ReschedulePublicMeetingCommand(token, request.StartsAt), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static IResult CreateProblemResult(Error error)
     {
         var statusCode = error.Code switch
         {
             "meeting_invitation_not_found" or "meeting_type_not_found" or "meeting_not_found" or "lead_not_found" or "holiday_not_found" or "advisor_not_found" => StatusCodes.Status404NotFound,
-            "meeting_invitation_used" or "meeting_slot_unavailable" or "holiday_duplicate" => StatusCodes.Status409Conflict,
+            "meeting_invitation_used" or "meeting_slot_unavailable" or "holiday_duplicate" or "meeting_change_too_late" or "meeting_cancelled" => StatusCodes.Status409Conflict,
             "meeting_invitation_expired" => StatusCodes.Status410Gone,
             "support_plan_required" => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status400BadRequest
@@ -119,3 +140,4 @@ public sealed record CreateInvitationRequest(Guid LeadId, string MeetingTypeKey)
 public sealed record BookMeetingRequest(string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false);
 public sealed record CreateHolidayRequest(DateOnly Date, string Name, bool IsBridge = false);
 public sealed record CreateAdvisorRequest(string Name, string Email, string? CalendarId = null);
+public sealed record RescheduleMeetingRequest(DateTimeOffset StartsAt);

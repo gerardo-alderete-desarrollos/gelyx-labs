@@ -16,6 +16,19 @@ public sealed record GetAdvisorsQuery : IQuery<IReadOnlyList<AdvisorDto>>;
 public sealed record CreateAdvisorCommand(string Name, string Email, string? CalendarId) : ICommand<AdvisorDto>;
 public sealed record DeleteAdvisorCommand(Guid Id) : ICommand;
 public sealed record GetMeetingTypesQuery : IQuery<IReadOnlyList<MeetingTypeDto>>;
+public sealed record GetPublicMeetingQuery(string Token) : IQuery<PublicMeetingDto>;
+public sealed record CancelPublicMeetingCommand(string Token) : ICommand<PublicMeetingDto>;
+public sealed record ReschedulePublicMeetingCommand(string Token, DateTimeOffset StartsAt) : ICommand<PublicMeetingDto>;
+
+public sealed record PublicMeetingDto(
+    string MeetingTypeName,
+    DateTimeOffset StartsAt,
+    int DurationMinutes,
+    string Status,
+    bool CanChange,
+    DateTimeOffset? ChangeDeadline,
+    string? MeetingLink,
+    IReadOnlyList<DaySlotsDto> AvailableDays);
 
 public sealed record MeetingInvitationDto(Guid Id, Guid LeadId, string MeetingTypeKey, string Token, string BookingUrl, DateTimeOffset? ExpiresAt, bool IsUsed);
 
@@ -73,6 +86,11 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken);
     Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken);
+    Task<Meeting?> FindMeetingByAttendeeTokenAsync(string token, CancellationToken cancellationToken);
+    Task AddRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
+    Task<IReadOnlyList<MeetingReminder>> GetRemindersAsync(Guid meetingId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    Task DeleteRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
@@ -90,4 +108,6 @@ public static class MeetingsError
     public static readonly Error HolidayNotFound = new("holiday_not_found", "Holiday was not found.");
     public static readonly Error HolidayDuplicate = new("holiday_duplicate", "There is already a holiday on that date.");
     public static readonly Error AdvisorNotFound = new("advisor_not_found", "Advisor was not found.");
+    public static readonly Error ChangeTooLate = new("meeting_change_too_late", "Meetings can only be changed up to 1 hour before the start time.");
+    public static readonly Error MeetingCancelled = new("meeting_cancelled", "This meeting was cancelled.");
 }

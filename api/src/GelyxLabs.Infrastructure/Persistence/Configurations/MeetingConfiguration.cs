@@ -16,6 +16,8 @@ public class MeetingConfiguration : IEntityTypeConfiguration<Meeting>
         builder.Property(m => m.AttendeeEmail).HasMaxLength(200).IsRequired();
         builder.Property(m => m.AttendeePhone).HasMaxLength(50);
         builder.Property(m => m.GoogleEventId).HasMaxLength(200);
+        builder.Property(m => m.AttendeeToken).HasMaxLength(100);
+        builder.HasIndex(m => m.AttendeeToken).IsUnique();
         builder.Property(m => m.StartsAt).IsRequired();
         builder.Property(m => m.CreatedAt).IsRequired();
         builder.HasIndex(m => m.StartsAt);
@@ -109,5 +111,18 @@ public class MeetingTypeConfiguration : IEntityTypeConfiguration<MeetingType>
             new MeetingType { Key = "first_review", Name = "Primera revisión", DurationMinutes = 45, ExtensionMinutes = 0, RequiresSupportPlan = false, IsActive = true, SortOrder = 20 },
             new MeetingType { Key = "delivery", Name = "Entrega de proyecto", DurationMinutes = 60, ExtensionMinutes = 0, RequiresSupportPlan = false, IsActive = true, SortOrder = 30 },
             new MeetingType { Key = "support_report", Name = "Reporte mensual de soporte", DurationMinutes = 30, ExtensionMinutes = 0, RequiresSupportPlan = true, IsActive = true, SortOrder = 40 });
+    }
+}
+
+public class MeetingReminderConfiguration : IEntityTypeConfiguration<MeetingReminder>
+{
+    public void Configure(EntityTypeBuilder<MeetingReminder> builder)
+    {
+        builder.ToTable("meeting_reminders");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Kind).HasMaxLength(10).IsRequired();
+        builder.Property(r => r.Status).HasMaxLength(20).IsRequired();
+        builder.HasIndex(r => new { r.Status, r.SendAt });
+        builder.HasIndex(r => r.MeetingId);
     }
 }
