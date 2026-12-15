@@ -89,14 +89,15 @@ public sealed class MeetingReminderService : BackgroundService
             var manageUrl = MeetingReminders.ManageUrl(
                 configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app",
                 meeting.AttendeeToken ?? "");
-            var html = $"""
-                <h2>Recordatorio de tu reunión</h2>
+            var html = EmailLayout.Wrap(
+                "Recordatorio de tu reunión",
+                $"""
                 <p>Tienes una reunión con GELYX Labs <strong>{relative}</strong>.</p>
                 <p><strong>{System.Net.WebUtility.HtmlEncode(type?.Name ?? "Reunión")}</strong></p>
                 <p>{when} (hora de Ciudad de México)</p>
-                <p><a href="{manageUrl}">Ver, cancelar o reprogramar</a> (hasta 1 hora antes).</p>
-                <p>GELYX Labs · gelyxlabs@gmail.com</p>
-                """;
+                <p>Puedes cancelar o reprogramar hasta 1 hora antes.</p>
+                """,
+                "Ver mi reunión", manageUrl);
             await emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, $"Recordatorio: {type?.Name ?? "tu reunión"} {relative}", html, "es"), cancellationToken);
             reminder.SentAt = DateTimeOffset.UtcNow;
             reminder.Status = "sent";

@@ -60,8 +60,9 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
         {
             var subject = $"Nuevo lead: {lead.Name} - {lead.ProjectType ?? lead.Service ?? "cotización"}";
             var meeting = lead.MeetingRequested ? "Sí" : "No";
-            var body = $"""
-                <h2>Nuevo contacto desde la landing</h2>
+            var body = EmailLayout.Wrap(
+                "Nuevo contacto desde la landing",
+                $"""
                 <p><strong>Nombre:</strong> {System.Net.WebUtility.HtmlEncode(lead.Name)}</p>
                 <p><strong>Correo:</strong> {System.Net.WebUtility.HtmlEncode(lead.Email)}</p>
                 <p><strong>Teléfono:</strong> {System.Net.WebUtility.HtmlEncode(lead.Phone ?? "-")}</p>
@@ -72,7 +73,7 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
                 <p><strong>Contacto preferido:</strong> {System.Net.WebUtility.HtmlEncode(lead.PreferredContact ?? "-")}</p>
                 <p><strong>Solicita reunión:</strong> {meeting}</p>
                 <p><strong>Mensaje:</strong><br/>{System.Net.WebUtility.HtmlEncode(lead.Message).Replace("\n", "<br/>")}</p>
-                """;
+                """);
             try
             {
                 await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, subject, body, "es"), cancellationToken);
@@ -186,7 +187,8 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
         var body = command.Body ?? $"Hola {lead.Name},\n\nGracias por contactarnos. Te compartimos nuestra propuesta.\n\nSaludos,\nGELYX Labs";
         if (command.Channel == "email")
         {
-            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, QuoteTemplateBuilder.ToHtml(body), "es"), cancellationToken);
+            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject,
+                EmailLayout.Wrap(subject, QuoteTemplateBuilder.ToHtml(body)), "es"), cancellationToken);
         }
         else if (command.Channel == "whatsapp" && _whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
         {
@@ -303,7 +305,8 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
         var subject = lead.ResponseSubject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
         if (command.Channel == "email")
         {
-            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, QuoteTemplateBuilder.ToHtml(lead.ResponseBody), "es"), cancellationToken);
+            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject,
+                EmailLayout.Wrap(subject, QuoteTemplateBuilder.ToHtml(lead.ResponseBody)), "es"), cancellationToken);
         }
         else if (command.Channel == "whatsapp" && _whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
         {

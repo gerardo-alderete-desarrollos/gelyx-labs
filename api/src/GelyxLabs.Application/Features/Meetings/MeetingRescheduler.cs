@@ -101,20 +101,28 @@ internal static class MeetingRescheduler
         var ics = IcsBuilder.Build(meeting.Id, $"Reunión GELYX Labs: {typeName}", "Reunión reprogramada", meeting.StartsAt, localEnd,
             configuration["Leads:NotifyEmail"] ?? "gelyxlabs@gmail.com", meeting.AttendeeEmail);
         var manageUrl = MeetingReminders.ManageUrl(configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app", meeting.AttendeeToken ?? "");
-        await emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, $"Reunión reprogramada: {typeName}",
-            $"<h2>Tu reunión fue reprogramada</h2><p><strong>{System.Net.WebUtility.HtmlEncode(typeName)}</strong></p><p>{when}</p><p>Adjuntamos el evento actualizado (.ics).</p><p>Puedes volver a reprogramar o cancelar aquí (hasta 1 hora antes): <a href=\"{manageUrl}\">Ver mi reunión</a></p><p>GELYX Labs</p>",
+        var attendeeHtml = EmailLayout.Wrap(
+            "Tu reunión fue reprogramada",
+            $"""
+            <p><strong>{System.Net.WebUtility.HtmlEncode(typeName)}</strong></p>
+            <p>{when}</p>
+            <p>Adjuntamos el evento actualizado (.ics). Puedes volver a reprogramar o cancelar (hasta 1 hora antes) desde el botón.</p>
+            """,
+            "Ver mi reunión", manageUrl);
+        await emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, $"Reunión reprogramada: {typeName}", attendeeHtml,
             "es", [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]),
             cancellationToken);
 
         var notifyTo = configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
-            var internalHtml = $"""
-                <h2>Reunión reprogramada</h2>
+            var internalHtml = EmailLayout.Wrap(
+                "Reunión reprogramada",
+                $"""
                 <p>Cliente: {System.Net.WebUtility.HtmlEncode(meeting.AttendeeName)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeeEmail)}</p>
                 <p>Nueva fecha: {when}</p>
-                <p><a href="{manageUrl}">Ver reunión</a></p>
-                """;
+                """,
+                "Ver reunión", manageUrl);
             await emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Reunión reprogramada: {meeting.AttendeeName}", internalHtml, "es"), cancellationToken);
         }
 

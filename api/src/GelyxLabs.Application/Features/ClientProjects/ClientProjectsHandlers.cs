@@ -285,11 +285,12 @@ public sealed class SubmitIntakeHandler : ICommandHandler<SubmitIntakeCommand, P
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
-            var html = $"""
-                <h2>Insumos enviados por el cliente</h2>
+            var html = EmailLayout.Wrap(
+                "Insumos enviados por el cliente",
+                $"""
                 <p><strong>Proyecto:</strong> {System.Net.WebUtility.HtmlEncode(project?.Name ?? "Proyecto")}</p>
                 <p>El cliente terminó de enviar sus insumos. Revísalos y apruébalos en el panel.</p>
-                """;
+                """);
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Insumos enviados: {project?.Name ?? "Proyecto"}", html, "es"), cancellationToken);
         }
         return Result.Success(new PublicIntakeDto(project?.Name ?? "Proyecto", intake.Status, true,

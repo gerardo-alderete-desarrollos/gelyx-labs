@@ -106,12 +106,13 @@ public sealed class UploadReceiptFileHandler : ICommandHandler<UploadReceiptFile
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
-            var html = $"""
-                <h2>Comprobante de pago recibido</h2>
+            var html = EmailLayout.Wrap(
+                "Comprobante de pago recibido",
+                $"""
                 <p><strong>Monto:</strong> ${receipt.Amount:N2} MXN</p>
                 <p><strong>Referencia:</strong> {System.Net.WebUtility.HtmlEncode(receipt.Reference ?? "-")}</p>
                 <p><strong>Archivo:</strong> {System.Net.WebUtility.HtmlEncode(file.FileName)}</p>
-                """;
+                """);
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, "Comprobante de pago recibido - GELYX Labs", html, "es"), cancellationToken);
         }
 

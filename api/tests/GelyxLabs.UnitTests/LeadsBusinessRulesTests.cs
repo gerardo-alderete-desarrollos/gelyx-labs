@@ -113,7 +113,7 @@ public sealed class LeadsBusinessRulesTests
         Assert.Equal("Asunto", lead.ResponseSubject);
         Assert.Equal("Hola\n\nCuerpo", lead.ResponseBody);
         await emailSender.Received(1).SendAsync(
-            Arg.Is<EmailMessage>(m => m.To == "ana@example.com" && m.Subject == "Asunto" && m.HtmlBody == "<p>Hola</p><p>Cuerpo</p>"),
+            Arg.Is<EmailMessage>(m => m.To == "ana@example.com" && m.Subject == "Asunto" && m.HtmlBody.Contains("<p>Hola</p><p>Cuerpo</p>")),
             Arg.Any<CancellationToken>());
         await repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }

@@ -66,13 +66,13 @@ public sealed class IntakeReminderService : BackgroundService
 
             var baseUrl = (configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
             var link = $"{baseUrl}/insumos/{intake.Token}";
-            var html = $"""
-                <h2>Recordatorio: faltan insumos de tu proyecto</h2>
+            var html = EmailLayout.Wrap(
+                "Recordatorio: faltan insumos de tu proyecto",
+                $"""
                 <p>Hola {System.Net.WebUtility.HtmlEncode(lead.Name)},</p>
                 <p>Para comenzar el desarrollo de <strong>{System.Net.WebUtility.HtmlEncode(project?.Name ?? "tu proyecto")}</strong> necesitamos que completes la información pendiente.</p>
-                <p>Puedes continuar aquí: <a href="{link}">{link}</a></p>
-                <p>GELYX Labs · gelyxlabs@gmail.com</p>
-                """;
+                """,
+                "Completar insumos", link);
             await emailQueue.EnqueueAsync(new EmailMessage(lead.Email, $"Recordatorio: insumos pendientes de {project?.Name ?? "tu proyecto"}", html, "es"), cancellationToken);
             intake.ReminderCount++;
             intake.LastReminderAt = now;

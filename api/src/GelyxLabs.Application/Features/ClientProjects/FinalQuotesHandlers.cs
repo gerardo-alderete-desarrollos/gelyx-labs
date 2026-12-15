@@ -187,20 +187,20 @@ public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteComman
         {
             var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
             var link = $"{baseUrl}/firma/{quote.Token}";
-            var html = $"""
-                <h2>Tu cotización final está lista para firma</h2>
+            var html = EmailLayout.Wrap(
+                "Tu cotización final está lista para firma",
+                $"""
                 <p>Hola {System.Net.WebUtility.HtmlEncode(lead.Name)},</p>
-                <p>Adjuntamos el resumen de lo acordado en tu reunión con GELYX Labs:</p>
+                <p>Este es el resumen de lo acordado en tu reunión con GELYX Labs:</p>
                 <ul>
                   <li><strong>Subtotal:</strong> ${FinalQuoteText.Money(quote.Subtotal)} MXN</li>
                   <li><strong>IVA:</strong> ${FinalQuoteText.Money(quote.Tax)} MXN</li>
                   <li><strong>Total:</strong> ${FinalQuoteText.Money(quote.Total)} MXN</li>
                   <li><strong>Anticipo:</strong> ${FinalQuoteText.Money(quote.DepositAmount)} MXN</li>
                 </ul>
-                <p>Revisa las condiciones y firma digitalmente aquí: <a href="{link}">{link}</a></p>
-                <p>Una vez firmada por ambas partes te enviaremos los datos de transferencia.</p>
-                <p>GELYX Labs · gelyxlabs@gmail.com</p>
-                """;
+                <p>Revisa las condiciones y firma digitalmente. Una vez firmada por ambas partes te enviaremos los datos de transferencia.</p>
+                """,
+                "Firmar cotización", link);
             await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Cotización final para firma - GELYX Labs", html, "es"), cancellationToken);
         }
 
@@ -266,15 +266,16 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
             var bankHtml = bankLines.Count == 0
                 ? "<p>Te compartiremos los datos de transferencia en breve.</p>"
                 : "<ul>" + string.Concat(bankLines.Select(l => $"<li>{System.Net.WebUtility.HtmlEncode(l)}</li>")) + "</ul>";
-            var html = $"""
-                <h2>¡Cotización firmada por ambas partes!</h2>
+            var receiptUrl = $"{(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/')}/firma/{quote.Token}";
+            var html = EmailLayout.Wrap(
+                "¡Cotización firmada por ambas partes!",
+                $"""
                 <p>Gracias, {System.Net.WebUtility.HtmlEncode(lead.Name)}. El acuerdo quedó cerrado.</p>
                 <p><strong>Anticipo a transferir:</strong> ${FinalQuoteText.Money(quote.DepositAmount)} MXN</p>
                 {bankHtml}
-                <p>Cuando hagas la transferencia, envía tu comprobante aquí:
-                <a href="{(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/')}/firma/{quote.Token}">{(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/')}/firma/{quote.Token}</a></p>
-                <p>GELYX Labs · gelyxlabs@gmail.com</p>
-                """;
+                <p>Cuando hagas la transferencia, registra tu comprobante con el botón.</p>
+                """,
+                "Registrar comprobante", receiptUrl);
             await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Datos de transferencia - GELYX Labs", html, "es"), cancellationToken);
         }
 
@@ -394,7 +395,8 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
         {
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo,
                 "El cliente firmó la cotización - GELYX Labs",
-                $"<h2>Firma del cliente recibida</h2><p>{System.Net.WebUtility.HtmlEncode(command.Name.Trim())} (RFC {System.Net.WebUtility.HtmlEncode(command.Rfc.Trim().ToUpperInvariant())}) firmó la cotización de {System.Net.WebUtility.HtmlEncode(project?.Name ?? "proyecto")}.</p><p>Ya puedes firmar por parte de GELYX Labs en el panel de administración.</p>",
+                EmailLayout.Wrap("Firma del cliente recibida",
+                    $"<p>{System.Net.WebUtility.HtmlEncode(command.Name.Trim())} (RFC {System.Net.WebUtility.HtmlEncode(command.Rfc.Trim().ToUpperInvariant())}) firmó la cotización de {System.Net.WebUtility.HtmlEncode(project?.Name ?? "proyecto")}.</p><p>Ya puedes firmar por parte de GELYX Labs en el panel de administración.</p>"),
                 "es"), cancellationToken);
         }
 
@@ -452,12 +454,13 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
-            var html = $"""
-                <h2>Comprobante de pago recibido</h2>
+            var html = EmailLayout.Wrap(
+                "Comprobante de pago recibido",
+                $"""
                 <p><strong>Monto:</strong> ${FinalQuoteText.Money(receipt.Amount)} MXN</p>
                 <p><strong>Referencia:</strong> {System.Net.WebUtility.HtmlEncode(receipt.Reference ?? "-")}</p>
                 <p><strong>Comprobante:</strong> {System.Net.WebUtility.HtmlEncode(receipt.Link ?? "Enviado por correo electrónico")}</p>
-                """;
+                """);
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, "Comprobante de pago recibido - GELYX Labs", html, "es"), cancellationToken);
         }
 
@@ -521,7 +524,8 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
                 : "<p>Tu comprobante fue rechazado. Revisa los datos de la transferencia o contáctanos respondiendo este correo.</p>";
             await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email,
                 command.Status == "verified" ? "Comprobante verificado - GELYX Labs" : "Comprobante rechazado - GELYX Labs",
-                $"<h2>{(command.Status == "verified" ? "Comprobante verificado" : "Comprobante rechazado")}</h2>{message}<p>GELYX Labs</p>", "es"), cancellationToken);
+                EmailLayout.Wrap(command.Status == "verified" ? "Comprobante verificado" : "Comprobante rechazado", message),
+                "es"), cancellationToken);
         }
         return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
     }

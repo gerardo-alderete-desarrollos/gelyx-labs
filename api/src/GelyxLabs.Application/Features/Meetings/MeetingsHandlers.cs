@@ -96,14 +96,14 @@ public sealed class SendMeetingInvitationHandler : ICommandHandler<SendMeetingIn
         if (created.IsFailure) return Result.Failure<MeetingInvitationDto>(created.Error);
 
         var context = created.Value!;
-        var html = $"""
-            <h2>Agenda tu reunión con GELYX Labs</h2>
+        var html = EmailLayout.Wrap(
+            "Agenda tu reunión con GELYX Labs",
+            $"""
             <p>Hola {System.Net.WebUtility.HtmlEncode(context.Lead.Name)},</p>
-            <p>Te compartimos el enlace para agendar tu <strong>{System.Net.WebUtility.HtmlEncode(context.Type.Name)}</strong> ({context.Type.DurationMinutes} min):</p>
-            <p><a href="{context.BookingUrl}">{context.BookingUrl}</a></p>
+            <p>Te compartimos el enlace para agendar tu <strong>{System.Net.WebUtility.HtmlEncode(context.Type.Name)}</strong> ({context.Type.DurationMinutes} min).</p>
             <p>Horario de atención: lunes a sábado, 8:00 a 22:00 (hora de Ciudad de México).</p>
-            <p>GELYX Labs · gelyxlabs@gmail.com</p>
-            """;
+            """,
+            "Agendar reunión", context.BookingUrl);
         await _emailQueue.EnqueueAsync(new EmailMessage(context.Lead.Email, $"Agenda tu {context.Type.Name} - GELYX Labs", html, "es"), cancellationToken);
         await _auditLogger.LogAsync("meeting.invitation_sent", "meeting_invitation", context.Invitation.Id.ToString(),
             new Dictionary<string, object?> { ["leadId"] = context.Lead.Id, ["meetingType"] = context.Type.Key, ["channel"] = "email" }, cancellationToken);
@@ -317,28 +317,31 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
 
         var ics = IcsBuilder.Build(meeting.Id, summary, description, meeting.StartsAt, localEnd, organizer, meeting.AttendeeEmail);
         var googleLink = IcsBuilder.GoogleCalendarLink(summary, description, meeting.StartsAt, localEnd);
-        var attendeeHtml = $"""
-            <h2>Tu reunión está confirmada</h2>
+        var manageUrl = MeetingReminders.ManageUrl(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app", meeting.AttendeeToken ?? "");
+        var attendeeHtml = EmailLayout.Wrap(
+            "Tu reunión está confirmada",
+            $"""
             <p><strong>{System.Net.WebUtility.HtmlEncode(typeName)}</strong></p>
             <p>{when}</p>
             {(string.IsNullOrWhiteSpace(meetingLink) ? "" : $"<p>Videollamada: <a href=\"{meetingLink}\">{meetingLink}</a></p>")}
-            <p><a href="{googleLink}">Agregar a Google Calendar</a> · El archivo adjunto (.ics) funciona con Outlook y Apple Calendar.</p>
-            <p><a href="{MeetingReminders.ManageUrl(_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app", meeting.AttendeeToken ?? "")}">Cancelar o reprogramar</a> (hasta 1 hora antes).</p>
-            <p>GELYX Labs · gelyxlabs@gmail.com</p>
-            """;
+            <p>El archivo adjunto (.ics) funciona con Outlook y Apple Calendar.</p>
+            <p><a href="{manageUrl}">Cancelar o reprogramar</a> (hasta 1 hora antes).</p>
+            """,
+            "Agregar a Google Calendar", googleLink);
         await _emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, summary, attendeeHtml, "es",
             [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]), cancellationToken);
 
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
-            var internalHtml = $"""
-                <h2>Nueva reunión agendada</h2>
+            var internalHtml = EmailLayout.Wrap(
+                "Nueva reunión agendada",
+                $"""
                 <p><strong>Tipo:</strong> {System.Net.WebUtility.HtmlEncode(typeName)}</p>
                 <p><strong>Fecha:</strong> {when}</p>
                 <p><strong>Cliente:</strong> {System.Net.WebUtility.HtmlEncode(meeting.AttendeeName)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeeEmail)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeePhone ?? "-")}</p>
                 <p><strong>Asesor:</strong> {System.Net.WebUtility.HtmlEncode(advisorEmail ?? "Por asignar")}</p>
-                """;
+                """);
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Reunión agendada: {typeName} - {meeting.AttendeeName}", internalHtml, "es",
                 [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]), cancellationToken);
         }
@@ -371,21 +374,23 @@ internal static class MeetingEmails
     public static async Task SendCancellationAsync(IEmailQueue emailQueue, IConfiguration configuration, Domain.Entities.Meeting meeting, CancellationToken cancellationToken)
     {
         var manageUrl = MeetingReminders.ManageUrl(configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app", meeting.AttendeeToken ?? "");
-        var html = $"""
-            <h2>Tu reunión fue cancelada</h2>
+        var html = EmailLayout.Wrap(
+            "Tu reunión fue cancelada",
+            $"""
             <p>La reunión del {MeetingTexts.Local(meeting.StartsAt)} fue cancelada.</p>
-            <p>Puedes revisar el estado o agendar de nuevo aquí: <a href="{manageUrl}">{manageUrl}</a></p>
-            <p>GELYX Labs · gelyxlabs@gmail.com</p>
-            """;
+            <p>Puedes revisar el estado o agendar de nuevo desde el enlace.</p>
+            """,
+            "Ver mi reunión", manageUrl);
         await emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, "Reunión cancelada - GELYX Labs", html, "es"), cancellationToken);
         var notifyTo = configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
-            var internalHtml = $"""
-                <h2>Reunión cancelada</h2>
+            var internalHtml = EmailLayout.Wrap(
+                "Reunión cancelada",
+                $"""
                 <p>Cliente: {System.Net.WebUtility.HtmlEncode(meeting.AttendeeName)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeeEmail)}</p>
                 <p>Fecha original: {MeetingTexts.Local(meeting.StartsAt)}</p>
-                """;
+                """);
             await emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Reunión cancelada: {meeting.AttendeeName}", internalHtml, "es"), cancellationToken);
         }
     }

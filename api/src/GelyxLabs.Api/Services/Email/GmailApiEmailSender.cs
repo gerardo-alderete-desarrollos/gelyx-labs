@@ -71,6 +71,7 @@ public sealed class GmailApiEmailSender : IEmailSender
         sb.Append("From: ").Append(from).Append("\r\n");
         sb.Append("To: ").Append(to).Append("\r\n");
         sb.Append("Subject: ").Append(EncodeHeader(subject)).Append("\r\n");
+        sb.Append("Reply-To: ").Append(from).Append("\r\n");
         sb.Append("MIME-Version: 1.0\r\n");
         if (hasAttachments)
         {
