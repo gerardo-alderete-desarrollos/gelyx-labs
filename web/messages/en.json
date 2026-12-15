@@ -71,7 +71,9 @@
       "leadCreated": "New lead: {name}",
       "meetingBooked": "New meeting booked: {name}",
       "quoteClientSigned": "The client signed the quote: {project}",
-      "receiptRegistered": "Payment receipt received: ${amount}"
+      "receiptRegistered": "Payment receipt received: ${amount}",
+      "meetingCancelled": "Meeting cancelled: {name}",
+      "meetingRescheduled": "Meeting rescheduled: {name}"
     }
   },
   "loading": {

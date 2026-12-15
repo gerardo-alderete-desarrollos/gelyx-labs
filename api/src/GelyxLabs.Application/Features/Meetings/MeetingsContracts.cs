@@ -99,6 +99,10 @@ public interface IMeetingsRepository
     Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken);
     Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingByAttendeeTokenAsync(string token, CancellationToken cancellationToken);
+    Task<Meeting?> FindMeetingByGoogleEventIdAsync(string eventId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> GetCalendarIdsInUseAsync(CancellationToken cancellationToken);
+    Task<CalendarSyncState?> FindCalendarSyncStateAsync(string calendarId, CancellationToken cancellationToken);
+    Task SaveCalendarSyncStateAsync(string calendarId, string? syncToken, CancellationToken cancellationToken);
     Task AddRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
     Task<IReadOnlyList<MeetingReminder>> GetRemindersAsync(Guid meetingId, CancellationToken cancellationToken);
     Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken);

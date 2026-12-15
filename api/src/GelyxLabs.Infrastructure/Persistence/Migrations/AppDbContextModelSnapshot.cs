@@ -404,6 +404,28 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_logs", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.CalendarSyncState", b =>
+                {
+                    b.Property<string>("CalendarId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("calendar_id");
+
+                    b.Property<string>("SyncToken")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("sync_token");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("CalendarId")
+                        .HasName("pk_calendar_sync_states");
+
+                    b.ToTable("calendar_sync_states", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.CatalogItem", b =>
                 {
                     b.Property<Guid>("Id")
