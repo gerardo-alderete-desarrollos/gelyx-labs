@@ -148,7 +148,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim();
         var ip = string.IsNullOrWhiteSpace(forwarded) ? context.Connection.RemoteIpAddress?.ToString() : forwarded;
         var userAgent = context.Request.Headers.UserAgent.ToString();
-        var result = await dispatcher.Send(new SignClientQuoteCommand(token, request.Name, request.Rfc, request.Email, request.Position, ip, userAgent), cancellationToken);
+        var result = await dispatcher.Send(new SignClientQuoteCommand(token, request.Name, request.Rfc, request.Email, request.Position, ip, userAgent, request.Code), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -222,7 +222,7 @@ public sealed record ReviewIntakeRequest(bool Approve);
 public sealed record UpdateIntakeItemRequest(string Status);
 public sealed record SaveIntakeItemRequest(string? Value);
 public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions);
-public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Email, string? Position);
+public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Email, string? Position, string? Code);
 public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link);
 public sealed record VerifyReceiptRequest(string Status);
 public sealed record RejectQuoteRequest(string Reason);

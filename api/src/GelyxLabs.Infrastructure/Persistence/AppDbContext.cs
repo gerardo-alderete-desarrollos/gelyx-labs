@@ -43,6 +43,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<QuoteSignature> QuoteSignatures => Set<QuoteSignature>();
     public DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -79,6 +80,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new QuoteSignatureConfiguration());
         builder.ApplyConfiguration(new PaymentReceiptConfiguration());
         builder.ApplyConfiguration(new StoredFileConfiguration());
+        builder.ApplyConfiguration(new CatalogItemConfiguration());
 
         builder.HasDefaultSchema("public");
     }

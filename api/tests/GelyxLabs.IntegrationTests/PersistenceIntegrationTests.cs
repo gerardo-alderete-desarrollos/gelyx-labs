@@ -66,6 +66,9 @@ public class DatabaseFixture : IAsyncLifetime
                     });
                     services.Configure<IdentityOptions>(options =>
                         options.Password.RequireNonAlphanumeric = false);
+                    services.AddSingleton<RecordingEmailSender>();
+                    services.AddSingleton<GelyxLabs.Application.Abstractions.Email.IEmailSender>(provider =>
+                        provider.GetRequiredService<RecordingEmailSender>());
                 });
                 webBuilder.ConfigureAppConfiguration((context, config) =>
                 {
@@ -125,7 +128,7 @@ public class PersistenceIntegrationTests : IClassFixture<DatabaseFixture>
         var tables = new[]
         {
             "users", "roles", "refresh_tokens", "modules",
-            "permissions", "role_permissions", "audit_logs", "app_settings"
+            "permissions", "role_permissions", "audit_logs", "app_settings", "catalog_items"
         };
 
         foreach (var table in tables)
