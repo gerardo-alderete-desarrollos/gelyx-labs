@@ -6,7 +6,7 @@ using GelyxLabs.Domain.Errors;
 
 public sealed record CreateMeetingInvitationCommand(Guid LeadId, string MeetingTypeKey) : ICommand<MeetingInvitationDto>;
 public sealed record GetPublicInvitationQuery(string Token) : IQuery<PublicInvitationDto>;
-public sealed record BookMeetingCommand(string Token, string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false) : ICommand<BookedMeetingDto>;
+public sealed record BookMeetingCommand(string Token, string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false, bool PrivacyAccepted = false) : ICommand<BookedMeetingDto>;
 public sealed record GetMeetingsQuery : IQuery<IReadOnlyList<MeetingDto>>;
 public sealed record RescheduleMeetingCommand(Guid Id, DateTimeOffset StartsAt) : ICommand<MeetingDto>;
 public sealed record GetMeetingAvailabilityQuery(Guid Id) : IQuery<IReadOnlyList<DaySlotsDto>>;
@@ -101,6 +101,9 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task DeleteRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
     Task AddLeadActivityAsync(LeadActivity activity, CancellationToken cancellationToken);
+    /// <summary>Serializes bookings with a database advisory lock to avoid double-booking.</summary>
+    Task AcquireBookingLockAsync(CancellationToken cancellationToken);
+    Task CommitAsync(CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 

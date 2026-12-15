@@ -441,11 +441,13 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
 {
     private readonly IFinalQuotesRepository _repository;
     private readonly IAuditLogger _auditLogger;
+    private readonly IEmailQueue _emailQueue;
 
-    public VerifyReceiptHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger)
+    public VerifyReceiptHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue)
     {
         _repository = repository;
         _auditLogger = auditLogger;
+        _emailQueue = emailQueue;
     }
 
     public async Task<Result<ReceiptDto>> Handle(VerifyReceiptCommand command, CancellationToken cancellationToken)
@@ -467,6 +469,18 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("payment_receipt.reviewed", "payment_receipt", receipt.Id.ToString(),
             new Dictionary<string, object?> { ["receiptId"] = receipt.Id, ["status"] = receipt.Status }, cancellationToken);
+
+        var receiptProject = await _repository.FindProjectAsync(receipt.ClientProjectId, cancellationToken);
+        var lead = receiptProject?.LeadId is null ? null : await _repository.FindLeadAsync(receiptProject.LeadId.Value, cancellationToken);
+        if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
+        {
+            var message = command.Status == "verified"
+                ? "<p>Tu comprobante de pago fue verificado. ¡Gracias! Daremos seguimiento a tu proyecto.</p>"
+                : "<p>Tu comprobante fue rechazado. Revisa los datos de la transferencia o contáctanos respondiendo este correo.</p>";
+            await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email,
+                command.Status == "verified" ? "Comprobante verificado - GELYX Labs" : "Comprobante rechazado - GELYX Labs",
+                $"<h2>{(command.Status == "verified" ? "Comprobante verificado" : "Comprobante rechazado")}</h2>{message}<p>GELYX Labs</p>", "es"), cancellationToken);
+        }
         return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
     }
 }

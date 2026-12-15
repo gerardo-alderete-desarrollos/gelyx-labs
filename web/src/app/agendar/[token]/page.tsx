@@ -30,6 +30,7 @@ export default function AgendarPage() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [extend, setExtend] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -58,7 +59,7 @@ export default function AgendarPage() {
       const res = await fetch(`/api/public/meetings/${encodeURIComponent(token)}/book`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, phone: phone || null, startsAt: selectedSlot, extend }),
+        body: JSON.stringify({ name, email, phone: phone || null, startsAt: selectedSlot, extend, privacyAccepted: privacy }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { code?: string } | null;
@@ -134,7 +135,13 @@ export default function AgendarPage() {
                     Extender {invitation.extensionMinutes} min más (sujeto a disponibilidad)
                   </label>
                 )}
-                <Button onClick={book} disabled={sending || !name.trim() || !email.trim()}>
+                <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-input" />
+                  <span>
+                    He leído y acepto el <a href="/privacidad" className="text-[var(--brand-cyan)] underline" target="_blank" rel="noreferrer">aviso de privacidad</a>.
+                  </span>
+                </label>
+                <Button onClick={book} disabled={sending || !name.trim() || !email.trim() || !privacy}>
                   {sending ? "Agendando…" : "Confirmar reunión"}
                 </Button>
               </div>

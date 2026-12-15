@@ -2,6 +2,7 @@ namespace GelyxLabs.Application.Features.ClientProjects;
 
 using GelyxLabs.Application.Abstractions.Audit;
 using GelyxLabs.Application.Abstractions.Cqrs;
+using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Leads;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
@@ -257,8 +258,15 @@ public sealed class SaveIntakeItemHandler : ICommandHandler<SaveIntakeItemComman
 public sealed class SubmitIntakeHandler : ICommandHandler<SubmitIntakeCommand, PublicIntakeDto>
 {
     private readonly IClientProjectsRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IConfiguration _configuration;
 
-    public SubmitIntakeHandler(IClientProjectsRepository repository) => _repository = repository;
+    public SubmitIntakeHandler(IClientProjectsRepository repository, IEmailQueue emailQueue, IConfiguration configuration)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _configuration = configuration;
+    }
 
     public async Task<Result<PublicIntakeDto>> Handle(SubmitIntakeCommand command, CancellationToken cancellationToken)
     {
@@ -274,6 +282,16 @@ public sealed class SubmitIntakeHandler : ICommandHandler<SubmitIntakeCommand, P
         intake.SubmittedAt = DateTimeOffset.UtcNow;
         await _repository.SaveChangesAsync(cancellationToken);
         var project = await _repository.FindProjectAsync(intake.ClientProjectId, cancellationToken);
+        var notifyTo = _configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var html = $"""
+                <h2>Insumos enviados por el cliente</h2>
+                <p><strong>Proyecto:</strong> {System.Net.WebUtility.HtmlEncode(project?.Name ?? "Proyecto")}</p>
+                <p>El cliente terminó de enviar sus insumos. Revísalos y apruébalos en el panel.</p>
+                """;
+            await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Insumos enviados: {project?.Name ?? "Proyecto"}", html, "es"), cancellationToken);
+        }
         return Result.Success(new PublicIntakeDto(project?.Name ?? "Proyecto", intake.Status, true,
             items.Select(CreateClientProjectHandler.MapItem).ToArray()));
     }

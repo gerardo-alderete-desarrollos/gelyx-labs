@@ -25,7 +25,7 @@ public sealed class LeadsEndpoints : IEndpointGroup
     private static async Task<IResult> CreateAsync([FromBody] CreateLeadRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var command = new CreateLeadCommand(request.Name, request.Email, request.Phone, request.Company, request.Service, request.Budget, request.Message,
-            request.ProjectType, request.Timeline, request.PreferredContact, request.MeetingRequested, request.Source, request.Quote);
+            request.ProjectType, request.Timeline, request.PreferredContact, request.MeetingRequested, request.Source, request.Quote, request.PrivacyAccepted);
         var result = await dispatcher.Send(command, cancellationToken);
         return result.IsSuccess ? Results.Created($"/api/v1/leads/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
     }
@@ -91,6 +91,6 @@ public sealed class LeadsEndpoints : IEndpointGroup
 public sealed record CreateLeadRequest(
     string Name, string Email, string? Phone, string? Company, string? Service, string? Budget, string Message,
     string? ProjectType = null, string? Timeline = null, string? PreferredContact = null, bool MeetingRequested = false, string? Source = null,
-    LeadQuoteDto? Quote = null);
+    LeadQuoteDto? Quote = null, bool PrivacyAccepted = false);
 public sealed record UpdateLeadRequest(string Status, string? Notes, string? MeetingStatus = null, DateTimeOffset? MeetingAt = null);
 public sealed record RespondLeadRequest(string Channel, string? Subject, string? Body);

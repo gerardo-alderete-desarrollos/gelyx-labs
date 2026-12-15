@@ -216,6 +216,9 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
         var type = await _repository.FindMeetingTypeAsync(invitation.MeetingTypeKey, cancellationToken)
             ?? throw new InvalidOperationException("The meeting type of the invitation no longer exists.");
 
+        // Serialize the availability check and the insert to avoid double-booking.
+        await _repository.AcquireBookingLockAsync(cancellationToken);
+
         var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
         var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
         var meetings = await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken);
@@ -243,7 +246,8 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             AttendeeName = command.Name.Trim(),
             AttendeeEmail = command.Email.Trim(),
             AttendeePhone = command.Phone?.Trim(),
-            AttendeeToken = MeetingReminders.CreateAttendeeToken()
+            AttendeeToken = MeetingReminders.CreateAttendeeToken(),
+            PrivacyAcceptedAt = command.PrivacyAccepted ? DateTimeOffset.UtcNow : null
         };
         await _repository.AddMeetingAsync(meeting, cancellationToken);
         invitation.IsUsed = true;
@@ -263,6 +267,7 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             }, cancellationToken);
             await _repository.SaveChangesAsync(cancellationToken);
         }
+        await _repository.CommitAsync(cancellationToken);
 
         // Sync with Google Calendar (never blocks the booking if it fails).
         CalendarEventResult? calendarResult = null;

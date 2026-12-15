@@ -22,6 +22,8 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
     }
     public async Task<Result<LeadDto>> Handle(CreateLeadCommand command, CancellationToken cancellationToken)
     {
+        // Prices always come from the server catalog, never from the client payload.
+        var normalizedQuote = QuoteCatalog.Normalize(command.Quote);
         var lead = new Lead
         {
             Name = command.Name.Trim(),
@@ -37,9 +39,10 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
             MeetingRequested = command.MeetingRequested,
             MeetingStatus = command.MeetingRequested ? "requested" : null,
             Source = command.Source?.Trim() ?? "landing",
+            PrivacyAcceptedAt = command.PrivacyAccepted ? DateTimeOffset.UtcNow : null,
             Status = "new",
-            QuoteJson = command.Quote is null ? null : System.Text.Json.JsonSerializer.Serialize(command.Quote, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)),
-            QuoteTotal = command.Quote?.Subtotal
+            QuoteJson = normalizedQuote is null ? null : System.Text.Json.JsonSerializer.Serialize(normalizedQuote, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)),
+            QuoteTotal = normalizedQuote?.Subtotal
         };
         var dto = await _repository.AddAsync(lead, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);

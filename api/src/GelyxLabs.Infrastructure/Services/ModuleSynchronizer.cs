@@ -173,6 +173,10 @@ public class ModuleSynchronizer : IModuleSynchronizer
             return;
         }
 
+        // Persist the new permissions first: the role_permissions rows reference
+        // them by id, and assigning before the insert violates the FK constraint.
+        await _context.SaveChangesAsync(cancellationToken);
+
         foreach (var permission in newPermissions)
         {
             var alreadyAssigned = await _context.RolePermissions

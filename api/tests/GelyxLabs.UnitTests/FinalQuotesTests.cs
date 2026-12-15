@@ -115,7 +115,7 @@ public sealed class FinalQuotesTests
         repository.FindReceiptAsync(receipt.Id, Arg.Any<CancellationToken>()).Returns(receipt);
         repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
 
-        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>());
+        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>(), Substitute.For<IEmailQueue>());
         var result = await handler.Handle(new VerifyReceiptCommand(receipt.Id, "verified"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);

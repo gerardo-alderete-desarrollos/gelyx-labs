@@ -51,4 +51,6 @@ public class Lead
     public string? ResponseSubject { get; set; }
 
     public string? ResponseBody { get; set; }
+
+    public DateTimeOffset? PrivacyAcceptedAt { get; set; }
 }

@@ -15,7 +15,8 @@ public sealed record CreateLeadCommand(
     string? PreferredContact = null,
     bool MeetingRequested = false,
     string? Source = null,
-    LeadQuoteDto? Quote = null) : ICommand<LeadDto>;
+    LeadQuoteDto? Quote = null,
+    bool PrivacyAccepted = false) : ICommand<LeadDto>;
 
 public sealed record GetLeadsQuery(string? Status = null) : IQuery<IReadOnlyList<LeadDto>>;
 public sealed record GetLeadByIdQuery(Guid Id) : IQuery<LeadDto>;

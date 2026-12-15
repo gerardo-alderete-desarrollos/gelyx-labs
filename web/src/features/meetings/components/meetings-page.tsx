@@ -118,6 +118,7 @@ export function MeetingsPage() {
   const selectedEligibility = eligibility.find((e) => e.meetingTypeKey === typeKey);
 
   async function cancelMeeting(id: string) {
+    if (!window.confirm("¿Cancelar esta reunión? Se notificará al cliente y se liberará el horario.")) return;
     const res = await fetch(`/api/meetings/${id}/cancel`, { method: "PUT" });
     if (res.ok) { notify.success("Reunión cancelada"); loadMeetings(); }
     else notify.error("No se pudo cancelar");

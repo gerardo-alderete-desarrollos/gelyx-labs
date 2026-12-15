@@ -19,6 +19,7 @@ const schema = z.object({
   timeline: z.string().optional(),
   preferredContact: z.string().optional(),
   meetingRequested: z.boolean().optional(),
+  privacy: z.boolean().refine((value) => value, "Debes aceptar el aviso de privacidad"),
   message: z.string().min(10, "Cuéntanos un poco más sobre tu proyecto"),
 });
 
@@ -56,7 +57,7 @@ export function QuoteForm() {
   const [quote, setQuote] = useState<QuotePayload | null>(null);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", email: "", phone: "", message: "", projectType: "", preferredContact: "whatsapp", meetingRequested: false },
+    defaultValues: { name: "", email: "", phone: "", message: "", projectType: "", preferredContact: "whatsapp", meetingRequested: false, privacy: false },
   });
 
   useEffect(() => {
@@ -78,12 +79,12 @@ export function QuoteForm() {
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...values, source: "landing", quote }),
+        body: JSON.stringify({ ...values, privacyAccepted: values.privacy, source: "landing", quote }),
         signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw new Error("request_failed");
       notify.success("¡Gracias! Recibimos tu solicitud. Te contactaremos en menos de 24 horas hábiles.");
-      form.reset({ name: "", email: "", phone: "", company: "", projectType: "", service: "", budget: "", timeline: "", preferredContact: "whatsapp", meetingRequested: false, message: "" });
+      form.reset({ name: "", email: "", phone: "", company: "", projectType: "", service: "", budget: "", timeline: "", preferredContact: "whatsapp", meetingRequested: false, privacy: false, message: "" });
     } catch {
       notify.error("No se pudo enviar la solicitud. Intenta de nuevo o escríbenos por WhatsApp.");
     } finally {
@@ -154,6 +155,15 @@ export function QuoteForm() {
         <input type="checkbox" className="h-4 w-4 rounded border-input" {...form.register("meetingRequested")} />
         Quiero agendar una reunión para revisar mi proyecto
       </label>
+      <div>
+        <label className="flex items-start gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-input" {...form.register("privacy")} />
+          <span>
+            He leído y acepto el <a href="/privacidad" className="text-[var(--brand-cyan)] underline" target="_blank" rel="noreferrer">aviso de privacidad</a>.
+          </span>
+        </label>
+        {form.formState.errors.privacy && <p className="mt-1 text-xs text-destructive">{form.formState.errors.privacy.message}</p>}
+      </div>
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Enviando..." : "Solicitar cotización"}
       </Button>

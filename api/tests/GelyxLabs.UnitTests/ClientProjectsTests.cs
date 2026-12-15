@@ -84,7 +84,9 @@ public sealed class ClientProjectsTests
         repository.GetIntakeItemsAsync(intake.Id, Arg.Any<CancellationToken>())
             .Returns(IntakeTemplate.CreateItems(intake.Id).ToList());
 
-        var handler = new SubmitIntakeHandler(repository);
+        var handler = new SubmitIntakeHandler(repository,
+            Substitute.For<GelyxLabs.Application.Abstractions.Email.IEmailQueue>(),
+            new ConfigurationBuilder().Build());
         var result = await handler.Handle(new SubmitIntakeCommand("tok"), CancellationToken.None);
 
         Assert.True(result.IsFailure);

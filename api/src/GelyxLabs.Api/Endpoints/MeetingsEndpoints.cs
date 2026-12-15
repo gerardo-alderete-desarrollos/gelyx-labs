@@ -127,7 +127,7 @@ public sealed class MeetingsEndpoints : IEndpointGroup
 
     private static async Task<IResult> BookAsync(string token, [FromBody] BookMeetingRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new BookMeetingCommand(token, request.Name, request.Email, request.Phone, request.StartsAt, request.Extend), cancellationToken);
+        var result = await dispatcher.Send(new BookMeetingCommand(token, request.Name, request.Email, request.Phone, request.StartsAt, request.Extend, request.PrivacyAccepted), cancellationToken);
         return result.IsSuccess ? Results.Created($"/api/v1/meetings/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -165,7 +165,7 @@ public sealed class MeetingsEndpoints : IEndpointGroup
 }
 
 public sealed record CreateInvitationRequest(Guid LeadId, string MeetingTypeKey);
-public sealed record BookMeetingRequest(string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false);
+public sealed record BookMeetingRequest(string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false, bool PrivacyAccepted = false);
 public sealed record CreateHolidayRequest(DateOnly Date, string Name, bool IsBridge = false);
 public sealed record CreateAdvisorRequest(string Name, string Email, string? CalendarId = null);
 public sealed record RescheduleMeetingRequest(DateTimeOffset StartsAt);

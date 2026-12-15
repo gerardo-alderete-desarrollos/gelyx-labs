@@ -30,4 +30,6 @@ public class Meeting
     public string? AttendeeToken { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? PrivacyAcceptedAt { get; set; }
 }

@@ -121,6 +121,19 @@ public sealed class MeetingsRepository : IMeetingsRepository
     public async Task AddLeadActivityAsync(LeadActivity activity, CancellationToken cancellationToken) =>
         await _context.LeadActivities.AddAsync(activity, cancellationToken);
 
+    public async Task AcquireBookingLockAsync(CancellationToken cancellationToken)
+    {
+        if (_context.Database.CurrentTransaction is not null) return;
+        await _context.Database.BeginTransactionAsync(cancellationToken);
+        await _context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(918273645)", cancellationToken);
+    }
+
+    public async Task CommitAsync(CancellationToken cancellationToken)
+    {
+        var transaction = _context.Database.CurrentTransaction;
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }
