@@ -94,7 +94,7 @@ public sealed class MeetingsRepository : IMeetingsRepository
         await _context.MeetingReminders.Where(r => r.MeetingId == meetingId).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-        await _context.MeetingReminders.AsNoTracking()
+        await _context.MeetingReminders
             .Where(r => r.Status == "pending" && r.SendAt <= now)
             .OrderBy(r => r.SendAt)
             .Take(50)
