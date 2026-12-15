@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { BookingCalendar, type CalendarDay } from "@/features/meetings/components/booking-calendar";
 
-type Slot = { startsAt: string; availableAdvisors: number };
-type DaySlots = { date: string; slots: Slot[] };
 type PublicMeeting = {
   meetingTypeName: string;
   startsAt: string;
@@ -14,22 +13,19 @@ type PublicMeeting = {
   canChange: boolean;
   changeDeadline: string | null;
   meetingLink: string | null;
-  availableDays: DaySlots[];
+  availableDays: CalendarDay[];
 };
 
 const TZ = "America/Mexico_City";
 const fullLabel = (iso: string) =>
   new Date(iso).toLocaleString("es-MX", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: TZ });
-const dayLabel = (date: string) =>
-  new Date(`${date}T12:00:00-06:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
-const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 
 export default function ReunionPage() {
   const params = useParams<{ token: string }>();
   const token = params.token;
   const [meeting, setMeeting] = useState<PublicMeeting | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -63,6 +59,7 @@ export default function ReunionPage() {
       }
       setMeeting((await res.json()) as PublicMeeting);
       setSlot(null);
+      setSelectedDate(null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -77,7 +74,7 @@ export default function ReunionPage() {
     : error;
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-6 py-16">
+    <main className="mx-auto min-h-screen max-w-4xl px-6 py-16">
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
       <h1 className="mt-2 font-heading text-3xl font-bold">Tu reunión</h1>
       {errorMessage && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
@@ -100,23 +97,14 @@ export default function ReunionPage() {
             <>
               <div className="rounded-2xl border border-border p-6">
                 <h2 className="font-heading text-lg font-semibold">Reprogramar</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Elige un nuevo horario disponible:</p>
-                <div className="mt-4 space-y-4">
-                  {meeting.availableDays.map((day) => (
-                    <div key={day.date}>
-                      <p className="text-sm font-medium capitalize">{dayLabel(day.date)}</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {day.slots.map((s) => (
-                          <button key={s.startsAt} type="button" onClick={() => setSlot(s.startsAt)}
-                            className={`rounded-full border px-3 py-1.5 text-sm transition ${slot === s.startsAt ? "border-transparent bg-[var(--brand-gradient)] text-white" : "border-border hover:bg-muted"}`}>
-                            {timeLabel(s.startsAt)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  {meeting.availableDays.length === 0 && <p className="text-sm text-muted-foreground">No hay horarios disponibles por ahora. Escríbenos a gelyxlabs@gmail.com.</p>}
-                </div>
+                <p className="mt-1 mb-4 text-sm text-muted-foreground">Elige un nuevo horario disponible:</p>
+                <BookingCalendar
+                  days={meeting.availableDays}
+                  selectedDate={selectedDate}
+                  selectedSlot={slot}
+                  onSelectDay={(date) => { setSelectedDate(date); setSlot(null); }}
+                  onSelectSlot={setSlot}
+                />
                 <div className="mt-4">
                   <Button disabled={!slot || busy} onClick={() => act("reschedule")}>{busy ? "Guardando…" : "Confirmar nuevo horario"}</Button>
                 </div>
