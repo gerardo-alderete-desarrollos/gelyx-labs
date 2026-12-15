@@ -47,6 +47,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
     public DbSet<CalendarSyncState> CalendarSyncStates => Set<CalendarSyncState>();
+    public DbSet<NpsSurvey> NpsSurveys => Set<NpsSurvey>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -87,6 +88,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new NotificationConfiguration());
         builder.ApplyConfiguration(new NotificationReadConfiguration());
         builder.ApplyConfiguration(new CalendarSyncStateConfiguration());
+        builder.ApplyConfiguration(new NpsSurveyConfiguration());
 
         builder.HasDefaultSchema("public");
     }

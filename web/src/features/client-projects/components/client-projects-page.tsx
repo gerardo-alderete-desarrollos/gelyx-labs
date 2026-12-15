@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 import { FinalQuotePanel } from "./final-quote-panel";
+import { NpsPanel } from "./nps-panel";
 
 type Lead = { id: string; name: string; email: string };
 type IntakeItem = { id: string; category: string; label: string; value: string | null; status: string; isRequired: boolean };
@@ -96,6 +97,15 @@ export function ClientProjectsPage() {
     if (res.ok) { setSelected((await res.json()) as Project); load(); } else notify.error("No se pudo actualizar");
   }
 
+  async function sendNps(projectId: string) {
+    const res = await fetch(`/api/client-projects/${projectId}/nps`, { method: "POST" });
+    if (res.ok) notify.success("Encuesta NPS enviada");
+    else {
+      const body = await res.json().catch(() => null) as { code?: string } | null;
+      notify.error(body?.code ?? "No se pudo enviar la encuesta");
+    }
+  }
+
   async function setItemStatus(itemId: string, status: string) {
     const res = await fetch(`/api/client-projects/intake-items/${itemId}`, {
       method: "PUT",
@@ -138,6 +148,8 @@ export function ClientProjectsPage() {
         </label>
         <Button onClick={createProject} disabled={!leadId}>Crear proyecto + insumos</Button>
       </section>
+
+      <NpsPanel />
 
       <div className="flex flex-wrap items-center gap-3">
         <Input className="max-w-xs" placeholder="Buscar proyecto" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
@@ -182,6 +194,9 @@ export function ClientProjectsPage() {
               <p className="text-sm text-muted-foreground">Creado {new Date(selected.createdAt).toLocaleDateString("es-MX")}{selected.supportPlanName ? ` · soporte ${selected.supportPlanName}` : ""}</p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>Cerrar</Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => sendNps(selected.id)}>Enviar encuesta NPS</Button>
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
