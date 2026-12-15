@@ -190,7 +190,19 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", timestamp = DateTimeOffset.UtcNow }))
+app.MapGet("/health", async (GelyxLabs.Infrastructure.Persistence.AppDbContext context, CancellationToken cancellationToken) =>
+    {
+        var databaseUp = await context.Database.CanConnectAsync(cancellationToken);
+        var payload = new
+        {
+            status = databaseUp ? "healthy" : "unhealthy",
+            database = databaseUp ? "connected" : "unavailable",
+            timestamp = DateTimeOffset.UtcNow
+        };
+        return databaseUp
+            ? Results.Ok(payload)
+            : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+    })
     .WithTags("Health");
 
 var version = new ApiVersion(1, 0);
