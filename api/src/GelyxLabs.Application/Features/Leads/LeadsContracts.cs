@@ -33,6 +33,9 @@ public sealed record RespondLeadCommand(
     string? Body) : ICommand<LeadDto>;
 
 public sealed record GetQuoteTemplateQuery(Guid Id) : IQuery<QuoteTemplateDto>;
+public sealed record GetLeadActivitiesQuery(Guid LeadId) : IQuery<IReadOnlyList<LeadActivityDto>>;
+
+public sealed record LeadActivityDto(Guid Id, string Type, string Description, DateTimeOffset CreatedAt);
 
 public sealed record QuoteItemDto(string Id, string Label, decimal Price);
 
@@ -86,6 +89,8 @@ public interface ILeadsRepository
     Task<GelyxLabs.Domain.Entities.Lead?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task DeleteAsync(GelyxLabs.Domain.Entities.Lead lead, CancellationToken cancellationToken);
+    Task AddActivityAsync(GelyxLabs.Domain.Entities.LeadActivity activity, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GelyxLabs.Domain.Entities.LeadActivity>> GetActivitiesAsync(Guid leadId, CancellationToken cancellationToken);
 }
 
 public static class LeadsError

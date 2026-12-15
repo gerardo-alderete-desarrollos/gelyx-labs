@@ -92,6 +92,7 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<MeetingReminder>> GetRemindersAsync(Guid meetingId, CancellationToken cancellationToken);
     Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task DeleteRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
+    Task AddLeadActivityAsync(LeadActivity activity, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 

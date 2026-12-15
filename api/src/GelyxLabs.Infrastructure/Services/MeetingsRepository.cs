@@ -112,6 +112,9 @@ public sealed class MeetingsRepository : IMeetingsRepository
         return Task.CompletedTask;
     }
 
+    public async Task AddLeadActivityAsync(LeadActivity activity, CancellationToken cancellationToken) =>
+        await _context.LeadActivities.AddAsync(activity, cancellationToken);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

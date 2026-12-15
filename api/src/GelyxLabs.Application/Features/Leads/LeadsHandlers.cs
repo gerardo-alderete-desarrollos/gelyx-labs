@@ -44,6 +44,13 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
         var dto = await _repository.AddAsync(lead, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("lead.created", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["email"] = lead.Email, ["projectType"] = lead.ProjectType }, cancellationToken);
+        await _repository.AddActivityAsync(new LeadActivity
+        {
+            LeadId = lead.Id,
+            Type = "created",
+            Description = $"Solicitud recibida desde la landing ({lead.ProjectType ?? lead.Service ?? "proyecto"})"
+        }, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
 
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
@@ -109,8 +116,18 @@ public sealed class UpdateLeadHandler : ICommandHandler<UpdateLeadCommand, LeadD
     {
         var lead = await _repository.FindByIdAsync(command.Id, cancellationToken);
         if (lead is null) return Result.Failure<LeadDto>(LeadsError.NotFound);
+        var previousStatus = lead.Status;
+        var previousNotes = lead.Notes;
         lead.Status = command.Status;
         lead.Notes = command.Notes;
+        if (previousStatus != command.Status)
+        {
+            await _repository.AddActivityAsync(new LeadActivity { LeadId = lead.Id, Type = "status_changed", Description = $"Estado cambiado de {previousStatus} a {command.Status}" }, cancellationToken);
+        }
+        if ((previousNotes ?? "") != (command.Notes ?? ""))
+        {
+            await _repository.AddActivityAsync(new LeadActivity { LeadId = lead.Id, Type = "note", Description = "Nota interna actualizada" }, cancellationToken);
+        }
         if (command.MeetingStatus is not null) lead.MeetingStatus = command.MeetingStatus;
         if (command.MeetingAt.HasValue) lead.MeetingAt = command.MeetingAt;
         if (command.Status != "new" && lead.ContactedAt is null) lead.ContactedAt = DateTimeOffset.UtcNow;
@@ -172,6 +189,12 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
         lead.ResponseSubject = subject;
         lead.ResponseBody = body;
         if (lead.ContactedAt is null) lead.ContactedAt = DateTimeOffset.UtcNow;
+        await _repository.AddActivityAsync(new LeadActivity
+        {
+            LeadId = lead.Id,
+            Type = "responded",
+            Description = $"Cotización enviada por {command.Channel}"
+        }, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("lead.responded", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["channel"] = command.Channel }, cancellationToken);
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
@@ -225,5 +248,19 @@ public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuer
         }
         var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
         return $"{baseUrl}/agendar/{invitation.Token}";
+    }
+}
+
+public sealed class GetLeadActivitiesHandler : IQueryHandler<GetLeadActivitiesQuery, IReadOnlyList<LeadActivityDto>>
+{
+    private readonly ILeadsRepository _repository;
+    public GetLeadActivitiesHandler(ILeadsRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<LeadActivityDto>>> Handle(GetLeadActivitiesQuery query, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindByIdAsync(query.LeadId, cancellationToken);
+        if (lead is null) return Result.Failure<IReadOnlyList<LeadActivityDto>>(LeadsError.NotFound);
+        var items = await _repository.GetActivitiesAsync(query.LeadId, cancellationToken);
+        return Result.Success<IReadOnlyList<LeadActivityDto>>(items.Select(a => new LeadActivityDto(a.Id, a.Type, a.Description, a.CreatedAt)).ToArray());
     }
 }

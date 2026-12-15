@@ -719,6 +719,45 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("leads", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.LeadActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lead_activities");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_lead_activities_created_at");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_lead_activities_lead_id");
+
+                    b.ToTable("lead_activities", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.Meeting", b =>
                 {
                     b.Property<Guid>("Id")

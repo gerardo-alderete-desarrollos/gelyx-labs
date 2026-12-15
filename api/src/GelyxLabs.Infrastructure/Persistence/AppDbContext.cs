@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Lead> Leads => Set<Lead>();
+    public DbSet<LeadActivity> LeadActivities => Set<LeadActivity>();
     public DbSet<Meeting> Meetings => Set<Meeting>();
     public DbSet<MeetingInvitation> MeetingInvitations => Set<MeetingInvitation>();
     public DbSet<Holiday> Holidays => Set<Holiday>();
@@ -60,6 +61,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new AppSettingConfiguration());
         builder.ApplyConfiguration(new ProjectConfiguration());
         builder.ApplyConfiguration(new LeadConfiguration());
+        builder.ApplyConfiguration(new LeadActivityConfiguration());
         builder.ApplyConfiguration(new MeetingConfiguration());
         builder.ApplyConfiguration(new MeetingInvitationConfiguration());
         builder.ApplyConfiguration(new HolidayConfiguration());

@@ -44,6 +44,16 @@ public sealed class LeadsRepository : ILeadsRepository
         return Task.CompletedTask;
     }
 
+    public async Task AddActivityAsync(LeadActivity activity, CancellationToken cancellationToken) =>
+        await _context.LeadActivities.AddAsync(activity, cancellationToken);
+
+    public async Task<IReadOnlyList<LeadActivity>> GetActivitiesAsync(Guid leadId, CancellationToken cancellationToken) =>
+        await _context.LeadActivities.AsNoTracking()
+            .Where(a => a.LeadId == leadId)
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+
     private static LeadDto Map(Lead l) => new(
         l.Id, l.Name, l.Email, l.Phone, l.Company, l.Service, l.Budget, l.Message,
         l.Status, l.Notes, l.CreatedAt, l.ContactedAt, l.RespondedAt, l.ResponseChannel,

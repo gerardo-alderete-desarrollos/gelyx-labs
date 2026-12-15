@@ -46,7 +46,8 @@ function parseQuote(json?: string | null): QuoteSummary | null {
 }
 
 const statusLabels: Record<string, string> = { new: "Nuevo", contacted: "Contactado", quoted: "Cotizado", responded: "Respondido", closed: "Cerrado" };
-const meetingLabels: Record<string, string> = { requested: "Solicitada", scheduled: "Agendada", done: "Realizada", cancelled: "Cancelada" };
+const meetingLabels: Record<string, string> = { requested: "Solicitada", scheduled: "Agendada", rescheduled: "Reprogramada", done: "Realizada", cancelled: "Cancelada" };
+type LeadActivity = { id: string; type: string; description: string; createdAt: string };
 const projectLabels: Record<string, string> = { landing: "Landing page", web: "Sitio web", ecommerce: "Tienda en línea", sistema: "Sistema a la medida", app: "App / producto", otro: "Otro" };
 
 export function LeadsPage() {
@@ -58,6 +59,7 @@ export function LeadsPage() {
   const [meetingAt, setMeetingAt] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [activities, setActivities] = useState<LeadActivity[]>([]);
 
   async function load() {
     const res = await fetch("/api/leads");
@@ -72,6 +74,11 @@ export function LeadsPage() {
     setStatus(lead.status);
     setMeetingStatus(lead.meetingStatus ?? (lead.meetingRequested ? "requested" : ""));
     setMeetingAt(lead.meetingAt ? lead.meetingAt.slice(0, 16) : "");
+    setActivities([]);
+    fetch(`/api/leads/${lead.id}/activities`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((items: LeadActivity[]) => setActivities(items))
+      .catch(() => {});
     const kind = projectLabels[lead.projectType ?? ""] ?? lead.service ?? "desarrollo";
     setSubject(lead.responseSubject ?? `Cotización GELYX Labs - ${kind}`);
     setBody(lead.responseBody ?? `Hola ${lead.name},\n\nGracias por contactarnos en GELYX Labs. Revisamos tu solicitud para ${kind}.\n\n[Incluye aquí la propuesta / precio / alcance]\n\nSi te parece, podemos agendar una breve reunión para revisar tu proyecto.\n\nSaludos,\nGELYX Labs`);
@@ -207,7 +214,7 @@ export function LeadsPage() {
               <label className="text-sm">
                 <span className="mb-1 block text-muted-foreground">Estado de reunión</span>
                 <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={meetingStatus} onChange={(e) => setMeetingStatus(e.target.value)}>
-                  <option value="">Sin reunión</option><option value="requested">Solicitada</option><option value="scheduled">Agendada</option><option value="done">Realizada</option><option value="cancelled">Cancelada</option>
+                  <option value="">Sin reunión</option><option value="requested">Solicitada</option><option value="scheduled">Agendada</option><option value="rescheduled">Reprogramada</option><option value="done">Realizada</option><option value="cancelled">Cancelada</option>
                 </select>
               </label>
               <label className="text-sm">
@@ -219,6 +226,22 @@ export function LeadsPage() {
           </div>
 
           <Button onClick={save}>Guardar seguimiento</Button>
+
+          <div className="rounded-xl border border-border p-4">
+            <h3 className="font-heading text-sm font-semibold">Historial de seguimiento</h3>
+            <ul className="mt-3 space-y-3 text-sm">
+              {activities.map((a) => (
+                <li key={a.id} className="flex gap-3">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--brand-cyan)]" />
+                  <div>
+                    <p>{a.description}</p>
+                    <p className="text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString("es-MX")}</p>
+                  </div>
+                </li>
+              ))}
+              {activities.length === 0 && <li className="text-muted-foreground">Sin actividad registrada.</li>}
+            </ul>
+          </div>
 
           {selected.respondedAt ? (
             <div className="border-t border-border pt-4 space-y-2">

@@ -38,3 +38,16 @@ public class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.HasIndex(l => l.CreatedAt);
     }
 }
+
+public class LeadActivityConfiguration : IEntityTypeConfiguration<LeadActivity>
+{
+    public void Configure(EntityTypeBuilder<LeadActivity> builder)
+    {
+        builder.ToTable("lead_activities");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Type).HasMaxLength(50).IsRequired();
+        builder.Property(a => a.Description).HasMaxLength(1000).IsRequired();
+        builder.HasIndex(a => a.LeadId);
+        builder.HasIndex(a => a.CreatedAt);
+    }
+}

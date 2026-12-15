@@ -1,6 +1,7 @@
 using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Domain.Entities;
+using Microsoft.Extensions.Configuration;
 using NSubstitute;
 using Xunit;
 
@@ -44,7 +45,9 @@ public sealed class MeetingRemindersTests
         };
         repository.FindMeetingByAttendeeTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(meeting);
 
-        var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>());
+        var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>(),
+            Substitute.For<GelyxLabs.Application.Abstractions.Email.IEmailQueue>(),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         var result = await handler.Handle(new CancelPublicMeetingCommand("tok"), CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -63,15 +66,23 @@ public sealed class MeetingRemindersTests
             StartsAt = DateTimeOffset.UtcNow.AddHours(3)
         };
         var reminder = new MeetingReminder { MeetingId = meeting.Id, Kind = "1h", Status = "pending" };
+        meeting.AttendeeToken = "manage-token";
         repository.FindMeetingByAttendeeTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(meeting);
         repository.GetRemindersAsync(meeting.Id, Arg.Any<CancellationToken>()).Returns([reminder]);
+        var emailQueue = Substitute.For<GelyxLabs.Application.Abstractions.Email.IEmailQueue>();
 
-        var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>());
+        var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>(), emailQueue,
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
+                .Build());
         var result = await handler.Handle(new CancelPublicMeetingCommand("tok"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("cancelled", meeting.Status);
         Assert.Equal("cancelled", reminder.Status);
+        await emailQueue.Received(1).EnqueueAsync(
+            Arg.Is<GelyxLabs.Application.Abstractions.Email.EmailMessage>(m => m.HtmlBody.Contains("/reunion/manage-token")),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

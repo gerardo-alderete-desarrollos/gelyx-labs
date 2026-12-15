@@ -19,6 +19,7 @@ public sealed class LeadsEndpoints : IEndpointGroup
         group.MapDelete("{id:guid}", DeleteAsync).RequirePermission("leads.delete");
         group.MapPost("{id:guid}/respond", RespondAsync).RequirePermission("leads.respond");
         group.MapGet("{id:guid}/quote-template", GetQuoteTemplateAsync).RequirePermission("leads.read");
+        group.MapGet("{id:guid}/activities", GetActivitiesAsync).RequirePermission("leads.read");
     }
 
     private static async Task<IResult> CreateAsync([FromBody] CreateLeadRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -64,6 +65,12 @@ public sealed class LeadsEndpoints : IEndpointGroup
     private static async Task<IResult> GetQuoteTemplateAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new GetQuoteTemplateQuery(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetActivitiesAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetLeadActivitiesQuery(id), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
