@@ -17,6 +17,7 @@ using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Application.Features.ClientProjects;
 using GelyxLabs.Application.Features.Dashboard;
 using GelyxLabs.Application.Features.Catalog;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Application.Features.Auth.Sessions;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Infrastructure.Persistence;
@@ -83,6 +84,9 @@ public static class DependencyInjection
         services.AddScoped<IFileStorage, FileStorage>();
         services.AddScoped<ISessionsRepository, SessionsRepository>();
         services.AddScoped<ICatalogRepository, CatalogRepository>();
+        services.AddScoped<INotificationsRepository, NotificationsRepository>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddSingleton<INotificationStream, NotificationStream>();
         services.AddHostedService<StartupInitializer>();
 
         return services;

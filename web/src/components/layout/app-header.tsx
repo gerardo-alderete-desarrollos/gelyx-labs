@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { UserMenu } from "@/components/layout/user-menu";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { Sidebar } from "@/components/layout/sidebar";
 import type { SessionUser } from "@/features/auth/types/session";
 import { getModuleIcon } from "@/lib/icon-map";
@@ -33,7 +34,10 @@ export function AppHeader({ session }: Readonly<{ session: SessionUser }>) {
             <p className="font-medium">{t("controlPanel")}</p>
           </div>
         </div>
-        <UserMenu />
+        <div className="flex items-center gap-2">
+          <NotificationBell />
+          <UserMenu />
+        </div>
       </header>
       <Sidebar modules={session.modules} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
     </>
