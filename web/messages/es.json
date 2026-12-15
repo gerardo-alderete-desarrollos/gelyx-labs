@@ -71,7 +71,9 @@
       "leadCreated": "Nuevo lead: {name}",
       "meetingBooked": "Nueva reunión agendada: {name}",
       "quoteClientSigned": "El cliente firmó la cotización: {project}",
-      "receiptRegistered": "Comprobante de pago recibido: ${amount}"
+      "receiptRegistered": "Comprobante de pago recibido: ${amount}",
+      "meetingCancelled": "Reunión cancelada: {name}",
+      "meetingRescheduled": "Reunión reprogramada: {name}"
     }
   },
   "loading": {

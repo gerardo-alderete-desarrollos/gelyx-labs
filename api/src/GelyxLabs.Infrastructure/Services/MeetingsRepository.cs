@@ -112,6 +112,49 @@ public sealed class MeetingsRepository : IMeetingsRepository
     public async Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken) =>
         await _context.Meetings.AddAsync(meeting, cancellationToken);
 
+    public Task<Meeting?> FindMeetingByGoogleEventIdAsync(string eventId, CancellationToken cancellationToken) =>
+        _context.Meetings.SingleOrDefaultAsync(m => m.GoogleEventId == eventId, cancellationToken);
+
+    public async Task<IReadOnlyList<string>> GetCalendarIdsInUseAsync(CancellationToken cancellationToken)
+    {
+        var advisorIds = await _context.Meetings
+            .Where(m => m.Status == "confirmed" && m.GoogleEventId != null && m.AdvisorId != null)
+            .Select(m => m.AdvisorId!.Value)
+            .Distinct()
+            .ToArrayAsync(cancellationToken);
+        var calendars = await _context.Advisors
+            .Where(advisor => advisorIds.Contains(advisor.Id))
+            .Select(advisor => advisor.CalendarId)
+            .ToArrayAsync(cancellationToken);
+        var unassigned = await _context.Meetings
+            .AnyAsync(m => m.Status == "confirmed" && m.GoogleEventId != null && m.AdvisorId == null, cancellationToken);
+
+        var ids = calendars
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (unassigned || calendars.Any(string.IsNullOrWhiteSpace)) ids.Add("primary");
+        return ids;
+    }
+
+    public Task<CalendarSyncState?> FindCalendarSyncStateAsync(string calendarId, CancellationToken cancellationToken) =>
+        _context.CalendarSyncStates.SingleOrDefaultAsync(state => state.CalendarId == calendarId, cancellationToken);
+
+    public async Task SaveCalendarSyncStateAsync(string calendarId, string? syncToken, CancellationToken cancellationToken)
+    {
+        var state = await _context.CalendarSyncStates.SingleOrDefaultAsync(candidate => candidate.CalendarId == calendarId, cancellationToken);
+        if (state is null)
+        {
+            state = new CalendarSyncState { CalendarId = calendarId };
+            _context.CalendarSyncStates.Add(state);
+        }
+
+        state.SyncToken = syncToken;
+        state.UpdatedAt = DateTimeOffset.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<Meeting?> FindMeetingByAttendeeTokenAsync(string token, CancellationToken cancellationToken) =>
         _context.Meetings.SingleOrDefaultAsync(m => m.AttendeeToken == token, cancellationToken);
 

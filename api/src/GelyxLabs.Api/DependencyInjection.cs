@@ -4,6 +4,7 @@ using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Abstractions.Messaging;
 using GelyxLabs.Application.Abstractions.Token;
+using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Api.Services.Email;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,8 @@ public static class DependencyInjection
         services.AddHttpClient<GmailApiEmailSender>();
         services.AddHttpClient<Services.Calendar.GoogleCalendarService>();
         services.AddScoped<IGoogleCalendar>(sp => sp.GetRequiredService<Services.Calendar.GoogleCalendarService>());
+        services.AddScoped<ICalendarSynchronizer, CalendarSynchronizer>();
+        services.AddHostedService<Services.Meetings.CalendarSyncBackgroundService>();
         services.AddHostedService<Services.Meetings.MeetingReminderService>();
         services.AddHostedService<Services.ClientProjects.IntakeReminderService>();
         IConfiguration whatsAppConfiguration = (IConfiguration?)configuration?.GetSection(Services.Messaging.WhatsAppOptions.SectionName)

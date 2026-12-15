@@ -83,6 +83,75 @@ public sealed class GoogleCalendarService : IGoogleCalendar
         }
     }
 
+    public async Task<CalendarEventChanges?> GetEventChangesAsync(string calendarId, string? syncToken, CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured) return null;
+        var token = await GetAccessTokenAsync(cancellationToken);
+        var calendar = Uri.EscapeDataString(string.IsNullOrWhiteSpace(calendarId) ? "primary" : calendarId);
+
+        var events = new List<CalendarEventChange>();
+        string? pageToken = null;
+        string? nextSyncToken = null;
+        do
+        {
+            var parameters = new List<string> { "singleEvents=true", "showDeleted=true", "maxResults=2500" };
+            if (string.IsNullOrWhiteSpace(syncToken))
+            {
+                var now = DateTimeOffset.UtcNow;
+                parameters.Add($"timeMin={Uri.EscapeDataString(now.AddDays(-7).ToString("o"))}");
+                parameters.Add($"timeMax={Uri.EscapeDataString(now.AddDays(120).ToString("o"))}");
+            }
+            else
+            {
+                parameters.Add($"syncToken={Uri.EscapeDataString(syncToken)}");
+            }
+            if (pageToken is not null) parameters.Add($"pageToken={Uri.EscapeDataString(pageToken)}");
+
+            using var req = new HttpRequestMessage(HttpMethod.Get,
+                $"https://www.googleapis.com/calendar/v3/calendars/{calendar}/events?{string.Join("&", parameters)}");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var resp = await _http.SendAsync(req, cancellationToken);
+            if (resp.StatusCode == System.Net.HttpStatusCode.Gone)
+            {
+                return new CalendarEventChanges([], null, SyncTokenInvalid: true);
+            }
+            if (!resp.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException($"Google Calendar event listing failed ({(int)resp.StatusCode}).");
+            }
+
+            using var document = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cancellationToken));
+            if (document.RootElement.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in items.EnumerateArray())
+                {
+                    var id = item.TryGetProperty("id", out var idElement) ? idElement.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    events.Add(new CalendarEventChange(
+                        id,
+                        item.TryGetProperty("status", out var statusElement) ? statusElement.GetString() ?? "confirmed" : "confirmed",
+                        ReadDate(item, "start"),
+                        ReadDate(item, "end"),
+                        item.TryGetProperty("summary", out var summaryElement) ? summaryElement.GetString() : null));
+                }
+            }
+
+            pageToken = document.RootElement.TryGetProperty("nextPageToken", out var nextPageElement) ? nextPageElement.GetString() : null;
+            nextSyncToken = document.RootElement.TryGetProperty("nextSyncToken", out var nextSyncElement) ? nextSyncElement.GetString() : null;
+        } while (pageToken is not null);
+
+        return new CalendarEventChanges(events, nextSyncToken);
+    }
+
+    private static DateTimeOffset? ReadDate(JsonElement item, string property)
+    {
+        if (!item.TryGetProperty(property, out var element) || !element.TryGetProperty("dateTime", out var dateTime)) return null;
+        return DateTimeOffset.TryParse(dateTime.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : null;
+    }
+
     private async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
     {
         using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "https://oauth2.googleapis.com/token")
