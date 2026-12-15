@@ -345,7 +345,9 @@ public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, P
             signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
             quote.Status == FinalQuoteStatuses.Sent,
             quote.Status == FinalQuoteStatuses.SignedBoth,
-            bankLines));
+            bankLines,
+            quote.Status == FinalQuoteStatuses.Sent,
+            quote.RejectionReason));
     }
 }
 
@@ -554,5 +556,53 @@ public sealed class GetQuoteSignatureDocumentHandler : IQueryHandler<GetQuoteSig
         if (signature is null || string.IsNullOrWhiteSpace(signature.DocumentSnapshot))
             return Result.Failure<string>(new Error("signature_document_not_found", "The signed document was not found."));
         return Result.Success(signature.DocumentSnapshot);
+    }
+}
+
+public sealed class RejectFinalQuoteHandler : ICommandHandler<RejectFinalQuoteCommand, PublicQuoteDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IAuditLogger _auditLogger;
+
+    public RejectFinalQuoteHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<PublicQuoteDto>> Handle(RejectFinalQuoteCommand command, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
+        if (quote is null) return Result.Failure<PublicQuoteDto>(FinalQuotesError.QuoteNotFound);
+        if (quote.Status != FinalQuoteStatuses.Sent)
+            return Result.Failure<PublicQuoteDto>(new Error("final_quote_not_rejectable", "This quote can no longer be rejected."));
+        var reason = command.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length < 5)
+            return Result.Failure<PublicQuoteDto>(new Error("rejection_reason_required", "Please write the reason (at least 5 characters)."));
+
+        quote.Status = "rejected";
+        quote.RejectionReason = reason;
+        quote.RejectedAt = DateTimeOffset.UtcNow;
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("final_quote.rejected", "final_quote", quote.Id.ToString(),
+            new Dictionary<string, object?> { ["quoteId"] = quote.Id }, cancellationToken);
+
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
+        {
+            await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Cotización rechazada - GELYX Labs",
+                EmailLayout.Wrap("Cotización rechazada",
+                    $"<p>Recibimos tu rechazo de la cotización de {System.Net.WebUtility.HtmlEncode(project?.Name ?? "proyecto")}.</p><p><strong>Motivo:</strong> {System.Net.WebUtility.HtmlEncode(reason)}</p><p>Te contactaremos para ajustar la propuesta.</p>"),
+                "es"), cancellationToken);
+        }
+
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        return Result.Success(new PublicQuoteDto(project?.Name ?? "Proyecto", quote.Status, quote.ItemsJson, quote.Subtotal, quote.Tax,
+            quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
+            signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
+            false, false, [], false, quote.RejectionReason));
     }
 }

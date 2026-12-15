@@ -36,6 +36,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         quotesGroup.MapGet("{token}", GetPublicQuoteAsync).AllowAnonymous();
         quotesGroup.MapPost("{token}/sign", SignClientQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/receipt", RegisterReceiptAsync).AllowAnonymous().RequireRateLimiting("public");
+        quotesGroup.MapPost("{token}/reject", RejectQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/receipt/file", UploadReceiptFileAsync).AllowAnonymous().RequireRateLimiting("public").DisableAntiforgery();
 
         var filesGroup = app.MapGroup("public/files").WithTags("Public files");
@@ -183,13 +184,19 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
             : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> RejectQuoteAsync(string token, [FromBody] RejectQuoteRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new RejectFinalQuoteCommand(token, request.Reason), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static IResult CreateProblemResult(Error error)
     {
         var statusCode = error.Code switch
         {
             "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" or "file_not_found" => StatusCodes.Status404NotFound,
             "intake_closed" or "intake_required_pending" or "final_quote_not_sent" or "final_quote_client_signed" or "final_quote_gelyx_signed"
-                or "final_quote_client_signature_required" or "final_quote_not_signed" => StatusCodes.Status409Conflict,
+                or "final_quote_client_signature_required" or "final_quote_not_signed" or "final_quote_not_rejectable" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest
         };
         return Results.Problem(statusCode: statusCode, title: error.Description,
@@ -206,3 +213,4 @@ public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Item
 public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Email, string? Position);
 public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link);
 public sealed record VerifyReceiptRequest(string Status);
+public sealed record RejectQuoteRequest(string Reason);

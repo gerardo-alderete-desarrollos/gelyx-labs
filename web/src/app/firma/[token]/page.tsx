@@ -21,6 +21,8 @@ type PublicQuote = {
   canClientSign: boolean;
   canRegisterReceipt: boolean;
   bankLines: string[];
+  canClientReject: boolean;
+  rejectionReason: string | null;
 };
 
 const money = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
@@ -49,6 +51,8 @@ export default function FirmaPage() {
   const [receiptLink, setReceiptLink] = useState("");
   const [receiptSent, setReceiptSent] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
 
   const items = useMemo<QuoteItem[]>(() => {
     try { return JSON.parse(quote?.itemsJson ?? "[]") as QuoteItem[]; } catch { return []; }
@@ -86,6 +90,27 @@ export default function FirmaPage() {
       setError((err as Error).message);
     } finally {
       setSending(false);
+    }
+  }
+
+  async function reject() {
+    if (!window.confirm("¿Rechazar la cotización? Nos pondremos en contacto para ajustarla.")) return;
+    setRejecting(true);
+    try {
+      const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: rejectReason }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { code?: string } | null;
+        throw new Error(body?.code === "rejection_reason_required" ? "Escribe el motivo (mínimo 5 caracteres)." : "No se pudo rechazar.");
+      }
+      setQuote((await res.json()) as PublicQuote);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setRejecting(false);
     }
   }
 
@@ -190,6 +215,23 @@ export default function FirmaPage() {
               <Button onClick={sign} disabled={sending || !accepted || !name.trim() || !rfc.trim()}>
                 {sending ? "Firmando…" : "Firmar digitalmente"}
               </Button>
+            </div>
+          )}
+
+          {quote.status === "rejected" && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+              <p className="font-medium">Cotización rechazada</p>
+              {quote.rejectionReason && <p className="mt-1">Motivo: {quote.rejectionReason}</p>}
+              <p className="mt-1">Nos pondremos en contacto para ajustar la propuesta.</p>
+            </div>
+          )}
+
+          {quote.canClientReject && (
+            <div className="space-y-3 rounded-2xl border border-border p-6">
+              <h2 className="font-heading text-lg font-semibold">¿No estás de acuerdo?</h2>
+              <p className="text-sm text-muted-foreground">Rechaza la cotización y te contactaremos para ajustarla.</p>
+              <Input placeholder="Motivo del rechazo" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+              <Button variant="outline" onClick={reject} disabled={rejecting}>{rejecting ? "Enviando…" : "Rechazar cotización"}</Button>
             </div>
           )}
 

@@ -42,6 +42,10 @@ public class FinalQuote
     public int ReceiptReminderCount { get; set; }
 
     public DateTimeOffset? LastReceiptReminderAt { get; set; }
+
+    public string? RejectionReason { get; set; }
+
+    public DateTimeOffset? RejectedAt { get; set; }
 }
 
 public class QuoteSignature

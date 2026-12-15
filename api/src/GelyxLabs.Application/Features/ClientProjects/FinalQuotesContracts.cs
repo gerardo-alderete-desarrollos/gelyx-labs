@@ -35,6 +35,7 @@ public sealed record FinalQuoteDto(
 
 public sealed record QuoteSignatureDto(Guid Id, string SignerType, string SignerName, string? SignerRfc, DateTimeOffset SignedAt, string DocumentHash);
 public sealed record GetQuoteSignatureDocumentQuery(Guid Id) : IQuery<string>;
+public sealed record RejectFinalQuoteCommand(string Token, string Reason) : ICommand<PublicQuoteDto>;
 
 public sealed record PublicQuoteDto(
     string ProjectName,
@@ -49,7 +50,9 @@ public sealed record PublicQuoteDto(
     IReadOnlyList<QuoteSignatureDto> Signatures,
     bool CanClientSign,
     bool CanRegisterReceipt,
-    IReadOnlyList<string> BankLines);
+    IReadOnlyList<string> BankLines,
+    bool CanClientReject = false,
+    string? RejectionReason = null);
 
 public sealed record ReceiptDto(Guid Id, Guid ClientProjectId, Guid? FinalQuoteId, decimal Amount, string? Reference, string? Link, string Status, DateTimeOffset ReceivedAt, DateTimeOffset? VerifiedAt);
 
