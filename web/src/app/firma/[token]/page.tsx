@@ -53,6 +53,8 @@ export default function FirmaPage() {
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [code, setCode] = useState("");
 
   const items = useMemo<QuoteItem[]>(() => {
     try { return JSON.parse(quote?.itemsJson ?? "[]") as QuoteItem[]; } catch { return []; }
@@ -79,13 +81,26 @@ export default function FirmaPage() {
       const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/sign`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, rfc, email: email || null, position: position || null }),
+        body: JSON.stringify({ name, rfc, email: email || null, position: position || null, code }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { code?: string } | null;
         throw new Error(body?.code ?? "request_failed");
       }
       setQuote((await res.json()) as PublicQuote);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function sendOtp() {
+    setSending(true);
+    try {
+      const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/otp`, { method: "POST" });
+      if (!res.ok) throw new Error("No se pudo enviar el código");
+      setOtpSent(true);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -212,7 +227,14 @@ export default function FirmaPage() {
                 <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="h-4 w-4 rounded border-input" />
                 He leído y acepto la cotización, las condiciones y el <a href="/privacidad" target="_blank" rel="noreferrer" className="underline">aviso de privacidad</a>.
               </label>
-              <Button onClick={sign} disabled={sending || !accepted || !name.trim() || !rfc.trim()}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" onClick={sendOtp} disabled={sending}>
+                  {otpSent ? "Reenviar código" : "Enviar código a mi correo"}
+                </Button>
+                <Input className="max-w-40" placeholder="Código de 6 dígitos" value={code} onChange={(e) => setCode(e.target.value)} />
+              </div>
+              {otpSent && <p className="text-xs text-muted-foreground">Revisa tu correo: el código vence en 10 minutos.</p>}
+              <Button onClick={sign} disabled={sending || !accepted || !name.trim() || !rfc.trim() || !code.trim()}>
                 {sending ? "Firmando…" : "Firmar digitalmente"}
               </Button>
             </div>

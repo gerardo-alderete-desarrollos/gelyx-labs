@@ -57,7 +57,8 @@ public sealed class FinalQuotesTests
     {
         var repository = Substitute.For<IFinalQuotesRepository>();
         var emails = Substitute.For<IEmailQueue>();
-        var quote = new FinalQuote { Status = FinalQuoteStatuses.Sent, Token = "tok", Total = 1000, DocumentHash = "hash" };
+        var quote = new FinalQuote { Status = FinalQuoteStatuses.Sent, Token = "tok", Total = 1000, DocumentHash = "hash", OtpExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5) };
+        quote.OtpHash = SignatureOtp.Hash(quote.Id, "123456");
         var project = new ClientProject { LeadId = Guid.NewGuid() };
         repository.FindFinalQuoteByTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(quote);
         repository.GetSignaturesAsync(quote.Id, Arg.Any<CancellationToken>()).Returns([]);
@@ -65,7 +66,7 @@ public sealed class FinalQuotesTests
         repository.FindLeadAsync(project.LeadId!.Value, Arg.Any<CancellationToken>()).Returns(new Lead { Name = "Ana", Email = "ana@example.com" });
 
         var handler = new SignClientQuoteHandler(repository, emails, Substitute.For<IAuditLogger>());
-        var result = await handler.Handle(new SignClientQuoteCommand("tok", "Ana Pérez", "XAXX010101000", null, "Directora", "1.2.3.4", "test-agent"), CancellationToken.None);
+        var result = await handler.Handle(new SignClientQuoteCommand("tok", "Ana Pérez", "XAXX010101000", null, "Directora", "1.2.3.4", "test-agent", "123456"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(FinalQuoteStatuses.SignedByClient, quote.Status);
@@ -147,5 +148,32 @@ public sealed class ReceiptRemindersTests
         quote.ReceiptReminderCount = 0;
         quote.Status = FinalQuoteStatuses.Sent;
         Assert.False(ReceiptReminders.ShouldRemind(quote, false, now));
+    }
+}
+
+public sealed class SignatureOtpTests
+{
+    [Fact]
+    public void Otp_ValidatesCodeLifetimeAndAttempts()
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        var quote = new FinalQuote { OtpExpiresAt = now.AddMinutes(5) };
+        quote.OtpHash = SignatureOtp.Hash(quote.Id, "123456");
+
+        Assert.True(SignatureOtp.IsValid(quote, "123456", now));
+        Assert.False(SignatureOtp.IsValid(quote, "654321", now));
+        Assert.False(SignatureOtp.IsValid(quote, null, now));
+        Assert.False(SignatureOtp.IsValid(quote, "123456", now.AddMinutes(6)));
+
+        quote.OtpAttempts = SignatureOtp.MaxAttempts;
+        Assert.False(SignatureOtp.IsValid(quote, "123456", now));
+    }
+
+    [Fact]
+    public void Generate_ProducesSixDigits()
+    {
+        var code = SignatureOtp.Generate();
+        Assert.Equal(6, code.Length);
+        Assert.True(int.TryParse(code, out _));
     }
 }

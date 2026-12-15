@@ -501,6 +501,21 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("locked_at");
 
+                    b.Property<int>("OtpAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("otp_attempts");
+
+                    b.Property<DateTimeOffset?>("OtpExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("otp_expires_at");
+
+                    b.Property<string>("OtpHash")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("otp_hash");
+
                     b.Property<int>("ReceiptReminderCount")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")

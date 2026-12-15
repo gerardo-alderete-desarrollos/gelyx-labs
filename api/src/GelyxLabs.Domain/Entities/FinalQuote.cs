@@ -48,6 +48,12 @@ public class FinalQuote
     public DateTimeOffset? RejectedAt { get; set; }
 
     public DateTimeOffset? TokenExpiresAt { get; set; }
+
+    public string? OtpHash { get; set; }
+
+    public DateTimeOffset? OtpExpiresAt { get; set; }
+
+    public int OtpAttempts { get; set; }
 }
 
 public class QuoteSignature

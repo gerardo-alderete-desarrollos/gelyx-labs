@@ -11,7 +11,8 @@ public sealed record SendFinalQuoteCommand(Guid QuoteId) : ICommand<FinalQuoteDt
 public sealed record SignFinalQuoteCommand(Guid QuoteId, string? Ip = null, string? UserAgent = null) : ICommand<FinalQuoteDto>;
 public sealed record GetFinalQuotesQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<FinalQuoteDto>>;
 public sealed record GetPublicQuoteQuery(string Token) : IQuery<PublicQuoteDto>;
-public sealed record SignClientQuoteCommand(string Token, string Name, string Rfc, string? Email, string? Position, string? Ip, string? UserAgent) : ICommand<PublicQuoteDto>;
+public sealed record SignClientQuoteCommand(string Token, string Name, string Rfc, string? Email, string? Position, string? Ip, string? UserAgent, string? Code = null) : ICommand<PublicQuoteDto>;
+public sealed record SendQuoteOtpCommand(string Token) : ICommand<bool>;
 public sealed record RegisterReceiptCommand(string Token, decimal Amount, string? Reference, string? Link) : ICommand<ReceiptDto>;
 public sealed record GetReceiptsQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<ReceiptDto>>;
 public sealed record VerifyReceiptCommand(Guid Id, string Status) : ICommand<ReceiptDto>;
@@ -90,6 +91,10 @@ public static class FinalQuotesError
     public static readonly Error InvalidRfc = new("invalid_rfc", "The RFC format is not valid.");
     public static readonly Error InvalidAmount = new("invalid_amount", "The amount must be greater than zero.");
     public static readonly Error TokenExpired = new("final_quote_token_expired", "This link has expired.");
+    public static readonly Error OtpRequired = new("otp_required", "Request the verification code sent to your email first.");
+    public static readonly Error OtpExpired = new("otp_expired", "The verification code expired, request a new one.");
+    public static readonly Error OtpInvalid = new("otp_invalid", "The verification code is not valid.");
+    public static readonly Error OtpTooManyAttempts = new("otp_too_many_attempts", "Too many attempts, request a new code.");
 }
 
 public static class FinalQuoteStatuses

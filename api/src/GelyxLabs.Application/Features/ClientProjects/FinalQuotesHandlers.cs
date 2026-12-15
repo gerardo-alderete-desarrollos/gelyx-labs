@@ -383,6 +383,20 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
             return Result.Failure<PublicQuoteDto>(new Error("invalid_signature_data", "Name and RFC are required to sign."));
         if (!FinalQuoteText.IsValidRfc(command.Rfc)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.InvalidRfc);
 
+        var otpNow = DateTimeOffset.UtcNow;
+        if (string.IsNullOrWhiteSpace(quote.OtpHash)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.OtpRequired);
+        if (SignatureOtp.IsExpired(quote, otpNow)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.OtpExpired);
+        if (quote.OtpAttempts >= SignatureOtp.MaxAttempts) return Result.Failure<PublicQuoteDto>(FinalQuotesError.OtpTooManyAttempts);
+        if (!SignatureOtp.IsValid(quote, command.Code, otpNow))
+        {
+            quote.OtpAttempts++;
+            await _repository.SaveChangesAsync(cancellationToken);
+            return Result.Failure<PublicQuoteDto>(FinalQuotesError.OtpInvalid);
+        }
+        // One-time use
+        quote.OtpHash = null;
+        quote.OtpExpiresAt = null;
+
         var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
         var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
         var clientHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote);
@@ -614,5 +628,46 @@ public sealed class RejectFinalQuoteHandler : ICommandHandler<RejectFinalQuoteCo
             quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
             false, false, [], false, quote.RejectionReason));
+    }
+}
+
+public sealed class SendQuoteOtpHandler : ICommandHandler<SendQuoteOtpCommand, bool>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+
+    public SendQuoteOtpHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+    }
+
+    public async Task<Result<bool>> Handle(SendQuoteOtpCommand command, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteByTokenAsync(command.Token, cancellationToken);
+        if (quote is null) return Result.Failure<bool>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<bool>(FinalQuotesError.TokenExpired);
+        if (quote.Status != FinalQuoteStatuses.Sent) return Result.Failure<bool>(new Error("final_quote_not_signable", "This quote is not waiting for a signature."));
+
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        if (lead is null || string.IsNullOrWhiteSpace(lead.Email))
+            return Result.Failure<bool>(new Error("signer_email_required", "There is no email address to send the code to."));
+
+        var code = SignatureOtp.Generate();
+        quote.OtpHash = SignatureOtp.Hash(quote.Id, code);
+        quote.OtpExpiresAt = DateTimeOffset.UtcNow.Add(SignatureOtp.Lifetime);
+        quote.OtpAttempts = 0;
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var html = EmailLayout.Wrap(
+            "Tu código de firma",
+            $"""
+            <p>Usa este código para firmar tu cotización (válido 10 minutos):</p>
+            <p style="font-size:28px;font-weight:700;letter-spacing:6px">{code}</p>
+            <p>Si no solicitaste este código, ignora este correo.</p>
+            """);
+        await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, $"Código de firma {code} - GELYX Labs", html, "es"), cancellationToken);
+        return Result.Success(true);
     }
 }
