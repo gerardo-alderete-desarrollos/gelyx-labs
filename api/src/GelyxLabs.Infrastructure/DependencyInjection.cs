@@ -19,6 +19,7 @@ using GelyxLabs.Application.Features.Dashboard;
 using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Application.Features.Nps;
+using GelyxLabs.Application.Features.Portal;
 using GelyxLabs.Application.Features.Auth.Sessions;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Infrastructure.Persistence;
@@ -88,6 +89,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationsRepository, NotificationsRepository>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<INpsRepository, NpsRepository>();
+        services.AddScoped<IPortalRepository, PortalRepository>();
         services.AddSingleton<INotificationStream, NotificationStream>();
         services.AddHostedService<StartupInitializer>();
 

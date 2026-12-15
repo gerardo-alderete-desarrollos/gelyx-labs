@@ -106,6 +106,17 @@ export function ClientProjectsPage() {
     }
   }
 
+  async function invitePortalUser(projectId: string) {
+    const res = await fetch(`/api/portal/invite/${projectId}`, { method: "POST" });
+    if (res.ok) {
+      const body = await res.json() as { email: string };
+      notify.success(`Acceso del portal enviado a ${body.email}`);
+    } else {
+      const body = await res.json().catch(() => null) as { code?: string } | null;
+      notify.error(body?.code ?? "No se pudo invitar al cliente");
+    }
+  }
+
   async function setItemStatus(itemId: string, status: string) {
     const res = await fetch(`/api/client-projects/intake-items/${itemId}`, {
       method: "PUT",
@@ -197,6 +208,7 @@ export function ClientProjectsPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => sendNps(selected.id)}>Enviar encuesta NPS</Button>
+            <Button size="sm" variant="outline" onClick={() => invitePortalUser(selected.id)}>Crear acceso del cliente</Button>
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
