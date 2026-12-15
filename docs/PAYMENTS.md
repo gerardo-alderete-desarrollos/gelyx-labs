@@ -1,0 +1,56 @@
+# Plan de pagos por proyecto
+
+Diseño acordado (2026-12-15). Pendiente de implementación por fases.
+
+## Decisiones
+
+- El plan de pagos es **por proyecto** y se define al generar la **cotización final**.
+- Existe una **plantilla por defecto** en settings (base 50/30/20) que se aplica a todos los proyectos nuevos, editable desde el admin.
+- Cada proyecto puede tener un plan **personalizado** si se acordó otro criterio; se captura manualmente en la cotización final.
+- PSP elegido para pago en línea: **Mercado Pago** (tarjeta, SPEI, OXXO).
+- La transferencia SPEI/depósito manual con comprobante se mantiene como método principal.
+- **Sin CFDI por ahora** (no hay razón social); prever el modelo para agregarlo después (campos de facturación y estado por hito/pago).
+
+## Modelo de datos
+
+```
+ClientProject 1─N PaymentMilestone 1─N PaymentReceipt
+Settings: payments.planTemplate (jsonb), payments.* bancarios (ya existen)
+```
+
+- `PaymentMilestone`: `Id`, `ClientProjectId`, `FinalQuoteId?`, `Concept`, `Percentage`, `Amount`, `TriggerType` (`status` | `date` | `manual`), `TriggerStatus?` (estado del proyecto), `DueAt?`, `Status` (`pending/due/submitted/paid/waived/overdue`), `PaidAt?`, `SortOrder`.
+- `PaymentReceipt.MilestoneId` (nullable, retrocompatible).
+- Validaciones: suma de hitos = total de la cotización final (IVA incluido); al menos un hito; 0 < porcentaje <= 100; no borrar hitos con recibos; permitir `waived` con motivo auditado.
+
+## Disparadores (recomendación)
+
+Ambos, con `TriggerType` por hito:
+- `status`: se marca `due` al llegar el proyecto a un estado (p. ej. 50% al aceptar/iniciar, 30% en `first_review`, 20% en `delivery`/`done`). Es el caso normal.
+- `date`: fecha de vencimiento acordada, útil en planes personalizados.
+- `manual`: el admin lo activa.
+
+Al vencer sin pago: `overdue`, recordatorio al cliente y notificación interna.
+
+## Dónde entra en el flujo
+
+1. **Cotización final** (`final-quote-panel`): definir plan (plantilla o personalizado) y regenerar hitos.
+2. **Firma del cliente** (`/firma/[token]`): muestra el plan antes de firmar.
+3. **Portal del cliente** (`/portal`) y páginas públicas: saldo, hitos pendientes, subir comprobante por hito.
+4. **Admin** (`/dashboard/client-projects`): cobrado vs pendiente, verificar/rechazar comprobantes, marcar pagado/condonado, ajustar plan con auditoría.
+5. **Cambios de estado del proyecto**: disparan hitos `due` y recordatorios.
+6. **Dashboard**: facturado, cobrado, pendiente, vencido.
+7. **Settings**: plantilla por defecto; datos bancarios ya existentes.
+
+## Mercado Pago (fase 2)
+
+- Interfaz `IPaymentProvider` en Application para no quedar amarrados al PSP.
+- `MercadoPagoPaymentProvider` en Infrastructure: crea preferencia por hito (monto, referencia `GLX-...`, `external_reference = milestoneId`, back URLs).
+- Webhook público `POST /public/payments/mercadopago` con validación de firma; concilia hito + recibo automáticamente.
+- Credenciales en settings (no en el repo): `payments.mercadoPagoAccessToken`, `payments.mercadoPagoWebhookSecret` (tipo string, ocultas del endpoint público).
+- Requiere del usuario: cuenta de Mercado Pago, access token y URL pública del webhook.
+
+## Fases
+
+1. **Fase 1 (sin PSP)**: hitos + recibos por hito + progreso + recordatorios + planilla por defecto en settings.
+2. **Fase 2**: link de pago Mercado Pago + webhook de conciliación.
+3. **Fase 3**: CFDI/facturación y recargos por vencimiento.
