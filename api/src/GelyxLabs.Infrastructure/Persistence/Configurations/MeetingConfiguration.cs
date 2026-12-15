@@ -83,6 +83,7 @@ public class AdvisorConfiguration : IEntityTypeConfiguration<Advisor>
         builder.Property(a => a.Name).HasMaxLength(200).IsRequired();
         builder.Property(a => a.Email).HasMaxLength(200).IsRequired();
         builder.Property(a => a.CalendarId).HasMaxLength(300);
+        builder.HasIndex(a => a.UserId).IsUnique();
 
         // Default advisor placeholder; the admin can add/remove advisors.
         builder.HasData(new Advisor

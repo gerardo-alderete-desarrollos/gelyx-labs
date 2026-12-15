@@ -26,5 +26,6 @@ public class MeetingsModule : IModuleDefinition
         yield return ("meetings.create", "Crear invitaciones y reuniones");
         yield return ("meetings.update", "Actualizar o cancelar reuniones");
         yield return ("meetings.delete", "Eliminar reuniones");
+        yield return ("meetings.read-all", "Ver y gestionar las reuniones de todos los asesores");
     }
 }
