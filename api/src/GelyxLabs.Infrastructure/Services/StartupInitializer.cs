@@ -8,6 +8,7 @@ namespace GelyxLabs.Infrastructure.Services;
 
 public class StartupInitializer : IHostedService
 {
+    private const int ModuleSyncMaxAttempts = 3;
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<StartupInitializer> _logger;
     private readonly TaskCompletionSource _completionSource = new();
@@ -24,24 +25,50 @@ public class StartupInitializer : IHostedService
     {
         _logger.LogInformation("Starting application initialization...");
 
-        using var scope = _serviceProvider.CreateScope();
-
-        var databaseInitializer = scope.ServiceProvider.GetRequiredService<IDatabaseInitializer>();
-        await databaseInitializer.InitializeAsync(cancellationToken);
-
-        var moduleSynchronizer = scope.ServiceProvider.GetRequiredService<IModuleSynchronizer>();
-        try
+        // A dedicated scope for the seed keeps its tracked entities (e.g. users with
+        // an xmin concurrency token) out of the module synchronization context.
+        using (var scope = _serviceProvider.CreateScope())
         {
-            await moduleSynchronizer.SynchronizeAsync(cancellationToken);
-            _logger.LogInformation("Module synchronization completed");
+            var databaseInitializer = scope.ServiceProvider.GetRequiredService<IDatabaseInitializer>();
+            await databaseInitializer.InitializeAsync(cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "Module synchronization failed; schema may not exist. Will retry on next run if MIGRATE_ON_STARTUP is enabled.");
-        }
+
+        await SynchronizeModulesAsync(cancellationToken);
 
         _logger.LogInformation("Application initialization completed");
         _completionSource.SetResult();
+    }
+
+    /// <summary>
+    /// Retries the module sync in a fresh scope: during a rolling deploy two
+    /// instances can race on the same rows and one gets a concurrency conflict.
+    /// </summary>
+    private async Task SynchronizeModulesAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= ModuleSyncMaxAttempts; attempt++)
+        {
+            using var scope = _serviceProvider.CreateScope();
+            var moduleSynchronizer = scope.ServiceProvider.GetRequiredService<IModuleSynchronizer>();
+            try
+            {
+                await moduleSynchronizer.SynchronizeAsync(cancellationToken);
+                _logger.LogInformation("Module synchronization completed");
+                return;
+            }
+            catch (DbUpdateConcurrencyException ex) when (attempt < ModuleSyncMaxAttempts)
+            {
+                _logger.LogWarning(ex,
+                    "Module synchronization hit a concurrency conflict (attempt {Attempt} of {MaxAttempts}); retrying with a fresh scope.",
+                    attempt, ModuleSyncMaxAttempts);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Module synchronization failed; schema may not exist. Will retry on next run if MIGRATE_ON_STARTUP is enabled.");
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt), cancellationToken);
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
