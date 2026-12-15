@@ -74,6 +74,7 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<MeetingType>> GetMeetingTypesAsync(CancellationToken cancellationToken);
     Task AddInvitationAsync(MeetingInvitation invitation, CancellationToken cancellationToken);
     Task<MeetingInvitation?> FindInvitationByTokenAsync(string token, CancellationToken cancellationToken);
+    Task<MeetingInvitation?> FindOpenInvitationAsync(Guid leadId, string meetingTypeKey, DateTimeOffset now, CancellationToken cancellationToken);
     Task<IReadOnlyList<Holiday>> GetHolidaysAsync(int? year, CancellationToken cancellationToken);
     Task<Holiday?> FindHolidayAsync(Guid id, CancellationToken cancellationToken);
     Task AddHolidayAsync(Holiday holiday, CancellationToken cancellationToken);

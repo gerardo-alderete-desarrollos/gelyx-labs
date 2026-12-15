@@ -1,7 +1,9 @@
 using GelyxLabs.Application.Abstractions.Audit;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Domain.Entities;
+using Microsoft.Extensions.Configuration;
 using NSubstitute;
 using Xunit;
 
@@ -112,6 +114,56 @@ public sealed class LeadsBusinessRulesTests
             Arg.Is<EmailMessage>(m => m.To == "ana@example.com" && m.Subject == "Asunto" && m.HtmlBody == "<p>Hola</p><p>Cuerpo</p>"),
             Arg.Any<CancellationToken>());
         await repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Build_IncludesBookingLinkWhenProvided()
+    {
+        var template = QuoteTemplateBuilder.Build("Ana", "landing", SampleQuote, "https://gelyxs-labs.vercel.app/agendar/tok123");
+        Assert.Contains("AGENDA TU VIDEOLLAMADA", template.BodyText);
+        Assert.Contains("https://gelyxs-labs.vercel.app/agendar/tok123", template.BodyText);
+    }
+
+    [Fact]
+    public async Task QuoteTemplate_CreatesBookingInvitationWhenMissing()
+    {
+        var leads = Substitute.For<ILeadsRepository>();
+        var meetings = Substitute.For<IMeetingsRepository>();
+        var lead = new Lead { Name = "Ana", Email = "ana@example.com", QuoteJson = """{"packageName":"Landing Express","subtotal":2990}""" };
+        leads.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        meetings.FindOpenInvitationAsync(lead.Id, "discovery", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns((MeetingInvitation?)null);
+        meetings.FindMeetingTypeAsync("discovery", Arg.Any<CancellationToken>()).Returns(new MeetingType { Key = "discovery", Name = "Videollamada inicial" });
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
+            .Build();
+
+        var handler = new GetQuoteTemplateHandler(leads, meetings, configuration);
+        var result = await handler.Handle(new GetQuoteTemplateQuery(lead.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("https://gelyxs-labs.vercel.app/agendar/", result.Value!.BodyText);
+        await meetings.Received(1).AddInvitationAsync(Arg.Any<MeetingInvitation>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task QuoteTemplate_ReusesOpenInvitation()
+    {
+        var leads = Substitute.For<ILeadsRepository>();
+        var meetings = Substitute.For<IMeetingsRepository>();
+        var lead = new Lead { Name = "Ana", Email = "ana@example.com", QuoteJson = """{"packageName":"Landing Express","subtotal":2990}""" };
+        leads.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        meetings.FindOpenInvitationAsync(lead.Id, "discovery", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new MeetingInvitation { LeadId = lead.Id, MeetingTypeKey = "discovery", Token = "tok-existente" });
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
+            .Build();
+
+        var handler = new GetQuoteTemplateHandler(leads, meetings, configuration);
+        var result = await handler.Handle(new GetQuoteTemplateQuery(lead.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("/agendar/tok-existente", result.Value!.BodyText);
+        await meetings.DidNotReceiveWithAnyArgs().AddInvitationAsync(default!, default);
     }
 
     private static LeadDto BuildDto(Lead lead) => new(

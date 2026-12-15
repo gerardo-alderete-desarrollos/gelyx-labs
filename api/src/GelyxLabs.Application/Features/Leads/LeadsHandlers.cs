@@ -183,13 +183,47 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
 public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuery, QuoteTemplateDto>
 {
     private readonly ILeadsRepository _repository;
-    public GetQuoteTemplateHandler(ILeadsRepository repository) => _repository = repository;
+    private readonly GelyxLabs.Application.Features.Meetings.IMeetingsRepository _meetingsRepository;
+    private readonly IConfiguration _configuration;
+
+    public GetQuoteTemplateHandler(ILeadsRepository repository, GelyxLabs.Application.Features.Meetings.IMeetingsRepository meetingsRepository, IConfiguration configuration)
+    {
+        _repository = repository;
+        _meetingsRepository = meetingsRepository;
+        _configuration = configuration;
+    }
+
     public async Task<Result<QuoteTemplateDto>> Handle(GetQuoteTemplateQuery query, CancellationToken cancellationToken)
     {
         var lead = await _repository.FindByIdAsync(query.Id, cancellationToken);
         if (lead is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NotFound);
         var quote = QuoteTemplateBuilder.ParseQuote(lead.QuoteJson);
         if (quote is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NoQuote);
-        return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote));
+
+        var bookingUrl = await EnsureBookingUrlAsync(lead.Id, cancellationToken);
+        return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote, bookingUrl));
+    }
+
+    /// <summary>Reuses an open booking invitation or creates a new one so the quote always includes the link.</summary>
+    private async Task<string?> EnsureBookingUrlAsync(Guid leadId, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var invitation = await _meetingsRepository.FindOpenInvitationAsync(leadId, "discovery", now, cancellationToken);
+        if (invitation is null)
+        {
+            var type = await _meetingsRepository.FindMeetingTypeAsync("discovery", cancellationToken);
+            if (type is null) return null;
+            invitation = new MeetingInvitation
+            {
+                LeadId = leadId,
+                MeetingTypeKey = type.Key,
+                Token = GelyxLabs.Application.Features.Meetings.MeetingReminders.CreateAttendeeToken(),
+                ExpiresAt = now.AddDays(14)
+            };
+            await _meetingsRepository.AddInvitationAsync(invitation, cancellationToken);
+            await _meetingsRepository.SaveChangesAsync(cancellationToken);
+        }
+        var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
+        return $"{baseUrl}/agendar/{invitation.Token}";
     }
 }

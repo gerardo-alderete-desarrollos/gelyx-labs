@@ -25,7 +25,7 @@ public static class QuoteTemplateBuilder
         }
     }
 
-    public static QuoteTemplateDto Build(string name, string? projectType, LeadQuoteDto quote)
+    public static QuoteTemplateDto Build(string name, string? projectType, LeadQuoteDto quote, string? bookingUrl = null)
     {
         var kind = quote.PackageName ?? projectType ?? "desarrollo";
         var subject = $"Cotización GELYX Labs - {kind}";
@@ -71,7 +71,15 @@ public static class QuoteTemplateBuilder
         sb.AppendLine("- Cotización válida por 15 días hábiles.");
         sb.AppendLine("- No incluye hosting, correo empresarial, licencias de terceros, comisiones de pasarela ni pauta, salvo indicación expresa.");
         sb.AppendLine();
-        sb.AppendLine("Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto. Responde a este correo o escríbenos por WhatsApp al +52 55 6230 0984.");
+        if (!string.IsNullOrWhiteSpace(bookingUrl))
+        {
+            sb.AppendLine("AGENDA TU VIDEOLLAMADA (60 min)");
+            sb.AppendLine($"Elige el día y la hora que prefieras aquí: {bookingUrl}");
+        }
+        else
+        {
+            sb.AppendLine("Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto. Responde a este correo o escríbenos por WhatsApp al +52 55 6230 0984.");
+        }
         sb.AppendLine();
         sb.AppendLine("Saludos,");
         sb.AppendLine("Equipo GELYX Labs");

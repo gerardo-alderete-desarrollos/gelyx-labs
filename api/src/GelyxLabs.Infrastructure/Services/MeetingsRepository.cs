@@ -26,6 +26,12 @@ public sealed class MeetingsRepository : IMeetingsRepository
     public Task<MeetingInvitation?> FindInvitationByTokenAsync(string token, CancellationToken cancellationToken) =>
         _context.MeetingInvitations.SingleOrDefaultAsync(i => i.Token == token, cancellationToken);
 
+    public Task<MeetingInvitation?> FindOpenInvitationAsync(Guid leadId, string meetingTypeKey, DateTimeOffset now, CancellationToken cancellationToken) =>
+        _context.MeetingInvitations.AsNoTracking()
+            .Where(i => i.LeadId == leadId && i.MeetingTypeKey == meetingTypeKey && !i.IsUsed && (i.ExpiresAt == null || i.ExpiresAt > now))
+            .OrderByDescending(i => i.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Holiday>> GetHolidaysAsync(int? year, CancellationToken cancellationToken)
     {
         var query = _context.Holidays.AsNoTracking();
