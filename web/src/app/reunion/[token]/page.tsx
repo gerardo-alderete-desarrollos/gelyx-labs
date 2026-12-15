@@ -120,11 +120,11 @@ export default function ReunionPage() {
     : error;
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-6 py-16">
+    <main lang={lang} className="mx-auto min-h-screen max-w-4xl px-6 py-16">
       <LanguageToggle lang={lang} onChange={setLang} />
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
       <h1 className="mt-2 font-heading text-3xl font-bold">{t.title}</h1>
-      {errorMessage && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
+      {errorMessage && <div role="alert" className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
 
       {meeting && (
         <div className="mt-8 space-y-6">

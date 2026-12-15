@@ -140,12 +140,12 @@ export default function AgendarPage() {
     : error;
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-6 py-16">
+    <main lang={lang} className="mx-auto min-h-screen max-w-4xl px-6 py-16">
       <LanguageToggle lang={lang} onChange={setLang} />
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
       <h1 className="mt-2 font-heading text-3xl font-bold">{t.title}</h1>
 
-      {errorMessage && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
+      {errorMessage && <div role="alert" className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
       {!invitation && !errorMessage && <p className="mt-6 text-sm text-muted-foreground">{t.loading}</p>}
 
       {booked ? (
@@ -185,9 +185,9 @@ export default function AgendarPage() {
               <div className="space-y-3 rounded-2xl border border-border p-6">
                 <h2 className="font-heading text-lg font-semibold">{t.confirmData}</h2>
                 <p className="text-sm text-muted-foreground capitalize">{fullLabel(selectedSlot)} {t.timeNote}</p>
-                <Input placeholder={t.name} value={name} onChange={(e) => setName(e.target.value)} />
-                <Input type="email" placeholder={t.email} value={email} onChange={(e) => setEmail(e.target.value)} />
-                <Input placeholder={t.phone} value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <Input aria-label={t.name} placeholder={t.name} value={name} onChange={(e) => setName(e.target.value)} />
+                <Input aria-label={t.email} type="email" placeholder={t.email} value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Input aria-label={t.phone} placeholder={t.phone} value={phone} onChange={(e) => setPhone(e.target.value)} />
                 {invitation.extensionMinutes > 0 && (
                   <label className="flex items-center gap-2 text-sm text-muted-foreground">
                     <input type="checkbox" checked={extend} onChange={(e) => setExtend(e.target.checked)} className="h-4 w-4 rounded border-input" />

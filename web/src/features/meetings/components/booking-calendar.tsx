@@ -86,7 +86,9 @@ export function BookingCalendar({ days, selectedDate, selectedSlot, onSelectDay,
             const isSelected = selectedDate === key;
             return (
               <button key={key} type="button" disabled={!enabled} onClick={() => onSelectDay(key)}
-                className={`aspect-square rounded-lg text-sm transition ${isSelected ? "bg-[var(--brand-gradient)] font-semibold text-white" : enabled ? "bg-[var(--brand-cyan)]/10 text-foreground hover:bg-[var(--brand-cyan)]/20" : "text-muted-foreground/40"}`}>
+                aria-pressed={isSelected}
+                aria-label={`${new Date(`${key}T12:00:00-06:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", timeZone: TZ })}${enabled ? `, ${slots?.length ?? 0} horarios disponibles` : ", sin horarios disponibles"}`}
+                className={`aspect-square rounded-lg text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isSelected ? "bg-[var(--brand-gradient)] font-semibold text-white" : enabled ? "bg-[var(--brand-cyan)]/10 text-foreground hover:bg-[var(--brand-cyan)]/20" : "text-muted-foreground/40"}`}>
                 {day}
               </button>
             );
@@ -103,7 +105,9 @@ export function BookingCalendar({ days, selectedDate, selectedSlot, onSelectDay,
           <div className="mt-4 flex flex-wrap gap-2">
             {daySlots.map((slot) => (
               <button key={slot.startsAt} type="button" onClick={() => onSelectSlot(slot.startsAt)}
-                className={`rounded-full border px-3 py-1.5 text-sm transition ${selectedSlot === slot.startsAt ? "border-transparent bg-[var(--brand-gradient)] text-white" : "border-border hover:bg-muted"}`}>
+                aria-pressed={selectedSlot === slot.startsAt}
+                aria-label={`${timeLabel(slot.startsAt)} hora de Ciudad de México`}
+                className={`rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selectedSlot === slot.startsAt ? "border-transparent bg-[var(--brand-gradient)] text-white" : "border-border hover:bg-muted"}`}>
                 {timeLabel(slot.startsAt)}
               </button>
             ))}

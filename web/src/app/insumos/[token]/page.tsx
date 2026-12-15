@@ -132,7 +132,7 @@ export default function InsumosPage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-6 py-16">
+    <main lang={lang} className="mx-auto min-h-screen max-w-3xl px-6 py-16">
       <LanguageToggle lang={lang} onChange={setLang} />
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
       <h1 className="mt-2 font-heading text-3xl font-bold">{t.title}</h1>
@@ -163,7 +163,7 @@ export default function InsumosPage() {
                         </span>
                       </div>
                       <div className="mt-2 flex gap-2">
-                        <Input placeholder={t.link} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
+                        <Input aria-label={t.link} placeholder={t.link} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
                         <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? t.saving : t.save}</Button>
                       </div>
                       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">

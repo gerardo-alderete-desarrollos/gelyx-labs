@@ -166,7 +166,7 @@ export default function FirmaPage() {
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
       <h1 className="mt-2 font-heading text-3xl font-bold">Cotización final</h1>
 
-      {errorMessage && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
+      {errorMessage && <div role="alert" className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
       {!quote && !errorMessage && <p className="mt-6 text-sm text-muted-foreground">Cargando cotización…</p>}
 
       {quote && (
@@ -219,10 +219,10 @@ export default function FirmaPage() {
             <div className="space-y-3 rounded-2xl border border-border p-6">
               <h2 className="font-heading text-lg font-semibold">Firma del cliente</h2>
               <p className="text-sm text-muted-foreground">Al firmar aceptas el alcance, precio y condiciones de esta cotización. Tu firma quedará registrada con fecha, correo, IP y la huella del documento.</p>
-              <Input placeholder="Nombre completo" value={name} onChange={(e) => setName(e.target.value)} />
-              <Input placeholder="RFC" value={rfc} onChange={(e) => setRfc(e.target.value)} />
-              <Input type="email" placeholder="Correo electrónico" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <Input placeholder="Puesto (opcional)" value={position} onChange={(e) => setPosition(e.target.value)} />
+              <Input aria-label="Nombre completo" placeholder="Nombre completo" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input aria-label="RFC" placeholder="RFC" value={rfc} onChange={(e) => setRfc(e.target.value)} />
+              <Input aria-label="Correo electrónico" type="email" placeholder="Correo electrónico" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input aria-label="Puesto (opcional)" placeholder="Puesto (opcional)" value={position} onChange={(e) => setPosition(e.target.value)} />
               <label className="flex items-center gap-2 text-sm text-muted-foreground">
                 <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="h-4 w-4 rounded border-input" />
                 He leído y acepto la cotización, las condiciones y el <a href="/privacidad" target="_blank" rel="noreferrer" className="underline">aviso de privacidad</a>.
@@ -231,7 +231,7 @@ export default function FirmaPage() {
                 <Button variant="outline" onClick={sendOtp} disabled={sending}>
                   {otpSent ? "Reenviar código" : "Enviar código a mi correo"}
                 </Button>
-                <Input className="max-w-40" placeholder="Código de 6 dígitos" value={code} onChange={(e) => setCode(e.target.value)} />
+                <Input aria-label="Código de verificación" className="max-w-40" placeholder="Código de 6 dígitos" value={code} onChange={(e) => setCode(e.target.value)} />
               </div>
               {otpSent && <p className="text-xs text-muted-foreground">Revisa tu correo: el código vence en 10 minutos.</p>}
               <Button onClick={sign} disabled={sending || !accepted || !name.trim() || !rfc.trim() || !code.trim()}>
