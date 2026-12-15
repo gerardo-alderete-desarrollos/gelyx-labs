@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
+import { MeetingsCalendar } from "./meetings-calendar";
 
 type Lead = { id: string; name: string; email: string; respondedAt?: string | null };
 type MeetingType = { key: string; name: string; durationMinutes: number; extensionMinutes: number; requiresSupportPlan: boolean };
@@ -163,6 +164,8 @@ export function MeetingsPage() {
           </div>
         )}
       </section>
+
+      <MeetingsCalendar meetings={meetings} typeName={typeName} onCancel={cancelMeeting} onReload={loadMeetings} />
 
       <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
         <h2 className="font-heading text-lg font-semibold">Reuniones agendadas</h2>

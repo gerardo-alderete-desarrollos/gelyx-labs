@@ -15,6 +15,8 @@ public sealed class MeetingsEndpoints : IEndpointGroup
         group.MapPost("invitations", CreateInvitationAsync).RequirePermission("meetings.create");
         group.MapGet("", GetMeetingsAsync).RequirePermission("meetings.read");
         group.MapPut("{id:guid}/cancel", CancelAsync).RequirePermission("meetings.update");
+        group.MapPut("{id:guid}/reschedule", RescheduleAsync).RequirePermission("meetings.update");
+        group.MapGet("{id:guid}/availability", GetAvailabilityAsync).RequirePermission("meetings.read");
         group.MapGet("holidays", GetHolidaysAsync).RequirePermission("meetings.read");
         group.MapPost("holidays", CreateHolidayAsync).RequirePermission("meetings.create");
         group.MapDelete("holidays/{id:guid}", DeleteHolidayAsync).RequirePermission("meetings.delete");
@@ -46,6 +48,18 @@ public sealed class MeetingsEndpoints : IEndpointGroup
     private static async Task<IResult> CancelAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new CancelMeetingCommand(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> RescheduleAsync(Guid id, [FromBody] RescheduleMeetingRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new RescheduleMeetingCommand(id, request.StartsAt), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetAvailabilityAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetMeetingAvailabilityQuery(id), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 

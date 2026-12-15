@@ -8,6 +8,8 @@ public sealed record CreateMeetingInvitationCommand(Guid LeadId, string MeetingT
 public sealed record GetPublicInvitationQuery(string Token) : IQuery<PublicInvitationDto>;
 public sealed record BookMeetingCommand(string Token, string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false) : ICommand<BookedMeetingDto>;
 public sealed record GetMeetingsQuery : IQuery<IReadOnlyList<MeetingDto>>;
+public sealed record RescheduleMeetingCommand(Guid Id, DateTimeOffset StartsAt) : ICommand<MeetingDto>;
+public sealed record GetMeetingAvailabilityQuery(Guid Id) : IQuery<IReadOnlyList<DaySlotsDto>>;
 public sealed record CancelMeetingCommand(Guid Id) : ICommand<MeetingDto>;
 public sealed record GetHolidaysQuery(int? Year = null) : IQuery<IReadOnlyList<HolidayDto>>;
 public sealed record CreateHolidayCommand(DateOnly Date, string Name, bool IsBridge) : ICommand<HolidayDto>;
