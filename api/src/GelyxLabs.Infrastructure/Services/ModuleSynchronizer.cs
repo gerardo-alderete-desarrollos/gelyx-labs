@@ -137,7 +137,10 @@ public class ModuleSynchronizer : IModuleSynchronizer
                     Name = permDesc,
                     Module = module
                 };
-                module.Permissions.Add(newPerm);
+                // Explicit Add: the Id is generated on the client, so discovering the
+                // entity through the navigation collection tracks it as Modified and
+                // EF would try to UPDATE a row that does not exist yet.
+                _context.Permissions.Add(newPerm);
                 newPermissions.Add(newPerm);
             }
             else
