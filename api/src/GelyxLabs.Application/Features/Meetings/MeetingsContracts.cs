@@ -15,7 +15,7 @@ public sealed record GetHolidaysQuery(int? Year = null) : IQuery<IReadOnlyList<H
 public sealed record CreateHolidayCommand(DateOnly Date, string Name, bool IsBridge) : ICommand<HolidayDto>;
 public sealed record DeleteHolidayCommand(Guid Id) : ICommand;
 public sealed record GetAdvisorsQuery : IQuery<IReadOnlyList<AdvisorDto>>;
-public sealed record CreateAdvisorCommand(string Name, string Email, string? CalendarId) : ICommand<AdvisorDto>;
+public sealed record CreateAdvisorCommand(string Name, string Email, string? CalendarId, string? UserEmail = null) : ICommand<AdvisorDto>;
 public sealed record DeleteAdvisorCommand(Guid Id) : ICommand;
 public sealed record GetMeetingTypesQuery : IQuery<IReadOnlyList<MeetingTypeDto>>;
 public sealed record ExportMeetingsQuery : IQuery<string>;
@@ -70,7 +70,7 @@ public sealed record MeetingDto(
 
 public sealed record HolidayDto(Guid Id, DateOnly Date, string Name, bool IsBridge);
 
-public sealed record AdvisorDto(Guid Id, string Name, string Email, string? CalendarId, bool IsActive);
+public sealed record AdvisorDto(Guid Id, string Name, string Email, string? CalendarId, bool IsActive, Guid? UserId = null, string? UserEmail = null);
 
 public sealed record MeetingTypeDto(string Key, string Name, int DurationMinutes, int ExtensionMinutes, bool RequiresSupportPlan);
 
@@ -90,12 +90,15 @@ public interface IMeetingsRepository
     Task DeleteHolidayAsync(Holiday holiday, CancellationToken cancellationToken);
     Task<IReadOnlyList<Advisor>> GetAdvisorsAsync(bool onlyActive, CancellationToken cancellationToken);
     Task<Advisor?> FindAdvisorAsync(Guid id, CancellationToken cancellationToken);
+    Task<Advisor?> FindAdvisorByUserIdAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<AdvisorDto>> GetAdvisorDtosAsync(CancellationToken cancellationToken);
+    Task<AppUser?> FindUserByEmailAsync(string email, CancellationToken cancellationToken);
     Task AddAdvisorAsync(Advisor advisor, CancellationToken cancellationToken);
     Task DeleteAdvisorAsync(Advisor advisor, CancellationToken cancellationToken);
     Task<IReadOnlyList<Meeting>> GetMeetingsInRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
     Task<IReadOnlyList<Meeting>> GetMeetingsStartingBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken);
-    Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken);
-    IAsyncEnumerable<Meeting> ExportMeetingsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<Meeting>> GetMeetingsAsync(Guid? advisorId, CancellationToken cancellationToken);
+    IAsyncEnumerable<Meeting> ExportMeetingsAsync(Guid? advisorId, CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken);
     Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingByAttendeeTokenAsync(string token, CancellationToken cancellationToken);
@@ -133,6 +136,8 @@ public static class MeetingsError
     public static readonly Error HolidayNotFound = new("holiday_not_found", "Holiday was not found.");
     public static readonly Error HolidayDuplicate = new("holiday_duplicate", "There is already a holiday on that date.");
     public static readonly Error AdvisorNotFound = new("advisor_not_found", "Advisor was not found.");
+    public static readonly Error AdvisorUserNotFound = new("advisor_user_not_found", "The linked user was not found.");
+    public static readonly Error AdvisorUserAlreadyLinked = new("advisor_user_already_linked", "This user is already linked to another advisor.");
     public static readonly Error ChangeTooLate = new("meeting_change_too_late", "Meetings can only be changed up to 1 hour before the start time.");
     public static readonly Error MeetingCancelled = new("meeting_cancelled", "This meeting was cancelled.");
     public static readonly Error MeetingTypeNotAllowed = new("meeting_type_not_allowed", "This meeting type cannot be scheduled for the lead in its current state.");

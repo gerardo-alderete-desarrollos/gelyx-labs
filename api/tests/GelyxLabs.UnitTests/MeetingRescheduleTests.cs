@@ -1,5 +1,6 @@
 using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Email;
+using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Domain.Entities;
 using Microsoft.Extensions.Configuration;
@@ -26,7 +27,7 @@ public sealed class MeetingRescheduleTests
         repository.FindMeetingAsync(meeting.Id, Arg.Any<CancellationToken>()).Returns(meeting);
 
         var handler = new RescheduleMeetingHandler(repository, Substitute.For<IGoogleCalendar>(),
-            Substitute.For<IEmailQueue>(), Configuration);
+            Substitute.For<IEmailQueue>(), Configuration, Substitute.For<ICurrentUserService>(), Substitute.For<IPermissionService>());
         var result = await handler.Handle(new RescheduleMeetingCommand(meeting.Id, DateTimeOffset.UtcNow.AddDays(1)), CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -59,7 +60,7 @@ public sealed class MeetingRescheduleTests
         google.CreateEventAsync(Arg.Any<CalendarEvent>(), Arg.Any<CancellationToken>()).Returns(new CalendarEventResult("evt-1", "https://meet.example/x"));
 
         var slot = MeetingAvailability.Compute(DateTimeOffset.UtcNow, 30, 60, 1, [], []).First().Slots.First().StartsAt;
-        var handler = new RescheduleMeetingHandler(repository, google, emails, Configuration);
+        var handler = new RescheduleMeetingHandler(repository, google, emails, Configuration, Substitute.For<ICurrentUserService>(), Substitute.For<IPermissionService>());
         var result = await handler.Handle(new RescheduleMeetingCommand(meeting.Id, slot), CancellationToken.None);
 
         Assert.True(result.IsSuccess);

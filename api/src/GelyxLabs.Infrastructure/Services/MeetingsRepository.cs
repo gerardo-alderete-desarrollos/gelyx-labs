@@ -72,6 +72,21 @@ public sealed class MeetingsRepository : IMeetingsRepository
     public Task<Advisor?> FindAdvisorAsync(Guid id, CancellationToken cancellationToken) =>
         _context.Advisors.SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
 
+    public Task<Advisor?> FindAdvisorByUserIdAsync(Guid userId, CancellationToken cancellationToken) =>
+        _context.Advisors.SingleOrDefaultAsync(a => a.UserId == userId, cancellationToken);
+
+    public async Task<IReadOnlyList<AdvisorDto>> GetAdvisorDtosAsync(CancellationToken cancellationToken) =>
+        await (from advisor in _context.Advisors.AsNoTracking()
+               join user in _context.Users on advisor.UserId equals user.Id into users
+               from user in users.DefaultIfEmpty()
+               orderby advisor.SortOrder, advisor.Name
+               select new AdvisorDto(advisor.Id, advisor.Name, advisor.Email, advisor.CalendarId, advisor.IsActive,
+                   advisor.UserId, user != null ? user.Email : null))
+            .ToArrayAsync(cancellationToken);
+
+    public Task<AppUser?> FindUserByEmailAsync(string email, CancellationToken cancellationToken) =>
+        _context.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == email.ToUpper() && !u.IsDeleted, cancellationToken);
+
     public async Task AddAdvisorAsync(Advisor advisor, CancellationToken cancellationToken) =>
         await _context.Advisors.AddAsync(advisor, cancellationToken);
 
@@ -94,12 +109,18 @@ public sealed class MeetingsRepository : IMeetingsRepository
             .Take(100)
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken) =>
-        await _context.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).Take(200).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(Guid? advisorId, CancellationToken cancellationToken) =>
+        await _context.Meetings.AsNoTracking()
+            .Where(m => advisorId == null || m.AdvisorId == advisorId)
+            .OrderByDescending(m => m.StartsAt)
+            .Take(200)
+            .ToListAsync(cancellationToken);
 
-    public async IAsyncEnumerable<Meeting> ExportMeetingsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<Meeting> ExportMeetingsAsync(Guid? advisorId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var query = _context.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).Take(10_000).AsAsyncEnumerable();
+        var query = _context.Meetings.AsNoTracking()
+            .Where(m => advisorId == null || m.AdvisorId == advisorId)
+            .OrderByDescending(m => m.StartsAt).Take(10_000).AsAsyncEnumerable();
         await foreach (var meeting in query.WithCancellation(cancellationToken))
         {
             yield return meeting;

@@ -104,7 +104,7 @@ public sealed class MeetingsEndpoints : IEndpointGroup
 
     private static async Task<IResult> CreateAdvisorAsync([FromBody] CreateAdvisorRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new CreateAdvisorCommand(request.Name, request.Email, request.CalendarId), cancellationToken);
+        var result = await dispatcher.Send(new CreateAdvisorCommand(request.Name, request.Email, request.CalendarId, request.UserEmail), cancellationToken);
         return result.IsSuccess ? Results.Created("/api/v1/meetings/advisors", result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -160,8 +160,8 @@ public sealed class MeetingsEndpoints : IEndpointGroup
     {
         var statusCode = error.Code switch
         {
-            "meeting_invitation_not_found" or "meeting_type_not_found" or "meeting_not_found" or "lead_not_found" or "holiday_not_found" or "advisor_not_found" => StatusCodes.Status404NotFound,
-            "meeting_invitation_used" or "meeting_slot_unavailable" or "holiday_duplicate" or "meeting_change_too_late" or "meeting_cancelled" or "meeting_type_not_allowed" => StatusCodes.Status409Conflict,
+            "meeting_invitation_not_found" or "meeting_type_not_found" or "meeting_not_found" or "lead_not_found" or "holiday_not_found" or "advisor_not_found" or "advisor_user_not_found" => StatusCodes.Status404NotFound,
+            "meeting_invitation_used" or "meeting_slot_unavailable" or "holiday_duplicate" or "meeting_change_too_late" or "meeting_cancelled" or "meeting_type_not_allowed" or "advisor_user_already_linked" => StatusCodes.Status409Conflict,
             "meeting_invitation_expired" => StatusCodes.Status410Gone,
             "support_plan_required" => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status400BadRequest
@@ -174,5 +174,5 @@ public sealed class MeetingsEndpoints : IEndpointGroup
 public sealed record CreateInvitationRequest(Guid LeadId, string MeetingTypeKey);
 public sealed record BookMeetingRequest(string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false, bool PrivacyAccepted = false);
 public sealed record CreateHolidayRequest(DateOnly Date, string Name, bool IsBridge = false);
-public sealed record CreateAdvisorRequest(string Name, string Email, string? CalendarId = null);
+public sealed record CreateAdvisorRequest(string Name, string Email, string? CalendarId = null, string? UserEmail = null);
 public sealed record RescheduleMeetingRequest(DateTimeOffset StartsAt);

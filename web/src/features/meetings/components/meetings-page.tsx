@@ -10,7 +10,7 @@ type Lead = { id: string; name: string; email: string; respondedAt?: string | nu
 type MeetingType = { key: string; name: string; durationMinutes: number; extensionMinutes: number; requiresSupportPlan: boolean };
 type Meeting = { id: string; meetingTypeKey: string; startsAt: string; durationMinutes: number; status: string; attendeeName: string; attendeeEmail: string; attendeePhone?: string | null };
 type Holiday = { id: string; date: string; name: string; isBridge: boolean };
-type Advisor = { id: string; name: string; email: string; calendarId?: string | null; isActive: boolean };
+type Advisor = { id: string; name: string; email: string; calendarId?: string | null; isActive: boolean; userId?: string | null; userEmail?: string | null };
 type Eligibility = { meetingTypeKey: string; name: string; durationMinutes: number; isEligible: boolean; reason: string | null };
 
 const TZ = "America/Mexico_City";
@@ -41,6 +41,7 @@ export function MeetingsPage() {
   const [advisorName, setAdvisorName] = useState("");
   const [advisorEmail, setAdvisorEmail] = useState("");
   const [advisorCalendar, setAdvisorCalendar] = useState("");
+  const [advisorUserEmail, setAdvisorUserEmail] = useState("");
   const [eligibility, setEligibility] = useState<Eligibility[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -149,10 +150,13 @@ export function MeetingsPage() {
     const res = await fetch("/api/meetings/advisors", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: advisorName, email: advisorEmail, calendarId: advisorCalendar || null }),
+      body: JSON.stringify({ name: advisorName, email: advisorEmail, calendarId: advisorCalendar || null, userEmail: advisorUserEmail || null }),
     });
-    if (res.ok) { notify.success("Asesor agregado"); setAdvisorName(""); setAdvisorEmail(""); setAdvisorCalendar(""); loadAdvisors(); }
-    else notify.error("No se pudo agregar el asesor");
+    if (res.ok) { notify.success("Asesor agregado"); setAdvisorName(""); setAdvisorEmail(""); setAdvisorCalendar(""); setAdvisorUserEmail(""); loadAdvisors(); }
+    else {
+      const body = await res.json().catch(() => null) as { code?: string } | null;
+      notify.error(body?.code ?? "No se pudo agregar el asesor");
+    }
   }
 
   async function deleteAdvisor(id: string) {
@@ -288,12 +292,13 @@ export function MeetingsPage() {
             <Input placeholder="Nombre" value={advisorName} onChange={(e) => setAdvisorName(e.target.value)} />
             <Input placeholder="Correo" value={advisorEmail} onChange={(e) => setAdvisorEmail(e.target.value)} />
             <Input placeholder="Google Calendar ID (opcional)" value={advisorCalendar} onChange={(e) => setAdvisorCalendar(e.target.value)} />
+            <Input placeholder="Correo de usuario vinculado (opcional)" value={advisorUserEmail} onChange={(e) => setAdvisorUserEmail(e.target.value)} />
             <Button size="sm" onClick={addAdvisor}>Agregar asesor</Button>
           </div>
           <ul className="space-y-1 text-sm">
             {advisors.map((a) => (
               <li key={a.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-1.5">
-                <span>{a.name} · {a.email}</span>
+                <span>{a.name} · {a.email} <span className="text-xs text-muted-foreground">{a.userEmail ? `· cuenta: ${a.userEmail}` : "· sin cuenta"}</span></span>
                 <button type="button" onClick={() => deleteAdvisor(a.id)} className="text-xs text-red-600 hover:underline">Eliminar</button>
               </li>
             ))}

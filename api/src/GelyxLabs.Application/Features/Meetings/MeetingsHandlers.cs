@@ -4,6 +4,7 @@ using GelyxLabs.Application.Abstractions.Audit;
 using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
+using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Application.Features.Leads;
 using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
@@ -371,11 +372,20 @@ internal static class MeetingTexts
 public sealed class GetMeetingsHandler : IQueryHandler<GetMeetingsQuery, IReadOnlyList<MeetingDto>>
 {
     private readonly IMeetingsRepository _repository;
-    public GetMeetingsHandler(IMeetingsRepository repository) => _repository = repository;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IPermissionService _permissionService;
+
+    public GetMeetingsHandler(IMeetingsRepository repository, ICurrentUserService currentUser, IPermissionService permissionService)
+    {
+        _repository = repository;
+        _currentUser = currentUser;
+        _permissionService = permissionService;
+    }
 
     public async Task<Result<IReadOnlyList<MeetingDto>>> Handle(GetMeetingsQuery query, CancellationToken cancellationToken)
     {
-        var items = await _repository.GetMeetingsAsync(cancellationToken);
+        var scope = await MeetingAccess.ResolveAsync(_repository, _currentUser, _permissionService, cancellationToken);
+        var items = await _repository.GetMeetingsAsync(scope.AdvisorId, cancellationToken);
         return Result.Success<IReadOnlyList<MeetingDto>>(items.Select(m => new MeetingDto(
             m.Id, m.LeadId, m.MeetingTypeKey, m.AdvisorId, m.StartsAt, m.DurationMinutes,
             m.Status, m.AttendeeName, m.AttendeeEmail, m.AttendeePhone, m.CreatedAt)).ToArray());
@@ -416,20 +426,26 @@ public sealed class CancelMeetingHandler : ICommandHandler<CancelMeetingCommand,
     private readonly IGoogleCalendar _googleCalendar;
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IPermissionService _permissionService;
 
-    public CancelMeetingHandler(IMeetingsRepository repository, IAuditLogger auditLogger, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration)
+    public CancelMeetingHandler(IMeetingsRepository repository, IAuditLogger auditLogger, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration, ICurrentUserService currentUser, IPermissionService permissionService)
     {
         _repository = repository;
         _auditLogger = auditLogger;
         _googleCalendar = googleCalendar;
         _emailQueue = emailQueue;
         _configuration = configuration;
+        _currentUser = currentUser;
+        _permissionService = permissionService;
     }
 
     public async Task<Result<MeetingDto>> Handle(CancelMeetingCommand command, CancellationToken cancellationToken)
     {
         var meeting = await _repository.FindMeetingAsync(command.Id, cancellationToken);
         if (meeting is null) return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
+        if (!await MeetingAccess.CanAccessMeetingAsync(_repository, meeting.AdvisorId, _currentUser, _permissionService, cancellationToken))
+            return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
         meeting.Status = "cancelled";
         var reminders = await _repository.GetRemindersAsync(meeting.Id, cancellationToken);
         foreach (var reminder in reminders.Where(r => r.Status == "pending")) reminder.Status = "cancelled";
@@ -517,8 +533,7 @@ public sealed class GetAdvisorsHandler : IQueryHandler<GetAdvisorsQuery, IReadOn
 
     public async Task<Result<IReadOnlyList<AdvisorDto>>> Handle(GetAdvisorsQuery query, CancellationToken cancellationToken)
     {
-        var items = await _repository.GetAdvisorsAsync(false, cancellationToken);
-        return Result.Success<IReadOnlyList<AdvisorDto>>(items.Select(a => new AdvisorDto(a.Id, a.Name, a.Email, a.CalendarId, a.IsActive)).ToArray());
+        return Result.Success(await _repository.GetAdvisorDtosAsync(cancellationToken));
     }
 }
 
@@ -529,10 +544,22 @@ public sealed class CreateAdvisorHandler : ICommandHandler<CreateAdvisorCommand,
 
     public async Task<Result<AdvisorDto>> Handle(CreateAdvisorCommand command, CancellationToken cancellationToken)
     {
-        var advisor = new Domain.Entities.Advisor { Name = command.Name.Trim(), Email = command.Email.Trim(), CalendarId = command.CalendarId?.Trim(), IsActive = true };
+        Guid? userId = null;
+        string? userEmail = null;
+        if (!string.IsNullOrWhiteSpace(command.UserEmail))
+        {
+            var user = await _repository.FindUserByEmailAsync(command.UserEmail.Trim(), cancellationToken);
+            if (user is null) return Result.Failure<AdvisorDto>(MeetingsError.AdvisorUserNotFound);
+            if (await _repository.FindAdvisorByUserIdAsync(user.Id, cancellationToken) is not null)
+                return Result.Failure<AdvisorDto>(MeetingsError.AdvisorUserAlreadyLinked);
+            userId = user.Id;
+            userEmail = user.Email;
+        }
+
+        var advisor = new Domain.Entities.Advisor { Name = command.Name.Trim(), Email = command.Email.Trim(), CalendarId = command.CalendarId?.Trim(), UserId = userId, IsActive = true };
         await _repository.AddAdvisorAsync(advisor, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
-        return Result.Success(new AdvisorDto(advisor.Id, advisor.Name, advisor.Email, advisor.CalendarId, advisor.IsActive));
+        return Result.Success(new AdvisorDto(advisor.Id, advisor.Name, advisor.Email, advisor.CalendarId, advisor.IsActive, advisor.UserId, userEmail));
     }
 }
 
@@ -693,19 +720,25 @@ public sealed class RescheduleMeetingHandler : ICommandHandler<RescheduleMeeting
     private readonly IGoogleCalendar _googleCalendar;
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IPermissionService _permissionService;
 
-    public RescheduleMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration)
+    public RescheduleMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration, ICurrentUserService currentUser, IPermissionService permissionService)
     {
         _repository = repository;
         _googleCalendar = googleCalendar;
         _emailQueue = emailQueue;
         _configuration = configuration;
+        _currentUser = currentUser;
+        _permissionService = permissionService;
     }
 
     public async Task<Result<MeetingDto>> Handle(RescheduleMeetingCommand command, CancellationToken cancellationToken)
     {
         var meeting = await _repository.FindMeetingAsync(command.Id, cancellationToken);
         if (meeting is null) return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
+        if (!await MeetingAccess.CanAccessMeetingAsync(_repository, meeting.AdvisorId, _currentUser, _permissionService, cancellationToken))
+            return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
         if (meeting.Status != "confirmed") return Result.Failure<MeetingDto>(MeetingsError.MeetingCancelled);
 
         var result = await MeetingRescheduler.ApplyAsync(_repository, _googleCalendar, _emailQueue, _configuration, meeting, command.StartsAt, cancellationToken);
@@ -719,13 +752,22 @@ public sealed class RescheduleMeetingHandler : ICommandHandler<RescheduleMeeting
 public sealed class GetMeetingAvailabilityHandler : IQueryHandler<GetMeetingAvailabilityQuery, IReadOnlyList<DaySlotsDto>>
 {
     private readonly IMeetingsRepository _repository;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IPermissionService _permissionService;
 
-    public GetMeetingAvailabilityHandler(IMeetingsRepository repository) => _repository = repository;
+    public GetMeetingAvailabilityHandler(IMeetingsRepository repository, ICurrentUserService currentUser, IPermissionService permissionService)
+    {
+        _repository = repository;
+        _currentUser = currentUser;
+        _permissionService = permissionService;
+    }
 
     public async Task<Result<IReadOnlyList<DaySlotsDto>>> Handle(GetMeetingAvailabilityQuery query, CancellationToken cancellationToken)
     {
         var meeting = await _repository.FindMeetingAsync(query.Id, cancellationToken);
         if (meeting is null) return Result.Failure<IReadOnlyList<DaySlotsDto>>(MeetingsError.MeetingNotFound);
+        if (!await MeetingAccess.CanAccessMeetingAsync(_repository, meeting.AdvisorId, _currentUser, _permissionService, cancellationToken))
+            return Result.Failure<IReadOnlyList<DaySlotsDto>>(MeetingsError.MeetingNotFound);
         var now = DateTimeOffset.UtcNow;
         var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
         var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
@@ -739,13 +781,22 @@ public sealed class GetMeetingAvailabilityHandler : IQueryHandler<GetMeetingAvai
 public sealed class ExportMeetingsHandler : IQueryHandler<ExportMeetingsQuery, string>
 {
     private readonly IMeetingsRepository _repository;
-    public ExportMeetingsHandler(IMeetingsRepository repository) => _repository = repository;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IPermissionService _permissionService;
+
+    public ExportMeetingsHandler(IMeetingsRepository repository, ICurrentUserService currentUser, IPermissionService permissionService)
+    {
+        _repository = repository;
+        _currentUser = currentUser;
+        _permissionService = permissionService;
+    }
 
     public async Task<Result<string>> Handle(ExportMeetingsQuery query, CancellationToken cancellationToken)
     {
+        var scope = await MeetingAccess.ResolveAsync(_repository, _currentUser, _permissionService, cancellationToken);
         var sb = new System.Text.StringBuilder();
         sb.Append(GelyxLabs.Application.Csv.Row("Fecha", "Tipo", "Estado", "Cliente", "Correo", "Teléfono", "Duración (min)", "Google Event"));
-        await foreach (var meeting in _repository.ExportMeetingsAsync(cancellationToken))
+        await foreach (var meeting in _repository.ExportMeetingsAsync(scope.AdvisorId, cancellationToken))
         {
             sb.Append(GelyxLabs.Application.Csv.Row(meeting.StartsAt.ToString("yyyy-MM-dd HH:mm"), meeting.MeetingTypeKey,
                 meeting.Status, meeting.AttendeeName, meeting.AttendeeEmail, meeting.AttendeePhone,
