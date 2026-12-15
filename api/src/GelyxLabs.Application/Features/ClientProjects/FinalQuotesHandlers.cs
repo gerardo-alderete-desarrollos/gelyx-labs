@@ -8,6 +8,7 @@ using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Application.Abstractions.Settings;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Errors;
 using GelyxLabs.Domain.Entities;
@@ -363,12 +364,14 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
     private readonly IFinalQuotesRepository _repository;
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogger _auditLogger;
+    private readonly INotificationService _notificationService;
 
-    public SignClientQuoteHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IAuditLogger auditLogger)
+    public SignClientQuoteHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IAuditLogger auditLogger, INotificationService notificationService)
     {
         _repository = repository;
         _emailQueue = emailQueue;
         _auditLogger = auditLogger;
+        _notificationService = notificationService;
     }
 
     public async Task<Result<PublicQuoteDto>> Handle(SignClientQuoteCommand command, CancellationToken cancellationToken)
@@ -420,6 +423,12 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
         await _auditLogger.LogAsync("final_quote.signed_client", "final_quote", quote.Id.ToString(),
             new Dictionary<string, object?> { ["quoteId"] = quote.Id }, cancellationToken);
 
+        await _notificationService.NotifyAsync(new NotificationRequest(
+            "quote.client-signed",
+            new Dictionary<string, object?> { ["project"] = project?.Name ?? "Proyecto" },
+            "/dashboard/client-projects",
+            "client-projects.read"), cancellationToken);
+
         var notifyTo = lead?.Email;
         if (!string.IsNullOrWhiteSpace(notifyTo))
         {
@@ -453,12 +462,14 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
     private readonly IFinalQuotesRepository _repository;
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
+    private readonly INotificationService _notificationService;
 
-    public RegisterReceiptHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IConfiguration configuration)
+    public RegisterReceiptHandler(IFinalQuotesRepository repository, IEmailQueue emailQueue, IConfiguration configuration, INotificationService notificationService)
     {
         _repository = repository;
         _emailQueue = emailQueue;
         _configuration = configuration;
+        _notificationService = notificationService;
     }
 
     public async Task<Result<ReceiptDto>> Handle(RegisterReceiptCommand command, CancellationToken cancellationToken)
@@ -481,6 +492,12 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
         };
         await _repository.AddReceiptAsync(receipt, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.NotifyAsync(new NotificationRequest(
+            "receipt.registered",
+            new Dictionary<string, object?> { ["amount"] = FinalQuoteText.Money(receipt.Amount) },
+            "/dashboard/client-projects",
+            "client-projects.read"), cancellationToken);
 
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))

@@ -1,6 +1,7 @@
 using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Meetings;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Entities;
 using Microsoft.Extensions.Configuration;
 using NSubstitute;
@@ -48,7 +49,7 @@ public sealed class BookMeetingTests
         calendar.CreateEventAsync(Arg.Any<CalendarEvent>(), Arg.Any<CancellationToken>())
             .Returns(new CalendarEventResult("evt-123", "https://meet.google.com/abc"));
 
-        var handler = new BookMeetingHandler(repo, emails, calendar, Configuration);
+        var handler = new BookMeetingHandler(repo, emails, calendar, Configuration, Substitute.For<INotificationService>());
         var result = await handler.Handle(new BookMeetingCommand("tok", "Ana", "ana@example.com", "555", FirstAvailableSlot()), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -68,7 +69,7 @@ public sealed class BookMeetingTests
         calendar.CreateEventAsync(Arg.Any<CalendarEvent>(), Arg.Any<CancellationToken>())
             .Returns<Task<CalendarEventResult?>>(_ => throw new InvalidOperationException("google down"));
 
-        var handler = new BookMeetingHandler(repo, emails, calendar, Configuration);
+        var handler = new BookMeetingHandler(repo, emails, calendar, Configuration, Substitute.For<INotificationService>());
         var result = await handler.Handle(new BookMeetingCommand("tok", "Ana", "ana@example.com", "555", FirstAvailableSlot()), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -79,7 +80,7 @@ public sealed class BookMeetingTests
     public async Task Book_RejectsSlotOutsideBusinessHours()
     {
         var (repo, _, _) = SetUp();
-        var handler = new BookMeetingHandler(repo, Substitute.For<IEmailQueue>(), Substitute.For<IGoogleCalendar>(), Configuration);
+        var handler = new BookMeetingHandler(repo, Substitute.For<IEmailQueue>(), Substitute.For<IGoogleCalendar>(), Configuration, Substitute.For<INotificationService>());
         // Sunday-like or 3am slot: just pick a known Sunday 10:00 local.
         var sunday = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.FromHours(-6));
         var result = await handler.Handle(new BookMeetingCommand("tok", "Ana", "ana@example.com", "555", sunday), CancellationToken.None);
@@ -92,7 +93,7 @@ public sealed class BookMeetingTests
     {
         var (repo, invitation, _) = SetUp();
         invitation.IsUsed = true;
-        var handler = new BookMeetingHandler(repo, Substitute.For<IEmailQueue>(), Substitute.For<IGoogleCalendar>(), Configuration);
+        var handler = new BookMeetingHandler(repo, Substitute.For<IEmailQueue>(), Substitute.For<IGoogleCalendar>(), Configuration, Substitute.For<INotificationService>());
         var result = await handler.Handle(new BookMeetingCommand("tok", "Ana", "ana@example.com", "555", FirstAvailableSlot()), CancellationToken.None);
         Assert.True(result.IsFailure);
         Assert.Equal("meeting_invitation_used", result.Error.Code);

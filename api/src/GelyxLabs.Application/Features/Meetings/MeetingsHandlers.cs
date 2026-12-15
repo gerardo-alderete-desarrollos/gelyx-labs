@@ -5,6 +5,7 @@ using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Domain.Errors;
@@ -195,13 +196,15 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
     private readonly IEmailQueue _emailQueue;
     private readonly IGoogleCalendar _googleCalendar;
     private readonly IConfiguration _configuration;
+    private readonly INotificationService _notificationService;
 
-    public BookMeetingHandler(IMeetingsRepository repository, IEmailQueue emailQueue, IGoogleCalendar googleCalendar, IConfiguration configuration)
+    public BookMeetingHandler(IMeetingsRepository repository, IEmailQueue emailQueue, IGoogleCalendar googleCalendar, IConfiguration configuration, INotificationService notificationService)
     {
         _repository = repository;
         _emailQueue = emailQueue;
         _googleCalendar = googleCalendar;
         _configuration = configuration;
+        _notificationService = notificationService;
     }
 
     public async Task<Result<BookedMeetingDto>> Handle(BookMeetingCommand command, CancellationToken cancellationToken)
@@ -269,6 +272,16 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             return created;
         }, cancellationToken);
         if (meeting is null) return Result.Failure<BookedMeetingDto>(MeetingsError.SlotUnavailable);
+
+        await _notificationService.NotifyAsync(new NotificationRequest(
+            "meeting.booked",
+            new Dictionary<string, object?>
+            {
+                ["name"] = meeting.AttendeeName,
+                ["startsAt"] = meeting.StartsAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            },
+            "/dashboard/meetings",
+            "meetings.read"), cancellationToken);
 
         var advisor = meeting.AdvisorId is null ? null : await _repository.FindAdvisorAsync(meeting.AdvisorId.Value, cancellationToken);
         var endsAt = meeting.StartsAt.AddMinutes(meeting.DurationMinutes);

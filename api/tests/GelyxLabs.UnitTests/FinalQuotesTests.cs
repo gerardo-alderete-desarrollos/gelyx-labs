@@ -3,6 +3,7 @@ using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Application.Abstractions.Settings;
 using GelyxLabs.Application.Features.ClientProjects;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Entities;
 using Microsoft.Extensions.Configuration;
 using NSubstitute;
@@ -65,13 +66,17 @@ public sealed class FinalQuotesTests
         repository.FindProjectAsync(quote.ClientProjectId, Arg.Any<CancellationToken>()).Returns(project);
         repository.FindLeadAsync(project.LeadId!.Value, Arg.Any<CancellationToken>()).Returns(new Lead { Name = "Ana", Email = "ana@example.com" });
 
-        var handler = new SignClientQuoteHandler(repository, emails, Substitute.For<IAuditLogger>());
+        var notifications = Substitute.For<INotificationService>();
+        var handler = new SignClientQuoteHandler(repository, emails, Substitute.For<IAuditLogger>(), notifications);
         var result = await handler.Handle(new SignClientQuoteCommand("tok", "Ana Pérez", "XAXX010101000", null, "Directora", "1.2.3.4", "test-agent", "123456"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(FinalQuoteStatuses.SignedByClient, quote.Status);
         await repository.Received(1).AddSignatureAsync(Arg.Is<QuoteSignature>(s => s.SignerType == "client" && s.SignerRfc == "XAXX010101000" && s.Ip == "1.2.3.4"), Arg.Any<CancellationToken>());
         await emails.Received(1).EnqueueAsync(Arg.Is<EmailMessage>(m => m.To == "ana@example.com"), Arg.Any<CancellationToken>());
+        await notifications.Received(1).NotifyAsync(
+            Arg.Is<NotificationRequest>(request => request.Type == "quote.client-signed" && request.Permission == "client-projects.read"),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -82,7 +87,7 @@ public sealed class FinalQuotesTests
         repository.FindFinalQuoteByTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(quote);
         repository.GetSignaturesAsync(quote.Id, Arg.Any<CancellationToken>()).Returns([new QuoteSignature { SignerType = "client", SignerName = "Ana", DocumentHash = "h" }]);
 
-        var handler = new SignClientQuoteHandler(repository, Substitute.For<IEmailQueue>(), Substitute.For<IAuditLogger>());
+        var handler = new SignClientQuoteHandler(repository, Substitute.For<IEmailQueue>(), Substitute.For<IAuditLogger>(), Substitute.For<INotificationService>());
         var result = await handler.Handle(new SignClientQuoteCommand("tok", "Ana", "XAXX", null, null, null, null), CancellationToken.None);
 
         Assert.True(result.IsFailure);

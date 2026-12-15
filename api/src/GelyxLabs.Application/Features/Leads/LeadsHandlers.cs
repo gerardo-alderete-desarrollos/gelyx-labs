@@ -4,6 +4,7 @@ using GelyxLabs.Application.Abstractions.Audit;
 using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Catalog;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
 using Microsoft.Extensions.Configuration;
@@ -15,13 +16,15 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
     private readonly ICatalogRepository _catalogRepository;
-    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue, IConfiguration configuration, ICatalogRepository catalogRepository)
+    private readonly INotificationService _notificationService;
+    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue, IConfiguration configuration, ICatalogRepository catalogRepository, INotificationService notificationService)
     {
         _repository = repository;
         _auditLogger = auditLogger;
         _emailQueue = emailQueue;
         _configuration = configuration;
         _catalogRepository = catalogRepository;
+        _notificationService = notificationService;
     }
     public async Task<Result<LeadDto>> Handle(CreateLeadCommand command, CancellationToken cancellationToken)
     {
@@ -59,6 +62,12 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
             Description = $"Solicitud recibida desde la landing ({lead.ProjectType ?? lead.Service ?? "proyecto"})"
         }, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.NotifyAsync(new NotificationRequest(
+            "lead.created",
+            new Dictionary<string, object?> { ["name"] = lead.Name },
+            "/dashboard/leads",
+            "leads.read"), cancellationToken);
 
         var notifyTo = _configuration["Leads:NotifyEmail"];
         if (!string.IsNullOrWhiteSpace(notifyTo))
