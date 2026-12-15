@@ -53,7 +53,9 @@ public static class QuoteTemplateBuilder
         }
         sb.AppendLine();
         sb.AppendLine($"PRECIO ESTIMADO: ${Money(quote.Subtotal)} MXN + IVA");
-        sb.AppendLine("(El precio final se confirma por escrito según el alcance.)");
+        sb.AppendLine();
+        sb.AppendLine("COTIZACIÓN PRELIMINAR");
+        sb.AppendLine("Este precio es una estimación inicial. En la reunión que agendes revisamos tu proyecto a detalle: ahí ajustamos el alcance si hace falta y te confirmamos por escrito el precio y alcance final.");
         sb.AppendLine();
 
         if (quote.Scope is { Count: > 0 })

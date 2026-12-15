@@ -30,6 +30,8 @@ public sealed class LeadsBusinessRulesTests
         Assert.Contains("Landing Express ($2,990 MXN)", template.BodyText);
         Assert.Contains("SEO inicial + analítica ($1,200 MXN)", template.BodyText);
         Assert.Contains("PRECIO ESTIMADO: $4,190 MXN + IVA", template.BodyText);
+        Assert.Contains("COTIZACIÓN PRELIMINAR", template.BodyText);
+        Assert.Contains("En la reunión que agendes revisamos tu proyecto a detalle", template.BodyText);
         Assert.Contains("Hasta 5 bloques", template.BodyText);
         Assert.Contains("Plan de mantenimiento mensual: Esencial", template.BodyText);
         Assert.DoesNotContain("[Incluye aquí", template.BodyText);
