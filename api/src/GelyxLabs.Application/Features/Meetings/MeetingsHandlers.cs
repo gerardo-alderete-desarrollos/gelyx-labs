@@ -216,58 +216,62 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
         var type = await _repository.FindMeetingTypeAsync(invitation.MeetingTypeKey, cancellationToken)
             ?? throw new InvalidOperationException("The meeting type of the invitation no longer exists.");
 
-        // Serialize the availability check and the insert to avoid double-booking.
-        await _repository.AcquireBookingLockAsync(cancellationToken);
-
-        var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
-        var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
-        var meetings = await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken);
-
-        var duration = type.DurationMinutes + (command.Extend ? type.ExtensionMinutes : 0);
-        var days = MeetingAvailability.Compute(now, 30, duration, advisors.Count,
-            holidays.Select(h => h.Date).ToHashSet(), meetings);
-        if (!MeetingAvailability.IsOffered(days, command.StartsAt))
-            return Result.Failure<BookedMeetingDto>(MeetingsError.SlotUnavailable);
-
-        var endsAt = command.StartsAt.AddMinutes(duration);
-        var advisor = advisors
-            .OrderBy(a => meetings.Count(m => m.Status == "confirmed" && m.StartsAt < endsAt && m.StartsAt.AddMinutes(m.DurationMinutes) > command.StartsAt))
-            .ThenBy(a => a.SortOrder)
-            .FirstOrDefault();
-
-        var meeting = new Domain.Entities.Meeting
+        // Serialize the availability check and the insert (advisory lock inside a transaction).
+        var meeting = await _repository.ExecuteWithBookingLockAsync<Domain.Entities.Meeting?>(async () =>
         {
-            LeadId = invitation.LeadId,
-            MeetingTypeKey = type.Key,
-            AdvisorId = advisor?.Id,
-            StartsAt = command.StartsAt,
-            DurationMinutes = duration,
-            Status = "confirmed",
-            AttendeeName = command.Name.Trim(),
-            AttendeeEmail = command.Email.Trim(),
-            AttendeePhone = command.Phone?.Trim(),
-            AttendeeToken = MeetingReminders.CreateAttendeeToken(),
-            PrivacyAcceptedAt = command.PrivacyAccepted ? DateTimeOffset.UtcNow : null
-        };
-        await _repository.AddMeetingAsync(meeting, cancellationToken);
-        invitation.IsUsed = true;
-        await _repository.AddRemindersAsync(MeetingReminders.Create(meeting.Id, meeting.StartsAt, now), cancellationToken);
-        await _repository.SaveChangesAsync(cancellationToken);
+            var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
+            var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
+            var meetings = await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken);
 
-        var lead = await _repository.FindLeadAsync(invitation.LeadId, cancellationToken);
-        if (lead is not null)
-        {
-            lead.MeetingStatus = "scheduled";
-            lead.MeetingAt = meeting.StartsAt;
-            await _repository.AddLeadActivityAsync(new LeadActivity
+            var duration = type.DurationMinutes + (command.Extend ? type.ExtensionMinutes : 0);
+            var days = MeetingAvailability.Compute(now, 30, duration, advisors.Count,
+                holidays.Select(h => h.Date).ToHashSet(), meetings);
+            if (!MeetingAvailability.IsOffered(days, command.StartsAt)) return null;
+
+            var endsAt = command.StartsAt.AddMinutes(duration);
+            var advisor = advisors
+                .OrderBy(a => meetings.Count(m => m.Status == "confirmed" && m.StartsAt < endsAt && m.StartsAt.AddMinutes(m.DurationMinutes) > command.StartsAt))
+                .ThenBy(a => a.SortOrder)
+                .FirstOrDefault();
+
+            var created = new Domain.Entities.Meeting
             {
-                LeadId = lead.Id,
-                Type = "meeting_scheduled",
-                Description = $"Reunión agendada: {type.Name} el {MeetingTexts.Local(meeting.StartsAt)}"
-            }, cancellationToken);
+                LeadId = invitation.LeadId,
+                MeetingTypeKey = type.Key,
+                AdvisorId = advisor?.Id,
+                StartsAt = command.StartsAt,
+                DurationMinutes = duration,
+                Status = "confirmed",
+                AttendeeName = command.Name.Trim(),
+                AttendeeEmail = command.Email.Trim(),
+                AttendeePhone = command.Phone?.Trim(),
+                AttendeeToken = MeetingReminders.CreateAttendeeToken(),
+                PrivacyAcceptedAt = command.PrivacyAccepted ? DateTimeOffset.UtcNow : null
+            };
+            await _repository.AddMeetingAsync(created, cancellationToken);
+            invitation.IsUsed = true;
+            await _repository.AddRemindersAsync(MeetingReminders.Create(created.Id, created.StartsAt, now), cancellationToken);
             await _repository.SaveChangesAsync(cancellationToken);
-        }
-        await _repository.CommitAsync(cancellationToken);
+
+            var lead = await _repository.FindLeadAsync(invitation.LeadId, cancellationToken);
+            if (lead is not null)
+            {
+                lead.MeetingStatus = "scheduled";
+                lead.MeetingAt = created.StartsAt;
+                await _repository.AddLeadActivityAsync(new LeadActivity
+                {
+                    LeadId = lead.Id,
+                    Type = "meeting_scheduled",
+                    Description = $"Reunión agendada: {type.Name} el {MeetingTexts.Local(created.StartsAt)}"
+                }, cancellationToken);
+                await _repository.SaveChangesAsync(cancellationToken);
+            }
+            return created;
+        }, cancellationToken);
+        if (meeting is null) return Result.Failure<BookedMeetingDto>(MeetingsError.SlotUnavailable);
+
+        var advisor = meeting.AdvisorId is null ? null : await _repository.FindAdvisorAsync(meeting.AdvisorId.Value, cancellationToken);
+        var endsAt = meeting.StartsAt.AddMinutes(meeting.DurationMinutes);
 
         // Sync with Google Calendar (never blocks the booking if it fails).
         CalendarEventResult? calendarResult = null;

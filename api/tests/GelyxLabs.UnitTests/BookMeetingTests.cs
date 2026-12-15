@@ -27,10 +27,15 @@ public sealed class BookMeetingTests
         var type = new MeetingType { Key = "discovery", Name = "Videollamada inicial", DurationMinutes = 60, ExtensionMinutes = 30 };
         repo.FindInvitationByTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(invitation);
         repo.FindMeetingTypeAsync("discovery", Arg.Any<CancellationToken>()).Returns(type);
-        repo.GetAdvisorsAsync(true, Arg.Any<CancellationToken>()).Returns([new Advisor { Name = "Asesor", Email = "asesor@example.com", CalendarId = "asesor@example.com" }]);
+        var advisor = new Advisor { Name = "Asesor", Email = "asesor@example.com", CalendarId = "asesor@example.com" };
+        repo.GetAdvisorsAsync(true, Arg.Any<CancellationToken>()).Returns([advisor]);
+        repo.FindAdvisorAsync(advisor.Id, Arg.Any<CancellationToken>()).Returns(advisor);
         repo.GetHolidaysAsync(null, Arg.Any<CancellationToken>()).Returns([]);
         repo.GetMeetingsInRangeAsync(Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns([]);
         repo.FindLeadAsync(invitation.LeadId, Arg.Any<CancellationToken>()).Returns(new Lead { Id = invitation.LeadId, Name = "Ana", Email = "ana@example.com" });
+        // The lock helper just runs the action in the unit test (the transaction is a database concern).
+        repo.ExecuteWithBookingLockAsync(Arg.Any<Func<Task<Meeting?>>>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<Func<Task<Meeting?>>>()());
         return (repo, invitation, type);
     }
 

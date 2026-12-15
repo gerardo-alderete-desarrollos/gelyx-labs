@@ -101,9 +101,12 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task DeleteRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
     Task AddLeadActivityAsync(LeadActivity activity, CancellationToken cancellationToken);
-    /// <summary>Serializes bookings with a database advisory lock to avoid double-booking.</summary>
-    Task AcquireBookingLockAsync(CancellationToken cancellationToken);
-    Task CommitAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Runs the action inside a transaction guarded by a Postgres advisory lock
+    /// (serializes bookings to avoid double-booking). Uses the provider execution
+    /// strategy so retrying connections stay supported.
+    /// </summary>
+    Task<T> ExecuteWithBookingLockAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
