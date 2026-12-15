@@ -56,6 +56,8 @@ public sealed class MeetingReminderService : BackgroundService
         var emailQueue = scope.ServiceProvider.GetRequiredService<IEmailQueue>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
 
+        await MarkPastMeetingsDoneAsync(repository, cancellationToken);
+
         var due = await repository.GetDueRemindersAsync(DateTimeOffset.UtcNow, cancellationToken);
         if (due.Count == 0) return;
 
@@ -100,5 +102,26 @@ public sealed class MeetingReminderService : BackgroundService
 
         await repository.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Processed {Count} meeting reminders.", processed);
+    }
+
+    private static async Task MarkPastMeetingsDoneAsync(IMeetingsRepository repository, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var candidates = await repository.GetMeetingsStartingBeforeAsync(now, cancellationToken);
+        var changed = 0;
+        foreach (var meeting in candidates.Where(m => MeetingReminders.ShouldMarkDone(m, now)))
+        {
+            meeting.Status = "done";
+            if (meeting.LeadId is not null)
+            {
+                var lead = await repository.FindLeadAsync(meeting.LeadId.Value, cancellationToken);
+                if (lead is not null && lead.MeetingAt == meeting.StartsAt)
+                {
+                    lead.MeetingStatus = "done";
+                }
+            }
+            changed++;
+        }
+        if (changed > 0) await repository.SaveChangesAsync(cancellationToken);
     }
 }

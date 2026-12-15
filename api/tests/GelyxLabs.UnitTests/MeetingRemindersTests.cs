@@ -34,6 +34,16 @@ public sealed class MeetingRemindersTests
     }
 
     [Fact]
+    public void ShouldMarkDone_OnlyForConfirmedMeetingsThatEnded()
+    {
+        var meeting = new Meeting { Status = "confirmed", StartsAt = Now.AddHours(-2), DurationMinutes = 60 };
+        Assert.True(MeetingReminders.ShouldMarkDone(meeting, Now));
+        Assert.False(MeetingReminders.ShouldMarkDone(meeting, Now.AddHours(-2).AddMinutes(30)));
+        meeting.Status = "cancelled";
+        Assert.False(MeetingReminders.ShouldMarkDone(meeting, Now));
+    }
+
+    [Fact]
     public async Task Cancel_FailsWithinTheLastHour()
     {
         var repository = Substitute.For<IMeetingsRepository>();

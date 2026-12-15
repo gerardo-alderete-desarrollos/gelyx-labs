@@ -105,6 +105,23 @@ export function LeadsPage() {
     else notify.error("No se pudo actualizar");
   }
 
+  async function resend(channel: "email" | "whatsapp") {
+    if (!selected) return;
+    if (!window.confirm(`¿Reenviar la cotización por ${channel === "email" ? "correo" : "WhatsApp"}?`)) return;
+    if (channel === "whatsapp") {
+      const phone = (selected.phone ?? "").replace(/\D/g, "");
+      const text = encodeURIComponent(selected.responseBody ?? "");
+      window.open(phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`, "_blank");
+    }
+    const res = await fetch(`/api/leads/${selected.id}/resend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel }),
+    });
+    if (res.ok) { notify.success("Cotización reenviada"); load(); }
+    else notify.error("No se pudo reenviar");
+  }
+
   async function respond(channel: "email" | "whatsapp") {
     if (!selected) return;
     if (channel === "whatsapp") {
@@ -251,6 +268,10 @@ export function LeadsPage() {
               </p>
               {selected.responseSubject && <p className="text-sm font-medium">{selected.responseSubject}</p>}
               {selected.responseBody && <div className="max-h-60 overflow-auto rounded-xl bg-muted/40 p-4 text-sm whitespace-pre-wrap">{selected.responseBody}</div>}
+              <div className="flex gap-3">
+                <Button size="sm" onClick={() => resend("email")}>Reenviar por correo</Button>
+                <Button size="sm" variant="outline" onClick={() => resend("whatsapp")}>Abrir WhatsApp de nuevo</Button>
+              </div>
             </div>
           ) : (
             <div className="border-t border-border pt-4 space-y-3">

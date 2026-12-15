@@ -87,6 +87,13 @@ public sealed class MeetingsRepository : IMeetingsRepository
             .OrderBy(m => m.StartsAt)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Meeting>> GetMeetingsStartingBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
+        await _context.Meetings
+            .Where(m => m.Status == "confirmed" && m.StartsAt < before)
+            .OrderBy(m => m.StartsAt)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken) =>
         await _context.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).Take(200).ToListAsync(cancellationToken);
 

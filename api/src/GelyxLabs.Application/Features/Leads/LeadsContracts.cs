@@ -35,6 +35,7 @@ public sealed record RespondLeadCommand(
 
 public sealed record GetQuoteTemplateQuery(Guid Id) : IQuery<QuoteTemplateDto>;
 public sealed record GetLeadActivitiesQuery(Guid LeadId) : IQuery<IReadOnlyList<LeadActivityDto>>;
+public sealed record ResendLeadQuoteCommand(Guid Id, string Channel) : ICommand<LeadDto>;
 
 public sealed record LeadActivityDto(Guid Id, string Type, string Description, DateTimeOffset CreatedAt);
 
@@ -104,4 +105,7 @@ public static class LeadsError
 
     public static readonly GelyxLabs.Domain.Errors.Error NoQuote =
         new("lead_without_quote", "This lead has no quote selection to build a template from.");
+
+    public static readonly GelyxLabs.Domain.Errors.Error NotResponded =
+        new("lead_not_responded", "The quote has not been sent yet, nothing to resend.");
 }

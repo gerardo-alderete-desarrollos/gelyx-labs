@@ -12,12 +12,13 @@ public sealed class LeadsEndpoints : IEndpointGroup
     public void MapEndpoints(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("leads").WithTags("Leads");
-        group.MapPost("", CreateAsync).AllowAnonymous();
+        group.MapPost("", CreateAsync).AllowAnonymous().RequireRateLimiting("public");
         group.MapGet("", GetAllAsync).RequirePermission("leads.read");
         group.MapGet("{id:guid}", GetByIdAsync).RequirePermission("leads.read");
         group.MapPut("{id:guid}", UpdateAsync).RequirePermission("leads.update");
         group.MapDelete("{id:guid}", DeleteAsync).RequirePermission("leads.delete");
         group.MapPost("{id:guid}/respond", RespondAsync).RequirePermission("leads.respond");
+        group.MapPost("{id:guid}/resend", ResendAsync).RequirePermission("leads.respond");
         group.MapGet("{id:guid}/quote-template", GetQuoteTemplateAsync).RequirePermission("leads.read");
         group.MapGet("{id:guid}/activities", GetActivitiesAsync).RequirePermission("leads.read");
     }
@@ -68,6 +69,12 @@ public sealed class LeadsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> ResendAsync(Guid id, [FromBody] ResendLeadRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new ResendLeadQuoteCommand(id, request.Channel), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static async Task<IResult> GetActivitiesAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new GetLeadActivitiesQuery(id), cancellationToken);
@@ -79,7 +86,7 @@ public sealed class LeadsEndpoints : IEndpointGroup
         var statusCode = error.Code switch
         {
             "lead_not_found" => StatusCodes.Status404NotFound,
-            "lead_already_responded" => StatusCodes.Status409Conflict,
+            "lead_already_responded" or "lead_not_responded" => StatusCodes.Status409Conflict,
             "lead_without_quote" => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status400BadRequest
         };
@@ -94,3 +101,4 @@ public sealed record CreateLeadRequest(
     LeadQuoteDto? Quote = null, bool PrivacyAccepted = false);
 public sealed record UpdateLeadRequest(string Status, string? Notes, string? MeetingStatus = null, DateTimeOffset? MeetingAt = null);
 public sealed record RespondLeadRequest(string Channel, string? Subject, string? Body);
+public sealed record ResendLeadRequest(string Channel);

@@ -27,13 +27,13 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
 
         var publicGroup = app.MapGroup("public/intake").WithTags("Public intake");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
-        publicGroup.MapPut("{token}/items/{itemId:guid}", SaveItemAsync).AllowAnonymous();
-        publicGroup.MapPost("{token}/submit", SubmitAsync).AllowAnonymous();
+        publicGroup.MapPut("{token}/items/{itemId:guid}", SaveItemAsync).AllowAnonymous().RequireRateLimiting("public");
+        publicGroup.MapPost("{token}/submit", SubmitAsync).AllowAnonymous().RequireRateLimiting("public");
 
         var quotesGroup = app.MapGroup("public/quotes").WithTags("Public quotes");
         quotesGroup.MapGet("{token}", GetPublicQuoteAsync).AllowAnonymous();
-        quotesGroup.MapPost("{token}/sign", SignClientQuoteAsync).AllowAnonymous();
-        quotesGroup.MapPost("{token}/receipt", RegisterReceiptAsync).AllowAnonymous();
+        quotesGroup.MapPost("{token}/sign", SignClientQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
+        quotesGroup.MapPost("{token}/receipt", RegisterReceiptAsync).AllowAnonymous().RequireRateLimiting("public");
     }
 
     private static async Task<IResult> CreateAsync([FromBody] CreateClientProjectRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)

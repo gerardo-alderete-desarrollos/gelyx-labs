@@ -29,10 +29,10 @@ public sealed class MeetingsEndpoints : IEndpointGroup
 
         var publicGroup = app.MapGroup("public/meetings").WithTags("Public Meetings");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
-        publicGroup.MapPost("{token}/book", BookAsync).AllowAnonymous();
+        publicGroup.MapPost("{token}/book", BookAsync).AllowAnonymous().RequireRateLimiting("public");
         publicGroup.MapGet("booking/{token}", GetPublicMeetingAsync).AllowAnonymous();
-        publicGroup.MapPost("booking/{token}/cancel", CancelPublicAsync).AllowAnonymous();
-        publicGroup.MapPost("booking/{token}/reschedule", ReschedulePublicAsync).AllowAnonymous();
+        publicGroup.MapPost("booking/{token}/cancel", CancelPublicAsync).AllowAnonymous().RequireRateLimiting("public");
+        publicGroup.MapPost("booking/{token}/reschedule", ReschedulePublicAsync).AllowAnonymous().RequireRateLimiting("public");
     }
 
     private static async Task<IResult> CreateInvitationAsync([FromBody] CreateInvitationRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)

@@ -267,3 +267,46 @@ public sealed class GetLeadActivitiesHandler : IQueryHandler<GetLeadActivitiesQu
         return Result.Success<IReadOnlyList<LeadActivityDto>>(items.Select(a => new LeadActivityDto(a.Id, a.Type, a.Description, a.CreatedAt)).ToArray());
     }
 }
+
+public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteCommand, LeadDto>
+{
+    private readonly ILeadsRepository _repository;
+    private readonly IEmailSender _emailSender;
+    private readonly IAuditLogger _auditLogger;
+
+    public ResendLeadQuoteHandler(ILeadsRepository repository, IEmailSender emailSender, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _emailSender = emailSender;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<LeadDto>> Handle(ResendLeadQuoteCommand command, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindByIdAsync(command.Id, cancellationToken);
+        if (lead is null) return Result.Failure<LeadDto>(LeadsError.NotFound);
+        if (lead.RespondedAt is null || string.IsNullOrWhiteSpace(lead.ResponseBody))
+            return Result.Failure<LeadDto>(LeadsError.NotResponded);
+
+        var subject = lead.ResponseSubject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
+        if (command.Channel == "email")
+        {
+            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, QuoteTemplateBuilder.ToHtml(lead.ResponseBody), "es"), cancellationToken);
+        }
+
+        lead.ResponseChannel = command.Channel;
+        await _repository.AddActivityAsync(new LeadActivity
+        {
+            LeadId = lead.Id,
+            Type = "quote_resent",
+            Description = $"Cotización reenviada por {command.Channel}"
+        }, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("lead.quote_resent", "lead", lead.Id.ToString(),
+            new Dictionary<string, object?> { ["leadId"] = lead.Id, ["channel"] = command.Channel }, cancellationToken);
+
+        var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
+            ?? throw new InvalidOperationException("The resent lead could not be loaded.");
+        return Result.Success(dto);
+    }
+}

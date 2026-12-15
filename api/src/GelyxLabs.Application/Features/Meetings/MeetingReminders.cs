@@ -30,6 +30,10 @@ public static class MeetingReminders
     public static string ManageUrl(string publicBaseUrl, string attendeeToken) =>
         $"{publicBaseUrl.TrimEnd('/')}/reunion/{attendeeToken}";
 
+    /// <summary>A confirmed meeting whose end time already passed is marked as done.</summary>
+    public static bool ShouldMarkDone(Meeting meeting, DateTimeOffset now) =>
+        meeting.Status == "confirmed" && meeting.StartsAt.AddMinutes(meeting.DurationMinutes) < now;
+
     public static string CreateAttendeeToken() =>
         Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
 }

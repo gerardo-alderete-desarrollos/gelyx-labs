@@ -92,6 +92,7 @@ public interface IMeetingsRepository
     Task AddAdvisorAsync(Advisor advisor, CancellationToken cancellationToken);
     Task DeleteAdvisorAsync(Advisor advisor, CancellationToken cancellationToken);
     Task<IReadOnlyList<Meeting>> GetMeetingsInRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Meeting>> GetMeetingsStartingBeforeAsync(DateTimeOffset before, CancellationToken cancellationToken);
     Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken);
     Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken);
     Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken);
