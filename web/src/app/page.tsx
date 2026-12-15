@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
+import { getPublicCatalog } from "@/features/catalog/services/public-catalog";
 import { Hero } from "@/features/landing/components/hero";
 import { Marquee } from "@/features/landing/components/marquee";
 import { ClientLogos } from "@/features/landing/components/client-logos";
@@ -38,7 +39,7 @@ async function getProjects(): Promise<Project[]> {
 }
 
 export default async function HomePage() {
-  const projects = await getProjects();
+  const [projects, catalog] = await Promise.all([getProjects(), getPublicCatalog()]);
   return (
     <main className="min-h-screen bg-background text-foreground">
       <Hero />
@@ -48,7 +49,7 @@ export default async function HomePage() {
       <Portfolio projects={projects} />
       <CaseStudy />
       <Pricing />
-      <QuoteCalculator />
+      <QuoteCalculator catalog={catalog} />
       <Process />
       <Testimonials />
       <QuoteSection />
