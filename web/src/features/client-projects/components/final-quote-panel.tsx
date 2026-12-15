@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 
-type Signature = { signerType: string; signerName: string; signerRfc: string | null; signedAt: string };
+type Signature = { id: string; signerType: string; signerName: string; signerRfc: string | null; signedAt: string; documentHash: string };
 type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; signatures: Signature[] };
 type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null };
 type QuoteItem = { concept: string; quantity: number; unitPrice: number };
@@ -172,7 +172,15 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
           <div key={quote.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2 text-sm">
             <span>
               v{quote.version} · {quoteStatus[quote.status] ?? quote.status} · {money(quote.total)}
-              {quote.signatures.length > 0 && <span className="block text-xs text-muted-foreground">{quote.signatures.map((s) => `${s.signerType === "client" ? "Cliente" : "GELYX"}: ${s.signerName}`).join(" · ")}</span>}
+              {quote.signatures.length > 0 && (
+                <span className="block text-xs text-muted-foreground">
+                  {quote.signatures.map((s) => `${s.signerType === "client" ? "Cliente" : "GELYX"}: ${s.signerName}`).join(" · ")}
+                  {" · "}
+                  {quote.signatures.map((s) => (
+                    <a key={s.id} className="underline hover:text-foreground" href={`/api/client-projects/quote-signatures/${s.id}/document`} target="_blank" rel="noreferrer">ver documento firmado ({s.signerType === "client" ? "cliente" : "GELYX"})</a>
+                  ))}
+                </span>
+              )}
             </span>
             <span className="flex gap-2">
               {(quote.status === "draft" || quote.status === "sent") && <Button size="sm" variant="outline" onClick={() => quoteAction(quote.id, "send")} disabled={busy}>Enviar a firma</Button>}

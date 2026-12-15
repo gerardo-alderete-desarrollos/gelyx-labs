@@ -61,6 +61,7 @@ public interface IClientProjectsRepository
     Task AddIntakeItemsAsync(IEnumerable<ProjectIntakeItem> items, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProjectIntakeItem>> GetIntakeItemsAsync(Guid intakeId, CancellationToken cancellationToken);
     Task<ProjectIntakeItem?> FindIntakeItemAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ProjectIntake>> GetPendingIntakesAsync(CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 

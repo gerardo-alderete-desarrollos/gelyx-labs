@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddHttpClient<Services.Calendar.GoogleCalendarService>();
         services.AddScoped<IGoogleCalendar>(sp => sp.GetRequiredService<Services.Calendar.GoogleCalendarService>());
         services.AddHostedService<Services.Meetings.MeetingReminderService>();
+        services.AddHostedService<Services.ClientProjects.IntakeReminderService>();
         services.AddScoped<SmtpEmailSender>();
         services.AddScoped<LoggingEmailSender>();
         services.AddScoped<IEmailSender>(serviceProvider =>

@@ -27,6 +27,7 @@ public class ProjectIntakeConfiguration : IEntityTypeConfiguration<ProjectIntake
         builder.Property(i => i.Status).HasMaxLength(30).IsRequired();
         builder.HasIndex(i => i.Token).IsUnique();
         builder.HasIndex(i => i.ClientProjectId);
+        builder.Property(i => i.ReminderCount).HasDefaultValue(0);
     }
 }
 
@@ -79,6 +80,7 @@ public class QuoteSignatureConfiguration : IEntityTypeConfiguration<QuoteSignatu
         builder.Property(s => s.Ip).HasMaxLength(64);
         builder.Property(s => s.UserAgent).HasMaxLength(400);
         builder.Property(s => s.DocumentHash).HasMaxLength(100).IsRequired();
+        builder.Property(s => s.DocumentSnapshot);
         builder.HasIndex(s => s.FinalQuoteId);
     }
 }

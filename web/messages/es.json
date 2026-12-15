@@ -191,6 +191,16 @@
       "footnote": "Acceso seguro para tu organización."
     },
     "dashboard": {
+      "businessSummary": "Resumen de negocio",
+      "metrics": {
+        "newLeads": "Leads nuevos",
+        "leadsThisMonth": "Leads este mes",
+        "upcomingMeetings": "Reuniones próximas (7 días)",
+        "activeProjects": "Proyectos activos",
+        "signedQuotes": "Cotizaciones firmadas",
+        "pendingReceipts": "Comprobantes por verificar",
+        "pendingIntakes": "Insumos pendientes"
+      },
       "metadata": "Panel",
       "summary": "Resumen",
       "greeting": "Hola, {name}",

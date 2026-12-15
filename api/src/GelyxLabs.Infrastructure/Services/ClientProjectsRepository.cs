@@ -41,6 +41,13 @@ public sealed class ClientProjectsRepository : IClientProjectsRepository
     public Task<ProjectIntakeItem?> FindIntakeItemAsync(Guid id, CancellationToken cancellationToken) =>
         _context.ProjectIntakeItems.SingleOrDefaultAsync(i => i.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<ProjectIntake>> GetPendingIntakesAsync(CancellationToken cancellationToken) =>
+        await _context.ProjectIntakes
+            .Where(i => i.Status != "submitted" && i.Status != "approved")
+            .OrderBy(i => i.CreatedAt)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

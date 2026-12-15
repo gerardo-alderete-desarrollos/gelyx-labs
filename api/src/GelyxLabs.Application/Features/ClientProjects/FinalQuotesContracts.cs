@@ -32,7 +32,8 @@ public sealed record FinalQuoteDto(
     DateTimeOffset? SentAt,
     IReadOnlyList<QuoteSignatureDto> Signatures);
 
-public sealed record QuoteSignatureDto(string SignerType, string SignerName, string? SignerRfc, DateTimeOffset SignedAt);
+public sealed record QuoteSignatureDto(Guid Id, string SignerType, string SignerName, string? SignerRfc, DateTimeOffset SignedAt, string DocumentHash);
+public sealed record GetQuoteSignatureDocumentQuery(Guid Id) : IQuery<string>;
 
 public sealed record PublicQuoteDto(
     string ProjectName,
@@ -61,6 +62,7 @@ public interface IFinalQuotesRepository
     Task<IReadOnlyList<FinalQuote>> GetFinalQuotesAsync(Guid projectId, CancellationToken cancellationToken);
     Task AddSignatureAsync(QuoteSignature signature, CancellationToken cancellationToken);
     Task<IReadOnlyList<QuoteSignature>> GetSignaturesAsync(Guid quoteId, CancellationToken cancellationToken);
+    Task<QuoteSignature?> FindSignatureAsync(Guid id, CancellationToken cancellationToken);
     Task AddReceiptAsync(PaymentReceipt receipt, CancellationToken cancellationToken);
     Task<PaymentReceipt?> FindReceiptAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken);
@@ -78,6 +80,9 @@ public static class FinalQuotesError
     public static readonly Error AlreadySignedByGelyx = new("final_quote_gelyx_signed", "GELYX Labs already signed this quote.");
     public static readonly Error ReceiptNotFound = new("payment_receipt_not_found", "The payment receipt was not found.");
     public static readonly Error InvalidStatus = new("invalid_status", "The requested status is not valid.");
+    public static readonly Error InvalidDeposit = new("invalid_deposit", "The deposit must be between 0 and the quote total.");
+    public static readonly Error InvalidRfc = new("invalid_rfc", "The RFC format is not valid.");
+    public static readonly Error InvalidAmount = new("invalid_amount", "The amount must be greater than zero.");
 }
 
 public static class FinalQuoteStatuses

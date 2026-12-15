@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { QuickLinks } from "@/features/dashboard/components/quick-links";
 import { RecentLogins } from "@/features/dashboard/components/recent-logins";
 import { SummaryCards } from "@/features/dashboard/components/summary-cards";
-import { getUsersSummary } from "@/features/dashboard/services/dashboard.service";
+import { BusinessMetricsCards } from "@/features/dashboard/components/business-metrics-cards";
+import { getBusinessMetrics, getUsersSummary } from "@/features/dashboard/services/dashboard.service";
 import { getSession } from "@/lib/auth/get-session";
 import { getTranslations } from "next-intl/server";
 
@@ -19,9 +20,13 @@ export default async function DashboardPage() {
     redirect("/403");
   }
   const hasUserRead = session.permissions.includes("users.read");
+  const hasLeadsRead = session.permissions.includes("leads.read");
   const { summary, error: summaryError } = hasUserRead
     ? await getUsersSummary()
     : { summary: null, error: false };
+  const { metrics } = hasLeadsRead
+    ? await getBusinessMetrics()
+    : { metrics: null };
 
   return (
     <div className="space-y-10">
@@ -36,6 +41,13 @@ export default async function DashboardPage() {
             : t("workspace")}
         </p>
       </section>
+
+      {hasLeadsRead && metrics && (
+        <section className="space-y-4">
+          <h2 className="font-heading text-xl font-semibold">{t("businessSummary")}</h2>
+          <BusinessMetricsCards metrics={metrics} />
+        </section>
+      )}
 
       {hasUserRead && summary && (
         <section className="space-y-4">

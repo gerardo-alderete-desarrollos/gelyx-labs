@@ -34,6 +34,10 @@ public class ProjectIntake
     public DateTimeOffset? SubmittedAt { get; set; }
 
     public DateTimeOffset? ApprovedAt { get; set; }
+
+    public int ReminderCount { get; set; }
+
+    public DateTimeOffset? LastReminderAt { get; set; }
 }
 
 public class ProjectIntakeItem

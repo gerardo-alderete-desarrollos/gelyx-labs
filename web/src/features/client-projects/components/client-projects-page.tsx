@@ -24,6 +24,9 @@ export function ClientProjectsPage() {
   const [leadId, setLeadId] = useState("");
   const [projects, setProjects] = useState<Summary[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(0);
 
   async function load() {
     const res = await fetch("/api/client-projects");
@@ -92,6 +95,16 @@ export function ClientProjectsPage() {
     else notify.error("No se pudo actualizar");
   }
 
+  const filtered = projects.filter((p) => {
+    if (statusFilter && p.status !== statusFilter) return false;
+    const term = search.trim().toLowerCase();
+    return !term || p.name.toLowerCase().includes(term);
+  });
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const paged = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
   return (
     <div className="space-y-6">
       <div>
@@ -110,13 +123,21 @@ export function ClientProjectsPage() {
         <Button onClick={createProject} disabled={!leadId}>Crear proyecto + insumos</Button>
       </section>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <Input className="max-w-xs" placeholder="Buscar proyecto" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
+        <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
+          <option value="">Todos los estados</option>
+          {Object.entries(projectStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <span className="text-sm text-muted-foreground">{filtered.length} resultado(s)</span>
+      </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40 text-left">
             <tr><th className="px-4 py-3">Proyecto</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Soporte</th><th className="px-4 py-3">Insumos</th><th className="px-4 py-3">Acciones</th></tr>
           </thead>
           <tbody>
-            {projects.map((p) => (
+            {paged.map((p) => (
               <tr key={p.id} className="border-b border-border/60">
                 <td className="px-4 py-3 font-medium">{p.name}</td>
                 <td className="px-4 py-3"><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{projectStatuses[p.status] ?? p.status}</span></td>
@@ -125,10 +146,17 @@ export function ClientProjectsPage() {
                 <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={() => open(p.id)}>Ver</Button></td>
               </tr>
             ))}
-            {projects.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">Aún no hay proyectos.</td></tr>}
+            {paged.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">{projects.length === 0 ? "Aún no hay proyectos." : "Sin resultados con esos filtros."}</td></tr>}
           </tbody>
         </table>
       </div>
+      {pageCount > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <Button size="sm" variant="outline" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Anterior</Button>
+          <span className="text-muted-foreground">Página {safePage + 1} de {pageCount}</span>
+          <Button size="sm" variant="outline" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Siguiente</Button>
+        </div>
+      )}
 
       {selected && (
         <div className="space-y-4 rounded-2xl border border-border bg-card p-6">

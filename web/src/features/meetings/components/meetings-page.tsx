@@ -42,6 +42,9 @@ export function MeetingsPage() {
   const [advisorEmail, setAdvisorEmail] = useState("");
   const [advisorCalendar, setAdvisorCalendar] = useState("");
   const [eligibility, setEligibility] = useState<Eligibility[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(0);
 
   async function loadMeetings() { setMeetings((await getJson<Meeting[]>("/api/meetings")) ?? []); }
   async function loadHolidays() { setHolidays((await getJson<Holiday[]>(`/api/meetings/holidays?year=${year}`)) ?? []); }
@@ -160,6 +163,16 @@ export function MeetingsPage() {
 
   const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
 
+  const filteredMeetings = meetings.filter((m) => {
+    if (statusFilter && m.status !== statusFilter) return false;
+    const term = search.trim().toLowerCase();
+    return !term || [m.attendeeName, m.attendeeEmail, typeName(m.meetingTypeKey)].some((value) => value.toLowerCase().includes(term));
+  });
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filteredMeetings.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const pagedMeetings = filteredMeetings.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
   return (
     <div className="space-y-8">
       <div>
@@ -206,25 +219,42 @@ export function MeetingsPage() {
 
       <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
         <h2 className="font-heading text-lg font-semibold">Reuniones agendadas</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <Input className="max-w-xs" placeholder="Buscar por cliente o tipo" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
+          <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
+            <option value="">Todas</option>
+            <option value="confirmed">Confirmadas</option>
+            <option value="cancelled">Canceladas</option>
+            <option value="done">Realizadas</option>
+          </select>
+          <span className="text-sm text-muted-foreground">{filteredMeetings.length} resultado(s)</span>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-border text-left text-muted-foreground">
               <tr><th className="py-2 pr-4">Fecha</th><th className="py-2 pr-4">Tipo</th><th className="py-2 pr-4">Cliente</th><th className="py-2 pr-4">Estado</th><th className="py-2">Acción</th></tr>
             </thead>
             <tbody>
-              {meetings.map((m) => (
+              {pagedMeetings.map((m) => (
                 <tr key={m.id} className="border-b border-border/60">
                   <td className="py-2 pr-4">{fmtDateTime(m.startsAt)}</td>
                   <td className="py-2 pr-4">{typeName(m.meetingTypeKey)}</td>
                   <td className="py-2 pr-4">{m.attendeeName}<div className="text-xs text-muted-foreground">{m.attendeeEmail}</div></td>
-                  <td className="py-2 pr-4">{m.status === "confirmed" ? "Confirmada" : "Cancelada"}</td>
+                  <td className="py-2 pr-4">{m.status === "confirmed" ? "Confirmada" : m.status === "done" ? "Realizada" : "Cancelada"}</td>
                   <td className="py-2">{m.status === "confirmed" && <Button size="sm" variant="outline" onClick={() => cancelMeeting(m.id)}>Cancelar</Button>}</td>
                 </tr>
               ))}
-              {meetings.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-muted-foreground">Aún no hay reuniones.</td></tr>}
+              {pagedMeetings.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-muted-foreground">{meetings.length === 0 ? "Aún no hay reuniones." : "Sin resultados con esos filtros."}</td></tr>}
             </tbody>
           </table>
         </div>
+        {pageCount > 1 && (
+          <div className="flex items-center justify-end gap-2 text-sm">
+            <Button size="sm" variant="outline" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Anterior</Button>
+            <span className="text-muted-foreground">Página {safePage + 1} de {pageCount}</span>
+            <Button size="sm" variant="outline" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Siguiente</Button>
+          </div>
+        )}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">

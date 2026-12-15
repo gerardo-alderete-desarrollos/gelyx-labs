@@ -35,6 +35,9 @@ public sealed class FinalQuotesRepository : IFinalQuotesRepository
     public async Task<IReadOnlyList<QuoteSignature>> GetSignaturesAsync(Guid quoteId, CancellationToken cancellationToken) =>
         await _context.QuoteSignatures.AsNoTracking().Where(s => s.FinalQuoteId == quoteId).OrderBy(s => s.SignedAt).ToListAsync(cancellationToken);
 
+    public Task<QuoteSignature?> FindSignatureAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.QuoteSignatures.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+
     public async Task AddReceiptAsync(PaymentReceipt receipt, CancellationToken cancellationToken) =>
         await _context.PaymentReceipts.AddAsync(receipt, cancellationToken);
 

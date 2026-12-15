@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { fetchServerApi } from "@/lib/api/server-client";
 import type { UsersSummary } from "@/features/dashboard/types/dashboard";
+import type { BusinessMetrics } from "@/features/dashboard/types/business-metrics";
 
 const usersSummarySchema = z.object({
   total: z.coerce.number().int().nonnegative(),
@@ -29,4 +30,23 @@ export async function getUsersSummary(): Promise<{ summary: UsersSummary | null;
     summary: usersSummarySchema.parse(await response.json()),
     error: false,
   };
+}
+
+const businessMetricsSchema = z.object({
+  newLeads: z.coerce.number().int().nonnegative(),
+  leadsThisMonth: z.coerce.number().int().nonnegative(),
+  upcomingMeetings: z.coerce.number().int().nonnegative(),
+  activeProjects: z.coerce.number().int().nonnegative(),
+  signedQuotes: z.coerce.number().int().nonnegative(),
+  signedQuotesTotal: z.coerce.number().nonnegative(),
+  pendingReceipts: z.coerce.number().int().nonnegative(),
+  pendingIntakes: z.coerce.number().int().nonnegative(),
+});
+
+export async function getBusinessMetrics(): Promise<{ metrics: BusinessMetrics | null; error: boolean }> {
+  const response = await fetchServerApi("dashboard");
+  if (!response.ok) {
+    return { metrics: null, error: true };
+  }
+  return { metrics: businessMetricsSchema.parse(await response.json()), error: false };
 }

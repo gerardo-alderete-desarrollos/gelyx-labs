@@ -112,3 +112,28 @@ public sealed class ClientProjectsTests
         Assert.Equal("in_progress", intake.Status);
     }
 }
+
+public sealed class IntakeRemindersTests
+{
+    [Fact]
+    public void ShouldRemind_OnlyForIncompleteIntakesEveryThreeDaysUpToTwoTimes()
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        var intake = new ProjectIntake { CreatedAt = now.AddDays(-4) };
+        Assert.True(IntakeReminders.ShouldRemind(intake, now));
+        Assert.False(IntakeReminders.ShouldRemind(intake, now.AddDays(-2)));
+
+        intake.ReminderCount = 1;
+        intake.LastReminderAt = now.AddDays(-1);
+        Assert.False(IntakeReminders.ShouldRemind(intake, now));
+        intake.LastReminderAt = now.AddDays(-3);
+        Assert.True(IntakeReminders.ShouldRemind(intake, now));
+
+        intake.ReminderCount = 2;
+        Assert.False(IntakeReminders.ShouldRemind(intake, now));
+
+        intake.ReminderCount = 0;
+        intake.Status = "submitted";
+        Assert.False(IntakeReminders.ShouldRemind(intake, now));
+    }
+}

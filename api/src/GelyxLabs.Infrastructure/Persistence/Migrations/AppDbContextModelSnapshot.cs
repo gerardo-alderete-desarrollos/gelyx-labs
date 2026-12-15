@@ -1292,6 +1292,16 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("LastReminderAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_reminder_at");
+
+                    b.Property<int>("ReminderCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("reminder_count");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -1390,6 +1400,10 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("document_hash");
+
+                    b.Property<string>("DocumentSnapshot")
+                        .HasColumnType("text")
+                        .HasColumnName("document_snapshot");
 
                     b.Property<Guid>("FinalQuoteId")
                         .HasColumnType("uuid")

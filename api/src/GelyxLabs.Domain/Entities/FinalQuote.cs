@@ -61,6 +61,9 @@ public class QuoteSignature
     public string? UserAgent { get; set; }
 
     public string DocumentHash { get; set; } = string.Empty;
+
+    /// <summary>Immutable HTML snapshot of the quote + signature at signing time.</summary>
+    public string? DocumentSnapshot { get; set; }
 }
 
 public class PaymentReceipt

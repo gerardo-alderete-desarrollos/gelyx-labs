@@ -191,6 +191,16 @@
       "footnote": "Secure access for your organization."
     },
     "dashboard": {
+      "businessSummary": "Business summary",
+      "metrics": {
+        "newLeads": "New leads",
+        "leadsThisMonth": "Leads this month",
+        "upcomingMeetings": "Upcoming meetings (7 days)",
+        "activeProjects": "Active projects",
+        "signedQuotes": "Signed quotes",
+        "pendingReceipts": "Receipts to review",
+        "pendingIntakes": "Pending intakes"
+      },
       "metadata": "Dashboard",
       "summary": "Overview",
       "greeting": "Hello, {name}",

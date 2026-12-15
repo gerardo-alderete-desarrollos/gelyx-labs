@@ -60,6 +60,10 @@ export function LeadsPage() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [activities, setActivities] = useState<LeadActivity[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [responding, setResponding] = useState(false);
 
   async function load() {
     const res = await fetch("/api/leads");
@@ -123,25 +127,60 @@ export function LeadsPage() {
   }
 
   async function respond(channel: "email" | "whatsapp") {
-    if (!selected) return;
-    if (channel === "whatsapp") {
-      const phone = (selected.phone ?? "").replace(/\D/g, "");
-      const text = encodeURIComponent(body);
-      const url = phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`;
-      window.open(url, "_blank");
-      await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "whatsapp", subject, body }) });
-      notify.success("WhatsApp abierto"); load(); setSelected(null); return;
+    if (!selected || responding) return;
+    setResponding(true);
+    try {
+      if (channel === "whatsapp") {
+        const phone = (selected.phone ?? "").replace(/\D/g, "");
+        const text = encodeURIComponent(body);
+        const url = phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+        window.open(url, "_blank");
+      }
+      const res = await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel, subject, body }) });
+      if (res.ok) {
+        notify.success(channel === "whatsapp" ? "WhatsApp abierto y lead marcado como respondido" : "Correo enviado");
+        load();
+        setSelected(null);
+        return;
+      }
+      const errorBody = (await res.json().catch(() => null)) as { code?: string; title?: string; detail?: string } | null;
+      const message = errorBody?.code === "lead_already_responded"
+        ? "Esta cotización ya fue enviada. Usa \"Reenviar\" desde el detalle del lead."
+        : errorBody?.code === "lead_not_found"
+          ? "El lead ya no existe."
+          : res.status >= 500
+            ? "El servidor no pudo enviar el correo (¿problema con Gmail?). Revisa los logs o intenta de nuevo."
+            : errorBody?.title ?? "No se pudo enviar";
+      notify.error(message);
+    } finally {
+      setResponding(false);
     }
-    const res = await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "email", subject, body }) });
-    if (res.ok) { notify.success("Correo enviado"); load(); setSelected(null); }
-    else notify.error("No se pudo enviar el correo");
   }
+
+  const filtered = items.filter((l) => {
+    if (statusFilter && l.status !== statusFilter) return false;
+    const term = search.trim().toLowerCase();
+    if (!term) return true;
+    return [l.name, l.email, l.company, l.phone].some((value) => (value ?? "").toLowerCase().includes(term));
+  });
+  const pageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const paged = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-heading text-2xl font-bold">Leads / Cotizaciones</h1>
         <p className="text-sm text-muted-foreground">Contactos recibidos desde la landing. Da seguimiento, agenda reunión y responde.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Input className="max-w-xs" placeholder="Buscar por nombre, correo, empresa o teléfono" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
+        <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}>
+          <option value="">Todos los estados</option>
+          {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <span className="text-sm text-muted-foreground">{filtered.length} resultado(s)</span>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full text-sm">
@@ -156,7 +195,7 @@ export function LeadsPage() {
             </tr>
           </thead>
           <tbody>
-            {items.map((l) => (
+            {paged.map((l) => (
               <tr key={l.id} className="border-b border-border/60">
                 <td className="px-4 py-3">
                   <div className="font-medium">{l.name}</div>
@@ -172,10 +211,17 @@ export function LeadsPage() {
                 <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={() => open(l)}>Ver</Button></td>
               </tr>
             ))}
-            {items.length === 0 && <tr><td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>Aún no hay leads.</td></tr>}
+            {paged.length === 0 && <tr><td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>{items.length === 0 ? "Aún no hay leads." : "Sin resultados con esos filtros."}</td></tr>}
           </tbody>
         </table>
       </div>
+      {pageCount > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm">
+          <Button size="sm" variant="outline" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Anterior</Button>
+          <span className="text-muted-foreground">Página {safePage + 1} de {pageCount}</span>
+          <Button size="sm" variant="outline" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Siguiente</Button>
+        </div>
+      )}
 
       {selected && (
         <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
@@ -280,8 +326,8 @@ export function LeadsPage() {
               <Input placeholder="Asunto" value={subject} onChange={(e) => setSubject(e.target.value)} />
               <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs" rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
               <div className="flex gap-3">
-                <Button onClick={() => respond("email")}>Enviar por correo</Button>
-                <Button variant="outline" onClick={() => respond("whatsapp")}>Abrir WhatsApp</Button>
+                <Button onClick={() => respond("email")} disabled={responding}>{responding ? "Enviando…" : "Enviar por correo"}</Button>
+                <Button variant="outline" onClick={() => respond("whatsapp")} disabled={responding}>Abrir WhatsApp</Button>
               </div>
             </div>
           )}

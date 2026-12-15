@@ -52,6 +52,36 @@ internal static class FinalQuoteText
         return lines;
     }
 
+    /// <summary>Renders the immutable document that is stored with each signature.</summary>
+    public static string Snapshot(FinalQuote quote, string signerType, string signerName, string? signerRfc, DateTimeOffset signedAt, string hash)
+    {
+        var signer = signerType == "client" ? "Cliente" : "GELYX Labs";
+        var html = $"""
+            <html><head><meta charset="utf-8"><title>Cotización final v{quote.Version} - GELYX Labs</title></head>
+            <body style="font-family:Arial,sans-serif;max-width:760px;margin:24px auto;color:#111">
+            <h1>GELYX Labs · Cotización final</h1>
+            <p><strong>Versión:</strong> {quote.Version} · <strong>Fecha de la firma:</strong> {signedAt:yyyy-MM-dd HH:mm} UTC</p>
+            <h2>Partidas</h2>
+            <pre style="white-space:pre-wrap">{System.Net.WebUtility.HtmlEncode(quote.ItemsJson)}</pre>
+            <p><strong>Subtotal:</strong> ${Money(quote.Subtotal)} MXN · <strong>IVA:</strong> ${Money(quote.Tax)} MXN · <strong>Total:</strong> ${Money(quote.Total)} MXN</p>
+            <p><strong>Anticipo:</strong> ${Money(quote.DepositAmount)} MXN</p>
+            <h2>Condiciones</h2>
+            <pre style="white-space:pre-wrap">{System.Net.WebUtility.HtmlEncode(quote.Conditions ?? "-")}</pre>
+            <hr/>
+            <h2>Firma</h2>
+            <p><strong>{signer}</strong>: {System.Net.WebUtility.HtmlEncode(signerName)}{(string.IsNullOrWhiteSpace(signerRfc) ? "" : $" · RFC {System.Net.WebUtility.HtmlEncode(signerRfc)}")}</p>
+            <p>Firmado electrónicamente el {signedAt:yyyy-MM-dd HH:mm:ss} UTC</p>
+            <p style="word-break:break-all"><strong>Huella SHA-256:</strong> {hash}</p>
+            </body></html>
+            """;
+        return html;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex RfcPattern =
+        new("^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    public static bool IsValidRfc(string rfc) => RfcPattern.IsMatch(rfc.Trim().ToUpperInvariant());
+
     private static string DecodeSetting(string value)
     {
         if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
@@ -81,6 +111,8 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
 
         var subtotal = Math.Round(command.Items.Sum(i => i.Quantity * i.UnitPrice), 2);
         var tax = Math.Round(subtotal * command.TaxRate / 100m, 2);
+        if (command.DepositAmount < 0 || command.DepositAmount > subtotal + tax)
+            return Result.Failure<FinalQuoteDto>(FinalQuotesError.InvalidDeposit);
         var existing = await _repository.GetFinalQuotesAsync(project.Id, cancellationToken);
         var quote = existing.FirstOrDefault(q => q.Status == FinalQuoteStatuses.Draft);
         if (quote is null)
@@ -120,7 +152,7 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
     }
 
     internal static QuoteSignatureDto MapSignature(QuoteSignature signature) =>
-        new(signature.SignerType, signature.SignerName, signature.SignerRfc, signature.SignedAt);
+        new(signature.Id, signature.SignerType, signature.SignerName, signature.SignerRfc, signature.SignedAt, signature.DocumentHash);
 }
 
 public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteCommand, FinalQuoteDto>
@@ -209,13 +241,16 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
         var signerName = _currentUser.UserName;
         if (string.IsNullOrWhiteSpace(signerName) || Guid.TryParse(signerName, out _)) signerName = "GELYX Labs";
 
+        var gelyxHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote);
+        var gelyxSignedAt = DateTimeOffset.UtcNow;
         var signature = new QuoteSignature
         {
             FinalQuoteId = quote.Id,
             SignerType = "gelyx",
             SignerName = signerName,
-            SignedAt = DateTimeOffset.UtcNow,
-            DocumentHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote)
+            SignedAt = gelyxSignedAt,
+            DocumentHash = gelyxHash,
+            DocumentSnapshot = FinalQuoteText.Snapshot(quote, "gelyx", signerName, null, gelyxSignedAt, gelyxHash)
         };
         await _repository.AddSignatureAsync(signature, cancellationToken);
         quote.Status = FinalQuoteStatuses.SignedBoth;
@@ -329,9 +364,12 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
         if (signatures.Any(s => s.SignerType == "client")) return Result.Failure<PublicQuoteDto>(FinalQuotesError.AlreadySignedByClient);
         if (string.IsNullOrWhiteSpace(command.Name) || string.IsNullOrWhiteSpace(command.Rfc))
             return Result.Failure<PublicQuoteDto>(new Error("invalid_signature_data", "Name and RFC are required to sign."));
+        if (!FinalQuoteText.IsValidRfc(command.Rfc)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.InvalidRfc);
 
         var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
         var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        var clientHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote);
+        var clientSignedAt = DateTimeOffset.UtcNow;
         await _repository.AddSignatureAsync(new QuoteSignature
         {
             FinalQuoteId = quote.Id,
@@ -342,7 +380,9 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
             SignerPosition = command.Position?.Trim(),
             Ip = command.Ip,
             UserAgent = command.UserAgent,
-            DocumentHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote)
+            SignedAt = clientSignedAt,
+            DocumentHash = clientHash,
+            DocumentSnapshot = FinalQuoteText.Snapshot(quote, "client", command.Name.Trim(), command.Rfc.Trim().ToUpperInvariant(), clientSignedAt, clientHash)
         }, cancellationToken);
         quote.Status = FinalQuoteStatuses.SignedByClient;
         await _repository.SaveChangesAsync(cancellationToken);
@@ -395,6 +435,8 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
         if (quote is null) return Result.Failure<ReceiptDto>(FinalQuotesError.QuoteNotFound);
         if (quote.Status != FinalQuoteStatuses.SignedBoth)
             return Result.Failure<ReceiptDto>(new Error("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt."));
+
+        if (command.Amount <= 0) return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidAmount);
 
         var receipt = new PaymentReceipt
         {
@@ -482,5 +524,20 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
                 $"<h2>{(command.Status == "verified" ? "Comprobante verificado" : "Comprobante rechazado")}</h2>{message}<p>GELYX Labs</p>", "es"), cancellationToken);
         }
         return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
+    }
+}
+
+public sealed class GetQuoteSignatureDocumentHandler : IQueryHandler<GetQuoteSignatureDocumentQuery, string>
+{
+    private readonly IFinalQuotesRepository _repository;
+
+    public GetQuoteSignatureDocumentHandler(IFinalQuotesRepository repository) => _repository = repository;
+
+    public async Task<Result<string>> Handle(GetQuoteSignatureDocumentQuery query, CancellationToken cancellationToken)
+    {
+        var signature = await _repository.FindSignatureAsync(query.Id, cancellationToken);
+        if (signature is null || string.IsNullOrWhiteSpace(signature.DocumentSnapshot))
+            return Result.Failure<string>(new Error("signature_document_not_found", "The signed document was not found."));
+        return Result.Success(signature.DocumentSnapshot);
     }
 }

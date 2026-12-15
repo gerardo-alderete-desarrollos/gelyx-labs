@@ -24,6 +24,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         group.MapPost("final-quotes/{quoteId:guid}/sign", SignFinalQuoteAsync).RequirePermission("client-projects.sign");
         group.MapGet("{id:guid}/receipts", GetReceiptsAsync).RequirePermission("client-projects.read");
         group.MapPut("payment-receipts/{id:guid}/status", VerifyReceiptAsync).RequirePermission("client-projects.update");
+        group.MapGet("quote-signatures/{id:guid}/document", GetSignatureDocumentAsync).RequirePermission("client-projects.read");
 
         var publicGroup = app.MapGroup("public/intake").WithTags("Public intake");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
@@ -145,6 +146,12 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
     {
         var result = await dispatcher.Send(new RegisterReceiptCommand(token, request.Amount, request.Reference, request.Link), cancellationToken);
         return result.IsSuccess ? Results.Created("/api/v1/public/quotes", result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetSignatureDocumentAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetQuoteSignatureDocumentQuery(id), cancellationToken);
+        return result.IsSuccess ? Results.Content(result.Value!, "text/html; charset=utf-8") : CreateProblemResult(result.Error);
     }
 
     private static IResult CreateProblemResult(Error error)
