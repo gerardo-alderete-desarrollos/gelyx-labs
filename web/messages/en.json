@@ -61,7 +61,18 @@
     "correlationId": "Support ID: {correlationId}"
   },
   "notifications": {
-    "ariaLabel": "Notifications"
+    "ariaLabel": "Notifications",
+    "bellLabel": "Notifications",
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "empty": "No notifications.",
+    "loading": "Loading notifications",
+    "types": {
+      "leadCreated": "New lead: {name}",
+      "meetingBooked": "New meeting booked: {name}",
+      "quoteClientSigned": "The client signed the quote: {project}",
+      "receiptRegistered": "Payment receipt received: ${amount}"
+    }
   },
   "loading": {
     "processing": "Processing…",

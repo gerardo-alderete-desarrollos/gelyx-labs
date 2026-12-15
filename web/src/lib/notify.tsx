@@ -49,6 +49,9 @@ export const notify = {
   success(key: string) {
     toast.success(hasTranslation(key) ? translate(key) : key);
   },
+  info(key: string) {
+    toast.info(hasTranslation(key) ? translate(key) : key);
+  },
   error(error: unknown) {
     const message = typeof error === "string" ? error : translatedError(error);
     if (message) toast.error(message);
