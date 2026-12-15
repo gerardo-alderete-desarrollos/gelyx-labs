@@ -57,9 +57,11 @@ public class StartupInitializer : IHostedService
             }
             catch (DbUpdateConcurrencyException ex) when (attempt < ModuleSyncMaxAttempts)
             {
+                var entries = string.Join(", ", ex.Entries.Select(entry =>
+                    $"{entry.Metadata.ClrType.Name}:{entry.State}"));
                 _logger.LogWarning(ex,
-                    "Module synchronization hit a concurrency conflict (attempt {Attempt} of {MaxAttempts}); retrying with a fresh scope.",
-                    attempt, ModuleSyncMaxAttempts);
+                    "Module synchronization hit a concurrency conflict (attempt {Attempt} of {MaxAttempts}) on {Entries}; retrying with a fresh scope.",
+                    attempt, ModuleSyncMaxAttempts, entries);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
