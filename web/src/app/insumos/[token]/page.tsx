@@ -4,28 +4,51 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LanguageToggle, usePublicLang, type PublicLang } from "@/features/public-i18n/use-public-lang";
 
 type IntakeItem = { id: string; category: string; key: string; label: string; value: string | null; status: string; isRequired: boolean; sortOrder: number };
 type Intake = { projectName: string; status: string; isSubmitted: boolean; items: IntakeItem[] };
 
-const categoryLabels: Record<string, string> = {
-  identity: "Identidad corporativa",
-  texts: "Textos",
-  images: "Imágenes",
-  products: "Productos y servicios",
-  domain: "Dominio",
-  access: "Accesos",
-  references: "Referencias",
-  functionality: "Funcionalidad",
+const categoryLabels: Record<PublicLang, Record<string, string>> = {
+  es: { identity: "Identidad corporativa", texts: "Textos", images: "Imágenes", products: "Productos y servicios", domain: "Dominio", access: "Accesos", references: "Referencias", functionality: "Funcionalidad" },
+  en: { identity: "Brand identity", texts: "Texts", images: "Images", products: "Products and services", domain: "Domain", access: "Access", references: "References", functionality: "Functionality" },
+};
+
+const T: Record<PublicLang, Record<string, string>> = {
+  es: {
+    title: "Insumos de tu proyecto", project: "Proyecto", progress: "{done}/{total} obligatorios completados",
+    intro: "{t.intro}",
+    thanks: "{t.thanks}",
+    link: "Contenido o enlace (https://…)", save: "Guardar", saving: "Guardando…",
+    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", submit: "Enviar insumos completos", submitting: "Enviando…",
+    notFound: "Este enlace de insumos no existe o fue eliminado.", saveError: "No se pudo guardar el insumo. Intenta de nuevo.",
+    pendingRequired: "Aún faltan insumos obligatorios por completar.", submitError: "No se pudo enviar.",
+    statuses: JSON.stringify({ pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" }),
+  },
+  en: {
+    title: "Project intake", project: "Project", progress: "{done}/{total} required items completed",
+    intro: "Fill each item with the content or a link (Drive, Dropbox, etc.). You can save in parts: your answers are stored.",
+    thanks: "Thank you! We received your intake. The GELYX Labs team will review it and contact you if anything is missing.",
+    link: "Content or link (https://…)", save: "Save", saving: "Saving…",
+    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", submit: "Submit complete intake", submitting: "Submitting…",
+    notFound: "This intake link does not exist or was removed.", saveError: "Could not save the item. Try again.",
+    pendingRequired: "Some required items are still missing.", submitError: "Could not submit.",
+    statuses: JSON.stringify({ pending: "Pending", received: "Received", approved: "Approved", not_applicable: "N/A" }),
+  },
 };
 
 const categoryOrder = ["identity", "texts", "images", "products", "domain", "access", "references", "functionality"];
 
-const statusLabels: Record<string, string> = { pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" };
+
 
 export default function InsumosPage() {
   const params = useParams<{ token: string }>();
   const token = params.token;
+  const [lang, setLang] = usePublicLang();
+  const t = T[lang];
+  const statusLabels = JSON.parse(t.statuses) as Record<string, string>;
+  const fillText = (template: string, values: Record<string, string>) =>
+    Object.entries(values).reduce((text, [key, value]) => text.replace(`{${key}}`, value), template);
   const [intake, setIntake] = useState<Intake | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +109,7 @@ export default function InsumosPage() {
       setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
       setDrafts((d) => ({ ...d, [updated.id]: updated.value ?? "" }));
     } catch {
-      setError("No se pudo subir el archivo (PDF, PNG, JPG o WebP de hasta 5 MB).");
+      setError(t.upload);
     } finally {
       setUploading(null);
     }
@@ -98,7 +121,7 @@ export default function InsumosPage() {
       const res = await fetch(`/api/public/intake/${encodeURIComponent(token)}/submit`, { method: "POST" });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { code?: string } | null;
-        throw new Error(body?.code === "intake_required_pending" ? "Aún faltan insumos obligatorios por completar." : "No se pudo enviar.");
+        throw new Error(body?.code === "intake_required_pending" ? t.pendingRequired : t.submitError);
       }
       setIntake((await res.json()) as Intake);
     } catch (err) {
@@ -110,25 +133,26 @@ export default function InsumosPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-6 py-16">
+      <LanguageToggle lang={lang} onChange={setLang} />
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
-      <h1 className="mt-2 font-heading text-3xl font-bold">Insumos de tu proyecto</h1>
-      {intake && <p className="mt-2 text-muted-foreground">Proyecto: <span className="font-medium text-foreground">{intake.projectName}</span> · {requiredDone}/{required.length} obligatorios completados</p>}
+      <h1 className="mt-2 font-heading text-3xl font-bold">{t.title}</h1>
+      {intake && <p className="mt-2 text-muted-foreground">{t.project}: <span className="font-medium text-foreground">{intake.projectName}</span> · {fillText(t.progress, { done: String(requiredDone), total: String(required.length) })}</p>}
 
-      {error && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error === "intake_not_found" ? "Este enlace de insumos no existe o fue eliminado." : error}</div>}
+      {error && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error === "intake_not_found" ? t.notFound : error}</div>}
 
       {intake?.isSubmitted ? (
         <div className="mt-8 rounded-2xl border border-border p-6 text-sm text-muted-foreground">
-          ¡Gracias! Ya recibimos tus insumos. El equipo de GELYX Labs los revisará y te contactará si falta algo.
+          {t.thanks}
         </div>
       ) : (
         <>
           <p className="mt-2 text-sm text-muted-foreground">
-            Completa cada punto con el contenido o un enlace (Drive, Dropbox, etc.). Puedes guardar por partes: tus respuestas quedan registradas.
+            {t.intro}
           </p>
           <div className="mt-8 space-y-8">
             {grouped.map(([category, items]) => (
               <section key={category}>
-                <h2 className="font-heading text-lg font-semibold">{categoryLabels[category] ?? category}</h2>
+                <h2 className="font-heading text-lg font-semibold">{categoryLabels[lang][category] ?? category}</h2>
                 <div className="mt-3 space-y-3">
                   {items.map((item) => (
                     <div key={item.id} className="rounded-xl border border-border p-4">
@@ -139,14 +163,14 @@ export default function InsumosPage() {
                         </span>
                       </div>
                       <div className="mt-2 flex gap-2">
-                        <Input placeholder="Contenido o enlace (https://…)" value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
-                        <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? "Guardando…" : "Guardar"}</Button>
+                        <Input placeholder={t.link} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
+                        <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? t.saving : t.save}</Button>
                       </div>
                       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                         <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={uploading === item.id}
                           onChange={(e) => { const file = e.target.files?.[0]; if (file) upload(item, file); }}
                           className="text-xs" />
-                        {uploading === item.id && <span>Subiendo…</span>}
+                        {uploading === item.id && <span>…</span>}
                       </div>
                     </div>
                   ))}
@@ -155,7 +179,7 @@ export default function InsumosPage() {
             ))}
           </div>
           <div className="mt-10 flex justify-end">
-            <Button onClick={submit} disabled={submitting}>{submitting ? "Enviando…" : "Enviar insumos completos"}</Button>
+            <Button onClick={submit} disabled={submitting}>{submitting ? t.submitting : t.submit}</Button>
           </div>
         </>
       )}

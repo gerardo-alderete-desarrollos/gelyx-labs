@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BookingCalendar, type CalendarDay } from "@/features/meetings/components/booking-calendar";
+import { LanguageToggle, usePublicLang, type PublicLang } from "@/features/public-i18n/use-public-lang";
 
 type Invitation = {
   leadName: string;
@@ -19,12 +20,68 @@ type Invitation = {
 type Booked = { id: string; startsAt: string; durationMinutes: number; meetingTypeName: string; status: string };
 
 const TZ = "America/Mexico_City";
-const fullLabel = (iso: string) =>
-  new Date(iso).toLocaleString("es-MX", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: TZ });
+
+const T: Record<PublicLang, Record<string, string>> = {
+  es: {
+    title: "Agenda tu reunión",
+    loading: "Cargando horarios…",
+    confirmed: "¡Reunión confirmada!",
+    confirmNote: "Te enviamos la confirmación por correo con el evento (.ics) para agregarlo a tu calendario y un enlace para reprogramar o cancelar.",
+    alreadyUsed: "Esta reunión ya fue agendada con este enlace. Si necesitas otra, escríbenos a gelyxlabs@gmail.com.",
+    hello: "Hola {name}, elige día y hora:",
+    validUntil: "Enlace válido hasta {date}.",
+    scheduleNote: "Lunes a sábado · 8:00 a 22:00 (hora de Ciudad de México). Los horarios ya reservados no se muestran.",
+    extension: " (opción a extender {min} min)",
+    duration: "{min} min",
+    confirmData: "Confirma tus datos",
+    timeNote: "(hora de Ciudad de México)",
+    name: "Nombre completo",
+    email: "Correo electrónico",
+    phone: "Teléfono / WhatsApp (opcional)",
+    extend: "Extender {min} min más (sujeto a disponibilidad)",
+    booking: "Agendando…",
+    book: "Confirmar reunión",
+    privacy: "He leído y acepto el aviso de privacidad.",
+    notFound: "Este enlace de agendamiento no existe o fue eliminado.",
+    expired: "Este enlace de agendamiento ya expiró. Pide uno nuevo a GELYX Labs.",
+    used: "Esta reunión ya fue agendada con este enlace.",
+    slotUnavailable: "Ese horario ya no está disponible. Elige otro.",
+  },
+  en: {
+    title: "Schedule your meeting",
+    loading: "Loading availability…",
+    confirmed: "Meeting confirmed!",
+    confirmNote: "We sent you a confirmation email with the event (.ics) to add it to your calendar and a link to reschedule or cancel.",
+    alreadyUsed: "This meeting was already booked with this link. If you need another one, write to gelyxlabs@gmail.com.",
+    hello: "Hi {name}, pick a day and time:",
+    validUntil: "Link valid until {date}.",
+    scheduleNote: "Monday to Saturday · 8:00 to 22:00 (Mexico City time). Slots already booked are not shown.",
+    extension: " (option to extend {min} min)",
+    duration: "{min} min",
+    confirmData: "Confirm your details",
+    timeNote: "(Mexico City time)",
+    name: "Full name",
+    email: "Email address",
+    phone: "Phone / WhatsApp (optional)",
+    extend: "Extend {min} min more (subject to availability)",
+    booking: "Booking…",
+    book: "Confirm meeting",
+    privacy: "I have read and accept the privacy notice.",
+    notFound: "This scheduling link does not exist or was removed.",
+    expired: "This scheduling link has expired. Ask GELYX Labs for a new one.",
+    used: "This meeting was already booked with this link.",
+    slotUnavailable: "That time is no longer available. Pick another one.",
+  },
+};
+
+const fill = (template: string, values: Record<string, string>) =>
+  Object.entries(values).reduce((text, [key, value]) => text.replace(`{${key}}`, value), template);
 
 export default function AgendarPage() {
   const params = useParams<{ token: string }>();
   const token = params.token;
+  const [lang, setLang] = usePublicLang();
+  const t = T[lang];
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -36,6 +93,9 @@ export default function AgendarPage() {
   const [phone, setPhone] = useState("");
   const [sending, setSending] = useState(false);
   const [booked, setBooked] = useState<Booked | null>(null);
+
+  const fullLabel = (iso: string) =>
+    new Date(iso).toLocaleString(lang === "en" ? "en-US" : "es-MX", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: TZ });
 
   useEffect(() => {
     let cancelled = false;
@@ -73,45 +133,44 @@ export default function AgendarPage() {
     }
   }
 
-  const errorMessage = error === "meeting_invitation_not_found" ? "Este enlace de agendamiento no existe o fue eliminado."
-    : error === "meeting_invitation_expired" ? "Este enlace de agendamiento ya expiró. Pide uno nuevo a GELYX Labs."
-    : error === "meeting_invitation_used" ? "Esta reunión ya fue agendada con este enlace."
-    : error === "meeting_slot_unavailable" ? "Ese horario ya no está disponible. Elige otro."
+  const errorMessage = error === "meeting_invitation_not_found" ? t.notFound
+    : error === "meeting_invitation_expired" ? t.expired
+    : error === "meeting_invitation_used" ? t.used
+    : error === "meeting_slot_unavailable" ? t.slotUnavailable
     : error;
 
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-6 py-16">
+      <LanguageToggle lang={lang} onChange={setLang} />
       <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
-      <h1 className="mt-2 font-heading text-3xl font-bold">Agenda tu reunión</h1>
+      <h1 className="mt-2 font-heading text-3xl font-bold">{t.title}</h1>
 
       {errorMessage && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{errorMessage}</div>}
-
-      {!invitation && !errorMessage && <p className="mt-6 text-sm text-muted-foreground">Cargando horarios…</p>}
+      {!invitation && !errorMessage && <p className="mt-6 text-sm text-muted-foreground">{t.loading}</p>}
 
       {booked ? (
         <div className="mt-8 rounded-2xl border border-border p-6">
-          <h2 className="font-heading text-xl font-semibold">¡Reunión confirmada!</h2>
+          <h2 className="font-heading text-xl font-semibold">{t.confirmed}</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            {booked.meetingTypeName} · <span className="capitalize">{fullLabel(booked.startsAt)}</span> ({booked.durationMinutes} min)
+            {booked.meetingTypeName} · <span className="capitalize">{fullLabel(booked.startsAt)}</span> ({fill(t.duration, { min: String(booked.durationMinutes) })})
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Te enviamos la confirmación por correo con el evento (.ics) para agregarlo a tu calendario y un enlace para reprogramar o cancelar.
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t.confirmNote}</p>
         </div>
       ) : invitation ? (
         invitation.isUsed ? (
-          <div className="mt-8 rounded-2xl border border-border p-6 text-sm text-muted-foreground">
-            Esta reunión ya fue agendada con este enlace. Si necesitas otra, escríbenos a gelyxlabs@gmail.com.
-          </div>
+          <div className="mt-8 rounded-2xl border border-border p-6 text-sm text-muted-foreground">{t.alreadyUsed}</div>
         ) : (
           <div className="mt-8 space-y-6">
             <div className="rounded-2xl border border-border p-6">
-              <p className="text-sm text-muted-foreground">Hola {invitation.leadName}, elige día y hora:</p>
-              <p className="mt-1 font-medium">{invitation.meetingTypeName} · {invitation.durationMinutes} min{invitation.extensionMinutes > 0 ? ` (opción a extender ${invitation.extensionMinutes} min)` : ""}</p>
+              <p className="text-sm text-muted-foreground">{fill(t.hello, { name: invitation.leadName })}</p>
+              <p className="mt-1 font-medium">
+                {invitation.meetingTypeName} · {fill(t.duration, { min: String(invitation.durationMinutes) })}
+                {invitation.extensionMinutes > 0 ? fill(t.extension, { min: String(invitation.extensionMinutes) }) : ""}
+              </p>
               {invitation.expiresAt && (
-                <p className="mt-1 text-xs text-muted-foreground">Enlace válido hasta {new Date(invitation.expiresAt).toLocaleDateString("es-MX")}.</p>
+                <p className="mt-1 text-xs text-muted-foreground">{fill(t.validUntil, { date: new Date(invitation.expiresAt).toLocaleDateString(lang === "en" ? "en-US" : "es-MX") })}</p>
               )}
-              <p className="mt-1 text-xs text-muted-foreground">Lunes a sábado · 8:00 a 22:00 (hora de Ciudad de México). Los horarios ya reservados no se muestran.</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t.scheduleNote}</p>
             </div>
 
             <BookingCalendar
@@ -124,25 +183,28 @@ export default function AgendarPage() {
 
             {selectedSlot && (
               <div className="space-y-3 rounded-2xl border border-border p-6">
-                <h2 className="font-heading text-lg font-semibold">Confirma tus datos</h2>
-                <p className="text-sm text-muted-foreground capitalize">{fullLabel(selectedSlot)} (hora de Ciudad de México)</p>
-                <Input placeholder="Nombre completo" value={name} onChange={(e) => setName(e.target.value)} />
-                <Input type="email" placeholder="Correo electrónico" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <Input placeholder="Teléfono / WhatsApp (opcional)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <h2 className="font-heading text-lg font-semibold">{t.confirmData}</h2>
+                <p className="text-sm text-muted-foreground capitalize">{fullLabel(selectedSlot)} {t.timeNote}</p>
+                <Input placeholder={t.name} value={name} onChange={(e) => setName(e.target.value)} />
+                <Input type="email" placeholder={t.email} value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Input placeholder={t.phone} value={phone} onChange={(e) => setPhone(e.target.value)} />
                 {invitation.extensionMinutes > 0 && (
                   <label className="flex items-center gap-2 text-sm text-muted-foreground">
                     <input type="checkbox" checked={extend} onChange={(e) => setExtend(e.target.checked)} className="h-4 w-4 rounded border-input" />
-                    Extender {invitation.extensionMinutes} min más (sujeto a disponibilidad)
+                    {fill(t.extend, { min: String(invitation.extensionMinutes) })}
                   </label>
                 )}
                 <label className="flex items-start gap-2 text-sm text-muted-foreground">
                   <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-input" />
                   <span>
-                    He leído y acepto el <a href="/privacidad" className="text-[var(--brand-cyan)] underline" target="_blank" rel="noreferrer">aviso de privacidad</a>.
+                    {t.privacy.replace(" aviso de privacidad", "")}{" "}
+                    <a href="/privacidad" className="text-[var(--brand-cyan)] underline" target="_blank" rel="noreferrer">
+                      {lang === "en" ? "privacy notice" : "aviso de privacidad"}
+                    </a>.
                   </span>
                 </label>
                 <Button onClick={book} disabled={sending || !name.trim() || !email.trim() || !privacy}>
-                  {sending ? "Agendando…" : "Confirmar reunión"}
+                  {sending ? t.booking : t.book}
                 </Button>
               </div>
             )}
