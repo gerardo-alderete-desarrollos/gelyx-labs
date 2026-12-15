@@ -8,4 +8,7 @@ export type BusinessMetrics = {
   pendingReceipts: number;
   pendingIntakes: number;
   leadsByMonth?: { month: string; count: number }[];
+  quotesSent?: number;
+  receiptsVerified?: number;
+  projectsStarted?: number;
 };

@@ -199,6 +199,12 @@
         "meetings": "Reuniones",
         "empty": "Sin resultados."
       },
+      "funnelTitle": "Embudo: lead → cotización enviada → firmada → comprobante verificado → proyecto iniciado",
+      "funnelLeads": "Leads del mes",
+      "funnelSent": "Cotizaciones enviadas",
+      "funnelSigned": "Firmadas",
+      "funnelReceipts": "Comprobantes verificados",
+      "funnelProjects": "Proyectos iniciados",
       "leadsLastMonths": "Leads por mes (últimos 6 meses)",
       "metrics": {
         "newLeads": "Leads nuevos",

@@ -107,6 +107,9 @@ export function BookingCalendar({ days, selectedDate, selectedSlot, onSelectDay,
                 {timeLabel(slot.startsAt)}
               </button>
             ))}
+            <p className="mt-1 w-full text-xs text-muted-foreground" suppressHydrationWarning>
+              Hora de Ciudad de México · tu zona horaria: {Intl.DateTimeFormat().resolvedOptions().timeZone}
+            </p>
           </div>
         ) : (
           <p className="mt-4 text-sm text-muted-foreground">

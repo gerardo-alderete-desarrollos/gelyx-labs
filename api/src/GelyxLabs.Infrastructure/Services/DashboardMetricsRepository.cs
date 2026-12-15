@@ -34,6 +34,9 @@ public sealed class DashboardMetricsRepository : IDashboardMetricsRepository
             SignedQuotesTotal: await _context.FinalQuotes.Where(q => q.Status == "signed_both").SumAsync(q => q.Total, cancellationToken),
             PendingReceipts: await _context.PaymentReceipts.CountAsync(r => r.Status == "pending", cancellationToken),
             PendingIntakes: await _context.ProjectIntakes.CountAsync(i => i.Status != "approved", cancellationToken),
-            LeadsByMonth: leadsByMonth);
+            LeadsByMonth: leadsByMonth,
+            QuotesSent: await _context.FinalQuotes.CountAsync(q => q.SentAt != null, cancellationToken),
+            ReceiptsVerified: await _context.PaymentReceipts.CountAsync(r => r.Status == "verified", cancellationToken),
+            ProjectsStarted: await _context.ClientProjects.CountAsync(p => p.StartedAt != null, cancellationToken));
     }
 }
