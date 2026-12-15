@@ -48,6 +48,14 @@ public sealed class ClientProjectsRepository : IClientProjectsRepository
             .Take(100)
             .ToListAsync(cancellationToken);
 
+    public async Task<string> NextProjectFolioAsync(CancellationToken cancellationToken)
+    {
+        var number = await _context.Database
+            .SqlQueryRaw<int>("SELECT nextval('client_project_folio_seq') AS \"Value\"")
+            .SingleAsync(cancellationToken);
+        return $"GLX-P-{DateTimeOffset.UtcNow.Year}-{number:0000}";
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

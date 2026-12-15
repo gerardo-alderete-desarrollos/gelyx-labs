@@ -11,6 +11,7 @@ public class ClientProjectConfiguration : IEntityTypeConfiguration<ClientProject
         builder.ToTable("client_projects");
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Name).HasMaxLength(200).IsRequired();
+        builder.Property(p => p.Folio).HasMaxLength(30);
         builder.Property(p => p.Status).HasMaxLength(50).IsRequired();
         builder.Property(p => p.SupportPlanName).HasMaxLength(100);
         builder.HasIndex(p => p.LeadId);
@@ -53,6 +54,7 @@ public class FinalQuoteConfiguration : IEntityTypeConfiguration<FinalQuote>
         builder.ToTable("final_quotes");
         builder.HasKey(q => q.Id);
         builder.Property(q => q.ItemsJson).HasColumnType("jsonb").IsRequired();
+        builder.Property(q => q.Folio).HasMaxLength(30);
         builder.Property(q => q.Subtotal).HasPrecision(12, 2);
         builder.Property(q => q.Tax).HasPrecision(12, 2);
         builder.Property(q => q.Total).HasPrecision(12, 2);

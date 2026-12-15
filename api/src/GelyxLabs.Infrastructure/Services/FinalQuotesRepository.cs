@@ -47,6 +47,14 @@ public sealed class FinalQuotesRepository : IFinalQuotesRepository
     public async Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken) =>
         await _context.PaymentReceipts.AsNoTracking().Where(r => r.ClientProjectId == projectId).OrderByDescending(r => r.ReceivedAt).ToListAsync(cancellationToken);
 
+    public async Task<string> NextQuoteFolioAsync(CancellationToken cancellationToken)
+    {
+        var number = await _context.Database
+            .SqlQueryRaw<int>("SELECT nextval('final_quote_folio_seq') AS \"Value\"")
+            .SingleAsync(cancellationToken);
+        return $"GLX-C-{DateTimeOffset.UtcNow.Year}-{number:0000}";
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

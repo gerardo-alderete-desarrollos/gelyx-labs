@@ -8,6 +8,9 @@ public class FinalQuote
 
     public int Version { get; set; } = 1;
 
+    /// <summary>Business folio, e.g. GLX-C-2026-0001.</summary>
+    public string? Folio { get; set; }
+
     /// <summary>JSON array of items: [{ concept, quantity, unitPrice }].</summary>
     public string ItemsJson { get; set; } = "[]";
 

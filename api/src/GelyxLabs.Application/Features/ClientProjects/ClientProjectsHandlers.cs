@@ -32,7 +32,8 @@ public sealed class CreateClientProjectHandler : ICommandHandler<CreateClientPro
             LeadId = lead.Id,
             Name = string.IsNullOrWhiteSpace(lead.Company) ? lead.Name : lead.Company,
             Status = "quoted",
-            SupportPlanName = quote?.SupportPlanName
+            SupportPlanName = quote?.SupportPlanName,
+            Folio = await _repository.NextProjectFolioAsync(cancellationToken)
         };
         await _repository.AddProjectAsync(project, cancellationToken);
 
@@ -65,7 +66,7 @@ public sealed class CreateClientProjectHandler : ICommandHandler<CreateClientPro
                 intake.SubmittedAt, intake.ApprovedAt, items.Select(MapItem).ToArray());
         }
         return new ClientProjectDto(project.Id, project.LeadId, project.Name, project.Status, project.SupportPlanName,
-            project.CreatedAt, project.StartedAt, intakeDto);
+            project.CreatedAt, project.StartedAt, intakeDto, project.Folio);
     }
 
     internal static IntakeItemDto MapItem(ProjectIntakeItem item) =>
@@ -92,7 +93,7 @@ public sealed class GetClientProjectsHandler : IQueryHandler<GetClientProjectsQu
                 (total, done) = IntakeTemplate.Progress(items);
             }
             result.Add(new ClientProjectSummaryDto(project.Id, project.Name, project.Status, project.SupportPlanName,
-                project.CreatedAt, total, done, intake?.Status ?? "none"));
+                project.CreatedAt, total, done, intake?.Status ?? "none", project.Folio));
         }
         return Result.Success<IReadOnlyList<ClientProjectSummaryDto>>(result);
     }
@@ -123,7 +124,7 @@ public sealed class GetClientProjectHandler : IQueryHandler<GetClientProjectQuer
                 total, done, intake.SubmittedAt, intake.ApprovedAt, items.Select(CreateClientProjectHandler.MapItem).ToArray());
         }
         return Result.Success(new ClientProjectDto(project.Id, project.LeadId, project.Name, project.Status, project.SupportPlanName,
-            project.CreatedAt, project.StartedAt, intakeDto));
+            project.CreatedAt, project.StartedAt, intakeDto, project.Folio));
     }
 }
 
@@ -161,7 +162,7 @@ public sealed class UpdateClientProjectStatusHandler : ICommandHandler<UpdateCli
                 total, done, intake.SubmittedAt, intake.ApprovedAt, items.Select(CreateClientProjectHandler.MapItem).ToArray());
         }
         return Result.Success(new ClientProjectDto(project.Id, project.LeadId, project.Name, project.Status, project.SupportPlanName,
-            project.CreatedAt, project.StartedAt, intakeDto));
+            project.CreatedAt, project.StartedAt, intakeDto, project.Folio));
     }
 }
 
@@ -195,7 +196,7 @@ public sealed class ReviewIntakeHandler : ICommandHandler<ReviewIntakeCommand, C
         var intakeDto = new IntakeDto(intake.Id, intake.Token, intake.Status, CreateClientProjectHandler.IntakeUrl(_configuration, intake.Token),
             total, done, intake.SubmittedAt, intake.ApprovedAt, items.Select(CreateClientProjectHandler.MapItem).ToArray());
         return Result.Success(new ClientProjectDto(project.Id, project.LeadId, project.Name, project.Status, project.SupportPlanName,
-            project.CreatedAt, project.StartedAt, intakeDto));
+            project.CreatedAt, project.StartedAt, intakeDto, project.Folio));
     }
 }
 

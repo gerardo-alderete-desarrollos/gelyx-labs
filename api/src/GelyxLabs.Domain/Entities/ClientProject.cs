@@ -8,6 +8,9 @@ public class ClientProject
 
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Business folio, e.g. GLX-P-2026-0001.</summary>
+    public string? Folio { get; set; }
+
     /// <summary>quoted | accepted | intake | in_development | first_review | delivery | done | support</summary>
     public string Status { get; set; } = "quoted";
 

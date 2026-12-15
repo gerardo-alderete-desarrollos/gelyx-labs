@@ -30,7 +30,8 @@ public sealed record FinalQuoteDto(
     string? DocumentHash,
     DateTimeOffset CreatedAt,
     DateTimeOffset? SentAt,
-    IReadOnlyList<QuoteSignatureDto> Signatures);
+    IReadOnlyList<QuoteSignatureDto> Signatures,
+    string? Folio = null);
 
 public sealed record QuoteSignatureDto(Guid Id, string SignerType, string SignerName, string? SignerRfc, DateTimeOffset SignedAt, string DocumentHash);
 public sealed record GetQuoteSignatureDocumentQuery(Guid Id) : IQuery<string>;
@@ -67,6 +68,7 @@ public interface IFinalQuotesRepository
     Task<PaymentReceipt?> FindReceiptAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
+    Task<string> NextQuoteFolioAsync(CancellationToken cancellationToken);
 }
 
 public static class FinalQuotesError

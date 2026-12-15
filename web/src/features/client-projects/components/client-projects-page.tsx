@@ -9,8 +9,8 @@ import { FinalQuotePanel } from "./final-quote-panel";
 type Lead = { id: string; name: string; email: string };
 type IntakeItem = { id: string; category: string; label: string; value: string | null; status: string; isRequired: boolean };
 type Intake = { id: string; token: string; status: string; intakeUrl: string; requiredTotal: number; requiredDone: number; submittedAt: string | null; approvedAt: string | null; items: IntakeItem[] };
-type Project = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; intake: Intake | null };
-type Summary = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; requiredTotal: number; requiredDone: number; intakeStatus: string };
+type Project = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; intake: Intake | null; folio?: string | null };
+type Summary = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; requiredTotal: number; requiredDone: number; intakeStatus: string; folio?: string | null };
 
 const projectStatuses: Record<string, string> = {
   quoted: "Cotizado", accepted: "Aceptado", intake: "Insumos", in_development: "En desarrollo",
@@ -139,7 +139,7 @@ export function ClientProjectsPage() {
           <tbody>
             {paged.map((p) => (
               <tr key={p.id} className="border-b border-border/60">
-                <td className="px-4 py-3 font-medium">{p.name}</td>
+                <td className="px-4 py-3"><div className="font-medium">{p.name}</div><div className="text-xs text-muted-foreground">{p.folio ?? "-"}</div></td>
                 <td className="px-4 py-3"><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{projectStatuses[p.status] ?? p.status}</span></td>
                 <td className="px-4 py-3">{p.supportPlanName ?? "-"}</td>
                 <td className="px-4 py-3">{intakeStatuses[p.intakeStatus] ?? p.intakeStatus} · {p.requiredDone}/{p.requiredTotal}</td>

@@ -35,7 +35,8 @@ public sealed record ClientProjectDto(
     string? SupportPlanName,
     DateTimeOffset CreatedAt,
     DateTimeOffset? StartedAt,
-    IntakeDto? Intake);
+    IntakeDto? Intake,
+    string? Folio = null);
 
 public sealed record ClientProjectSummaryDto(
     Guid Id,
@@ -45,7 +46,8 @@ public sealed record ClientProjectSummaryDto(
     DateTimeOffset CreatedAt,
     int RequiredTotal,
     int RequiredDone,
-    string IntakeStatus);
+    string IntakeStatus,
+    string? Folio = null);
 
 public sealed record PublicIntakeDto(string ProjectName, string Status, bool IsSubmitted, IReadOnlyList<IntakeItemDto> Items);
 
@@ -62,6 +64,7 @@ public interface IClientProjectsRepository
     Task<IReadOnlyList<ProjectIntakeItem>> GetIntakeItemsAsync(Guid intakeId, CancellationToken cancellationToken);
     Task<ProjectIntakeItem?> FindIntakeItemAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProjectIntake>> GetPendingIntakesAsync(CancellationToken cancellationToken);
+    Task<string> NextProjectFolioAsync(CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 

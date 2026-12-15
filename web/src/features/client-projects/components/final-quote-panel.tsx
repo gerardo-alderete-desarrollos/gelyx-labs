@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 
 type Signature = { id: string; signerType: string; signerName: string; signerRfc: string | null; signedAt: string; documentHash: string };
-type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; signatures: Signature[] };
+type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; signatures: Signature[]; folio?: string | null };
 type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null };
 type QuoteItem = { concept: string; quantity: number; unitPrice: number };
 type BankSettings = { bankName: string; accountHolder: string; rfc: string; accountNumber: string; clabe: string; referencePrefix: string };
@@ -171,7 +171,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         {quotes.map((quote) => (
           <div key={quote.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2 text-sm">
             <span>
-              v{quote.version} · {quoteStatus[quote.status] ?? quote.status} · {money(quote.total)}
+              {quote.folio ? `${quote.folio} · ` : ""}v{quote.version} · {quoteStatus[quote.status] ?? quote.status} · {money(quote.total)}
               {quote.signatures.length > 0 && (
                 <span className="block text-xs text-muted-foreground">
                   {quote.signatures.map((s) => `${s.signerType === "client" ? "Cliente" : "GELYX"}: ${s.signerName}`).join(" · ")}

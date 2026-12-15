@@ -125,7 +125,8 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
             {
                 ClientProjectId = project.Id,
                 Version = existing.Count == 0 ? 1 : existing.Max(q => q.Version) + 1,
-                Token = IntakeTemplate.CreateToken()
+                Token = IntakeTemplate.CreateToken(),
+                Folio = await _repository.NextQuoteFolioAsync(cancellationToken)
             };
             await _repository.AddFinalQuoteAsync(quote, cancellationToken);
         }
@@ -201,13 +202,13 @@ public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteComman
                 <p>Revisa las condiciones y firma digitalmente. Una vez firmada por ambas partes te enviaremos los datos de transferencia.</p>
                 """,
                 "Firmar cotización", link);
-            await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Cotización final para firma - GELYX Labs", html, "es"), cancellationToken);
+            await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, $"Cotización final{(string.IsNullOrWhiteSpace(quote.Folio) ? "" : " " + quote.Folio)} para firma - GELYX Labs", html, "es"), cancellationToken);
         }
 
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
         return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-            quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray()));
+            quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(), quote.Folio));
     }
 }
 
@@ -281,7 +282,7 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
 
         return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-            quote.CreatedAt, quote.SentAt, (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray()));
+            quote.CreatedAt, quote.SentAt, (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(), quote.Folio));
     }
 }
 
@@ -300,7 +301,7 @@ public sealed class GetFinalQuotesHandler : IQueryHandler<GetFinalQuotesQuery, I
             var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
             result.Add(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
                 quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-                quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray()));
+                quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(), quote.Folio));
         }
         return Result.Success<IReadOnlyList<FinalQuoteDto>>(result);
     }
