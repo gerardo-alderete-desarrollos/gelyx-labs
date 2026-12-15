@@ -285,6 +285,16 @@ internal static class MeetingEmails
             <p>GELYX Labs · gelyxlabs@gmail.com</p>
             """;
         await emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, "Reunión cancelada - GELYX Labs", html, "es"), cancellationToken);
+        var notifyTo = configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var internalHtml = $"""
+                <h2>Reunión cancelada</h2>
+                <p>Cliente: {System.Net.WebUtility.HtmlEncode(meeting.AttendeeName)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeeEmail)}</p>
+                <p>Fecha original: {MeetingTexts.Local(meeting.StartsAt)}</p>
+                """;
+            await emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Reunión cancelada: {meeting.AttendeeName}", internalHtml, "es"), cancellationToken);
+        }
     }
 }
 

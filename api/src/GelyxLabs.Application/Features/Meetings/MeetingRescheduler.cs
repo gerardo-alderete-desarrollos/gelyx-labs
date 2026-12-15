@@ -106,6 +106,18 @@ internal static class MeetingRescheduler
             "es", [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]),
             cancellationToken);
 
+        var notifyTo = configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var internalHtml = $"""
+                <h2>Reunión reprogramada</h2>
+                <p>Cliente: {System.Net.WebUtility.HtmlEncode(meeting.AttendeeName)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeeEmail)}</p>
+                <p>Nueva fecha: {when}</p>
+                <p><a href="{manageUrl}">Ver reunión</a></p>
+                """;
+            await emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Reunión reprogramada: {meeting.AttendeeName}", internalHtml, "es"), cancellationToken);
+        }
+
         return Result.Success(new RescheduleOutcome(type, days));
     }
 }

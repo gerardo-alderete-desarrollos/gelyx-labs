@@ -68,7 +68,10 @@ public sealed class MeetingRescheduleTests
         Assert.Equal("rescheduled", lead.MeetingStatus);
         Assert.Equal("evt-1", meeting.GoogleEventId);
         await emails.Received(1).EnqueueAsync(
-            Arg.Is<EmailMessage>(m => m.HtmlBody.Contains("/reunion/manage-token")),
+            Arg.Is<EmailMessage>(m => m.To == "cliente@example.com" && m.HtmlBody.Contains("/reunion/manage-token")),
+            Arg.Any<CancellationToken>());
+        await emails.Received(1).EnqueueAsync(
+            Arg.Is<EmailMessage>(m => m.To == "gelyxlabs@gmail.com"),
             Arg.Any<CancellationToken>());
     }
 }
