@@ -29,6 +29,11 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Lead> Leads => Set<Lead>();
+    public DbSet<Meeting> Meetings => Set<Meeting>();
+    public DbSet<MeetingInvitation> MeetingInvitations => Set<MeetingInvitation>();
+    public DbSet<Holiday> Holidays => Set<Holiday>();
+    public DbSet<Advisor> Advisors => Set<Advisor>();
+    public DbSet<MeetingType> MeetingTypes => Set<MeetingType>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -51,6 +56,11 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new AppSettingConfiguration());
         builder.ApplyConfiguration(new ProjectConfiguration());
         builder.ApplyConfiguration(new LeadConfiguration());
+        builder.ApplyConfiguration(new MeetingConfiguration());
+        builder.ApplyConfiguration(new MeetingInvitationConfiguration());
+        builder.ApplyConfiguration(new HolidayConfiguration());
+        builder.ApplyConfiguration(new AdvisorConfiguration());
+        builder.ApplyConfiguration(new MeetingTypeConfiguration());
 
         builder.HasDefaultSchema("public");
     }

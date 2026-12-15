@@ -1,0 +1,89 @@
+namespace GelyxLabs.Infrastructure.Services;
+
+using GelyxLabs.Application.Features.Meetings;
+using GelyxLabs.Domain.Entities;
+using GelyxLabs.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+public sealed class MeetingsRepository : IMeetingsRepository
+{
+    private readonly AppDbContext _context;
+
+    public MeetingsRepository(AppDbContext context) => _context = context;
+
+    public Task<Lead?> FindLeadAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.Leads.SingleOrDefaultAsync(l => l.Id == id, cancellationToken);
+
+    public Task<MeetingType?> FindMeetingTypeAsync(string key, CancellationToken cancellationToken) =>
+        _context.MeetingTypes.SingleOrDefaultAsync(t => t.Key == key, cancellationToken);
+
+    public async Task<IReadOnlyList<MeetingType>> GetMeetingTypesAsync(CancellationToken cancellationToken) =>
+        await _context.MeetingTypes.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.SortOrder).ToListAsync(cancellationToken);
+
+    public async Task AddInvitationAsync(MeetingInvitation invitation, CancellationToken cancellationToken) =>
+        await _context.MeetingInvitations.AddAsync(invitation, cancellationToken);
+
+    public Task<MeetingInvitation?> FindInvitationByTokenAsync(string token, CancellationToken cancellationToken) =>
+        _context.MeetingInvitations.SingleOrDefaultAsync(i => i.Token == token, cancellationToken);
+
+    public async Task<IReadOnlyList<Holiday>> GetHolidaysAsync(int? year, CancellationToken cancellationToken)
+    {
+        var query = _context.Holidays.AsNoTracking();
+        if (year is not null)
+        {
+            var start = new DateOnly(year.Value, 1, 1);
+            var end = new DateOnly(year.Value, 12, 31);
+            query = query.Where(h => h.Date >= start && h.Date <= end);
+        }
+        return await query.OrderBy(h => h.Date).ToListAsync(cancellationToken);
+    }
+
+    public Task<Holiday?> FindHolidayAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.Holidays.SingleOrDefaultAsync(h => h.Id == id, cancellationToken);
+
+    public async Task AddHolidayAsync(Holiday holiday, CancellationToken cancellationToken) =>
+        await _context.Holidays.AddAsync(holiday, cancellationToken);
+
+    public Task DeleteHolidayAsync(Holiday holiday, CancellationToken cancellationToken)
+    {
+        _context.Holidays.Remove(holiday);
+        return Task.CompletedTask;
+    }
+
+    public async Task<IReadOnlyList<Advisor>> GetAdvisorsAsync(bool onlyActive, CancellationToken cancellationToken)
+    {
+        var query = _context.Advisors.AsNoTracking();
+        if (onlyActive) query = query.Where(a => a.IsActive);
+        return await query.OrderBy(a => a.SortOrder).ToListAsync(cancellationToken);
+    }
+
+    public Task<Advisor?> FindAdvisorAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.Advisors.SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    public async Task AddAdvisorAsync(Advisor advisor, CancellationToken cancellationToken) =>
+        await _context.Advisors.AddAsync(advisor, cancellationToken);
+
+    public Task DeleteAdvisorAsync(Advisor advisor, CancellationToken cancellationToken)
+    {
+        _context.Advisors.Remove(advisor);
+        return Task.CompletedTask;
+    }
+
+    public async Task<IReadOnlyList<Meeting>> GetMeetingsInRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+        await _context.Meetings.AsNoTracking()
+            .Where(m => m.StartsAt >= from && m.StartsAt <= to)
+            .OrderBy(m => m.StartsAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken) =>
+        await _context.Meetings.AsNoTracking().OrderByDescending(m => m.StartsAt).Take(200).ToListAsync(cancellationToken);
+
+    public Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.Meetings.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+
+    public async Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken) =>
+        await _context.Meetings.AddAsync(meeting, cancellationToken);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) =>
+        _context.SaveChangesAsync(cancellationToken);
+}

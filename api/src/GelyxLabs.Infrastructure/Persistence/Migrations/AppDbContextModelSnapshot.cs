@@ -23,6 +23,54 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Advisor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CalendarId")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("calendar_id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_advisors");
+
+                    b.ToTable("advisors", "public");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("7a1f0c96-2f4b-4a63-9d0e-3c5b8f2a1e01"),
+                            Email = "gelyxlabs@gmail.com",
+                            IsActive = true,
+                            Name = "GELYX Labs",
+                            SortOrder = 10
+                        });
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.AppModule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -356,6 +404,137 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_logs", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Holiday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<bool>("IsBridge")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_bridge");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_holidays");
+
+                    b.HasIndex("Date")
+                        .IsUnique()
+                        .HasDatabaseName("ix_holidays_date");
+
+                    b.ToTable("holidays", "public");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2601"),
+                            Date = new DateOnly(2026, 1, 1),
+                            IsBridge = false,
+                            Name = "Año Nuevo"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2602"),
+                            Date = new DateOnly(2026, 2, 2),
+                            IsBridge = true,
+                            Name = "Día de la Constitución (puente)"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2603"),
+                            Date = new DateOnly(2026, 3, 16),
+                            IsBridge = true,
+                            Name = "Natalicio de Benito Juárez (puente)"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2604"),
+                            Date = new DateOnly(2026, 5, 1),
+                            IsBridge = false,
+                            Name = "Día del Trabajo"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2605"),
+                            Date = new DateOnly(2026, 9, 16),
+                            IsBridge = false,
+                            Name = "Día de la Independencia"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2606"),
+                            Date = new DateOnly(2026, 11, 16),
+                            IsBridge = true,
+                            Name = "Revolución Mexicana (puente)"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2607"),
+                            Date = new DateOnly(2026, 12, 25),
+                            IsBridge = false,
+                            Name = "Navidad"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2701"),
+                            Date = new DateOnly(2027, 1, 1),
+                            IsBridge = false,
+                            Name = "Año Nuevo"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2702"),
+                            Date = new DateOnly(2027, 2, 1),
+                            IsBridge = true,
+                            Name = "Día de la Constitución (puente)"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2703"),
+                            Date = new DateOnly(2027, 3, 15),
+                            IsBridge = true,
+                            Name = "Natalicio de Benito Juárez (puente)"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2704"),
+                            Date = new DateOnly(2027, 5, 1),
+                            IsBridge = false,
+                            Name = "Día del Trabajo"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2705"),
+                            Date = new DateOnly(2027, 9, 16),
+                            IsBridge = false,
+                            Name = "Día de la Independencia"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2706"),
+                            Date = new DateOnly(2027, 11, 15),
+                            IsBridge = true,
+                            Name = "Revolución Mexicana (puente)"
+                        },
+                        new
+                        {
+                            Id = new Guid("3f0c9a52-1b2d-4e77-8a44-0d9f6c1e2707"),
+                            Date = new DateOnly(2027, 12, 25),
+                            IsBridge = false,
+                            Name = "Navidad"
+                        });
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.Lead", b =>
                 {
                     b.Property<Guid>("Id")
@@ -493,6 +672,208 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_leads_status");
 
                     b.ToTable("leads", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Meeting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AdvisorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("advisor_id");
+
+                    b.Property<string>("AttendeeEmail")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("attendee_email");
+
+                    b.Property<string>("AttendeeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("attendee_name");
+
+                    b.Property<string>("AttendeePhone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("attendee_phone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_minutes");
+
+                    b.Property<string>("GoogleEventId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("google_event_id");
+
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("MeetingTypeKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("meeting_type_key");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meetings");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_meetings_lead_id");
+
+                    b.HasIndex("StartsAt")
+                        .HasDatabaseName("ix_meetings_starts_at");
+
+                    b.ToTable("meetings", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.MeetingInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_used");
+
+                    b.Property<Guid>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("MeetingTypeKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("meeting_type_key");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("token");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meeting_invitations");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_meeting_invitations_lead_id");
+
+                    b.HasIndex("Token")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meeting_invitations_token");
+
+                    b.ToTable("meeting_invitations", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.MeetingType", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("key");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_minutes");
+
+                    b.Property<int>("ExtensionMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("extension_minutes");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<bool>("RequiresSupportPlan")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_support_plan");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Key")
+                        .HasName("pk_meeting_types");
+
+                    b.ToTable("meeting_types", "public");
+
+                    b.HasData(
+                        new
+                        {
+                            Key = "discovery",
+                            DurationMinutes = 60,
+                            ExtensionMinutes = 30,
+                            IsActive = true,
+                            Name = "Videollamada inicial",
+                            RequiresSupportPlan = false,
+                            SortOrder = 10
+                        },
+                        new
+                        {
+                            Key = "first_review",
+                            DurationMinutes = 45,
+                            ExtensionMinutes = 0,
+                            IsActive = true,
+                            Name = "Primera revisión",
+                            RequiresSupportPlan = false,
+                            SortOrder = 20
+                        },
+                        new
+                        {
+                            Key = "delivery",
+                            DurationMinutes = 60,
+                            ExtensionMinutes = 0,
+                            IsActive = true,
+                            Name = "Entrega de proyecto",
+                            RequiresSupportPlan = false,
+                            SortOrder = 30
+                        },
+                        new
+                        {
+                            Key = "support_report",
+                            DurationMinutes = 30,
+                            ExtensionMinutes = 0,
+                            IsActive = true,
+                            Name = "Reporte mensual de soporte",
+                            RequiresSupportPlan = true,
+                            SortOrder = 40
+                        });
                 });
 
             modelBuilder.Entity("GelyxLabs.Domain.Entities.Permission", b =>

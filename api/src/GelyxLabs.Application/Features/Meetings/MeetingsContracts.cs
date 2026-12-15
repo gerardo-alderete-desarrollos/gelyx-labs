@@ -1,0 +1,93 @@
+namespace GelyxLabs.Application.Features.Meetings;
+
+using GelyxLabs.Application.Abstractions.Cqrs;
+using GelyxLabs.Domain.Entities;
+using GelyxLabs.Domain.Errors;
+
+public sealed record CreateMeetingInvitationCommand(Guid LeadId, string MeetingTypeKey) : ICommand<MeetingInvitationDto>;
+public sealed record GetPublicInvitationQuery(string Token) : IQuery<PublicInvitationDto>;
+public sealed record BookMeetingCommand(string Token, string Name, string Email, string? Phone, DateTimeOffset StartsAt, bool Extend = false) : ICommand<BookedMeetingDto>;
+public sealed record GetMeetingsQuery : IQuery<IReadOnlyList<MeetingDto>>;
+public sealed record CancelMeetingCommand(Guid Id) : ICommand<MeetingDto>;
+public sealed record GetHolidaysQuery(int? Year = null) : IQuery<IReadOnlyList<HolidayDto>>;
+public sealed record CreateHolidayCommand(DateOnly Date, string Name, bool IsBridge) : ICommand<HolidayDto>;
+public sealed record DeleteHolidayCommand(Guid Id) : ICommand;
+public sealed record GetAdvisorsQuery : IQuery<IReadOnlyList<AdvisorDto>>;
+public sealed record CreateAdvisorCommand(string Name, string Email, string? CalendarId) : ICommand<AdvisorDto>;
+public sealed record DeleteAdvisorCommand(Guid Id) : ICommand;
+public sealed record GetMeetingTypesQuery : IQuery<IReadOnlyList<MeetingTypeDto>>;
+
+public sealed record MeetingInvitationDto(Guid Id, Guid LeadId, string MeetingTypeKey, string Token, string BookingUrl, DateTimeOffset? ExpiresAt, bool IsUsed);
+
+public sealed record SlotDto(DateTimeOffset StartsAt, int AvailableAdvisors);
+
+public sealed record DaySlotsDto(DateOnly Date, IReadOnlyList<SlotDto> Slots);
+
+public sealed record PublicInvitationDto(
+    string LeadName,
+    string MeetingTypeKey,
+    string MeetingTypeName,
+    int DurationMinutes,
+    int ExtensionMinutes,
+    bool IsUsed,
+    DateTimeOffset? ExpiresAt,
+    IReadOnlyList<DaySlotsDto> Days);
+
+public sealed record BookedMeetingDto(Guid Id, DateTimeOffset StartsAt, int DurationMinutes, string MeetingTypeName, string Status);
+
+public sealed record MeetingDto(
+    Guid Id,
+    Guid? LeadId,
+    string MeetingTypeKey,
+    Guid? AdvisorId,
+    DateTimeOffset StartsAt,
+    int DurationMinutes,
+    string Status,
+    string AttendeeName,
+    string AttendeeEmail,
+    string? AttendeePhone,
+    DateTimeOffset CreatedAt);
+
+public sealed record HolidayDto(Guid Id, DateOnly Date, string Name, bool IsBridge);
+
+public sealed record AdvisorDto(Guid Id, string Name, string Email, string? CalendarId, bool IsActive);
+
+public sealed record MeetingTypeDto(string Key, string Name, int DurationMinutes, int ExtensionMinutes, bool RequiresSupportPlan);
+
+public interface IMeetingsRepository
+{
+    Task<Lead?> FindLeadAsync(Guid id, CancellationToken cancellationToken);
+    Task<MeetingType?> FindMeetingTypeAsync(string key, CancellationToken cancellationToken);
+    Task<IReadOnlyList<MeetingType>> GetMeetingTypesAsync(CancellationToken cancellationToken);
+    Task AddInvitationAsync(MeetingInvitation invitation, CancellationToken cancellationToken);
+    Task<MeetingInvitation?> FindInvitationByTokenAsync(string token, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Holiday>> GetHolidaysAsync(int? year, CancellationToken cancellationToken);
+    Task<Holiday?> FindHolidayAsync(Guid id, CancellationToken cancellationToken);
+    Task AddHolidayAsync(Holiday holiday, CancellationToken cancellationToken);
+    Task DeleteHolidayAsync(Holiday holiday, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Advisor>> GetAdvisorsAsync(bool onlyActive, CancellationToken cancellationToken);
+    Task<Advisor?> FindAdvisorAsync(Guid id, CancellationToken cancellationToken);
+    Task AddAdvisorAsync(Advisor advisor, CancellationToken cancellationToken);
+    Task DeleteAdvisorAsync(Advisor advisor, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Meeting>> GetMeetingsInRangeAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Meeting>> GetMeetingsAsync(CancellationToken cancellationToken);
+    Task<Meeting?> FindMeetingAsync(Guid id, CancellationToken cancellationToken);
+    Task AddMeetingAsync(Meeting meeting, CancellationToken cancellationToken);
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+public static class MeetingsError
+{
+    public static readonly Error InvitationNotFound = new("meeting_invitation_not_found", "The meeting invitation was not found.");
+    public static readonly Error InvitationUsed = new("meeting_invitation_used", "This invitation was already used.");
+    public static readonly Error InvitationExpired = new("meeting_invitation_expired", "This invitation has expired.");
+    public static readonly Error SlotUnavailable = new("meeting_slot_unavailable", "The selected slot is no longer available.");
+    public static readonly Error InvalidSlot = new("meeting_invalid_slot", "The selected slot is not offered.");
+    public static readonly Error MeetingTypeNotFound = new("meeting_type_not_found", "The meeting type was not found.");
+    public static readonly Error SupportPlanRequired = new("support_plan_required", "This meeting type requires a Negocio or Premium support plan.");
+    public static readonly Error MeetingNotFound = new("meeting_not_found", "The meeting was not found.");
+    public static readonly Error LeadNotFound = new("lead_not_found", "Lead was not found.");
+    public static readonly Error HolidayNotFound = new("holiday_not_found", "Holiday was not found.");
+    public static readonly Error HolidayDuplicate = new("holiday_duplicate", "There is already a holiday on that date.");
+    public static readonly Error AdvisorNotFound = new("advisor_not_found", "Advisor was not found.");
+}

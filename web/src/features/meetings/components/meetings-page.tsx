@@ -1,0 +1,234 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { notify } from "@/lib/notify";
+
+type Lead = { id: string; name: string; email: string; respondedAt?: string | null };
+type MeetingType = { key: string; name: string; durationMinutes: number; extensionMinutes: number; requiresSupportPlan: boolean };
+type Meeting = { id: string; meetingTypeKey: string; startsAt: string; durationMinutes: number; status: string; attendeeName: string; attendeeEmail: string; attendeePhone?: string | null };
+type Holiday = { id: string; date: string; name: string; isBridge: boolean };
+type Advisor = { id: string; name: string; email: string; calendarId?: string | null; isActive: boolean };
+
+const TZ = "America/Mexico_City";
+const fmtDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short", timeZone: TZ });
+
+async function getJson<T>(path: string): Promise<T | null> {
+  const res = await fetch(path);
+  return res.ok ? ((await res.json()) as T) : null;
+}
+
+export function MeetingsPage() {
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [types, setTypes] = useState<MeetingType[]>([]);
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [advisors, setAdvisors] = useState<Advisor[]>([]);
+  const [year, setYear] = useState(new Date().getFullYear());
+
+  const [leadId, setLeadId] = useState("");
+  const [typeKey, setTypeKey] = useState("discovery");
+  const [bookingUrl, setBookingUrl] = useState("");
+
+  const [holidayDate, setHolidayDate] = useState("");
+  const [holidayName, setHolidayName] = useState("");
+  const [holidayBridge, setHolidayBridge] = useState(false);
+
+  const [advisorName, setAdvisorName] = useState("");
+  const [advisorEmail, setAdvisorEmail] = useState("");
+  const [advisorCalendar, setAdvisorCalendar] = useState("");
+
+  async function loadMeetings() { setMeetings((await getJson<Meeting[]>("/api/meetings")) ?? []); }
+  async function loadHolidays() { setHolidays((await getJson<Holiday[]>(`/api/meetings/holidays?year=${year}`)) ?? []); }
+  async function loadAdvisors() { setAdvisors((await getJson<Advisor[]>("/api/meetings/advisors")) ?? []); }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [leadItems, typeItems, meetingItems, advisorItems] = await Promise.all([
+        getJson<Lead[]>("/api/leads"),
+        getJson<MeetingType[]>("/api/meetings/types"),
+        getJson<Meeting[]>("/api/meetings"),
+        getJson<Advisor[]>("/api/meetings/advisors"),
+      ]);
+      if (cancelled) return;
+      if (leadItems) {
+        setLeads(leadItems);
+        if (leadItems[0]) setLeadId(leadItems[0].id);
+      }
+      setTypes(typeItems ?? []);
+      setMeetings(meetingItems ?? []);
+      setAdvisors(advisorItems ?? []);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const items = await getJson<Holiday[]>(`/api/meetings/holidays?year=${year}`);
+      if (!cancelled) setHolidays(items ?? []);
+    })();
+    return () => { cancelled = true; };
+  }, [year]);
+
+  async function createInvitation() {
+    if (!leadId) return;
+    const res = await fetch("/api/meetings/invitations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId, meetingTypeKey: typeKey }),
+    });
+    if (!res.ok) { notify.error("No se pudo generar el enlace"); return; }
+    const data = (await res.json()) as { bookingUrl: string };
+    setBookingUrl(data.bookingUrl);
+    notify.success("Enlace de agendamiento generado");
+  }
+
+  async function cancelMeeting(id: string) {
+    const res = await fetch(`/api/meetings/${id}/cancel`, { method: "PUT" });
+    if (res.ok) { notify.success("Reunión cancelada"); loadMeetings(); }
+    else notify.error("No se pudo cancelar");
+  }
+
+  async function addHoliday() {
+    if (!holidayDate || !holidayName.trim()) return;
+    const res = await fetch("/api/meetings/holidays", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: holidayDate, name: holidayName, isBridge: holidayBridge }),
+    });
+    if (res.ok) { notify.success("Festivo agregado"); setHolidayDate(""); setHolidayName(""); setHolidayBridge(false); loadHolidays(); }
+    else notify.error("No se pudo agregar (¿fecha duplicada?)");
+  }
+
+  async function deleteHoliday(id: string) {
+    const res = await fetch(`/api/meetings/holidays/${id}`, { method: "DELETE" });
+    if (res.ok) { notify.success("Festivo eliminado"); loadHolidays(); }
+    else notify.error("No se pudo eliminar");
+  }
+
+  async function addAdvisor() {
+    if (!advisorName.trim() || !advisorEmail.trim()) return;
+    const res = await fetch("/api/meetings/advisors", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: advisorName, email: advisorEmail, calendarId: advisorCalendar || null }),
+    });
+    if (res.ok) { notify.success("Asesor agregado"); setAdvisorName(""); setAdvisorEmail(""); setAdvisorCalendar(""); loadAdvisors(); }
+    else notify.error("No se pudo agregar el asesor");
+  }
+
+  async function deleteAdvisor(id: string) {
+    const res = await fetch(`/api/meetings/advisors/${id}`, { method: "DELETE" });
+    if (res.ok) { notify.success("Asesor eliminado"); loadAdvisors(); }
+    else notify.error("No se pudo eliminar");
+  }
+
+  const typeName = (key: string) => types.find((t) => t.key === key)?.name ?? key;
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="font-heading text-2xl font-bold">Reuniones</h1>
+        <p className="text-sm text-muted-foreground">Genera enlaces de agendamiento, revisa reuniones y administra festivos y asesores.</p>
+      </div>
+
+      <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
+        <h2 className="font-heading text-lg font-semibold">Generar enlace de agendamiento</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="text-sm">
+            <span className="mb-1 block text-muted-foreground">Lead</span>
+            <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={leadId} onChange={(e) => setLeadId(e.target.value)}>
+              {leads.map((l) => <option key={l.id} value={l.id}>{l.name} · {l.email}</option>)}
+              {leads.length === 0 && <option value="">Sin leads</option>}
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="mb-1 block text-muted-foreground">Tipo de reunión</span>
+            <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={typeKey} onChange={(e) => setTypeKey(e.target.value)}>
+              {types.map((t) => <option key={t.key} value={t.key}>{t.name}{t.requiresSupportPlan ? " (plan Negocio/Premium)" : ""}</option>)}
+            </select>
+          </label>
+          <div className="flex items-end">
+            <Button onClick={createInvitation} disabled={!leadId}>Generar enlace</Button>
+          </div>
+        </div>
+        {bookingUrl && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-3 text-sm">
+            <a href={bookingUrl} target="_blank" rel="noreferrer" className="break-all text-[var(--brand-cyan)] underline">{bookingUrl}</a>
+            <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(bookingUrl).then(() => notify.success("Enlace copiado"))}>Copiar</Button>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
+        <h2 className="font-heading text-lg font-semibold">Reuniones agendadas</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-border text-left text-muted-foreground">
+              <tr><th className="py-2 pr-4">Fecha</th><th className="py-2 pr-4">Tipo</th><th className="py-2 pr-4">Cliente</th><th className="py-2 pr-4">Estado</th><th className="py-2">Acción</th></tr>
+            </thead>
+            <tbody>
+              {meetings.map((m) => (
+                <tr key={m.id} className="border-b border-border/60">
+                  <td className="py-2 pr-4">{fmtDateTime(m.startsAt)}</td>
+                  <td className="py-2 pr-4">{typeName(m.meetingTypeKey)}</td>
+                  <td className="py-2 pr-4">{m.attendeeName}<div className="text-xs text-muted-foreground">{m.attendeeEmail}</div></td>
+                  <td className="py-2 pr-4">{m.status === "confirmed" ? "Confirmada" : "Cancelada"}</td>
+                  <td className="py-2">{m.status === "confirmed" && <Button size="sm" variant="outline" onClick={() => cancelMeeting(m.id)}>Cancelar</Button>}</td>
+                </tr>
+              ))}
+              {meetings.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-muted-foreground">Aún no hay reuniones.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading text-lg font-semibold">Festivos</h2>
+            <select className="rounded-md border border-input bg-background px-2 py-1 text-sm" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {[year - 1, year, year + 1, year + 2].map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
+            <Input type="date" value={holidayDate} onChange={(e) => setHolidayDate(e.target.value)} />
+            <Input placeholder="Nombre" value={holidayName} onChange={(e) => setHolidayName(e.target.value)} />
+            <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" checked={holidayBridge} onChange={(e) => setHolidayBridge(e.target.checked)} />Puente</label>
+            <Button size="sm" onClick={addHoliday}>Agregar</Button>
+          </div>
+          <ul className="max-h-64 space-y-1 overflow-auto text-sm">
+            {holidays.map((h) => (
+              <li key={h.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-1.5">
+                <span>{h.date} · {h.name}{h.isBridge ? " (puente)" : ""}</span>
+                <button type="button" onClick={() => deleteHoliday(h.id)} className="text-xs text-red-600 hover:underline">Eliminar</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border border-border bg-card p-6">
+          <h2 className="font-heading text-lg font-semibold">Asesores</h2>
+          <div className="grid gap-2">
+            <Input placeholder="Nombre" value={advisorName} onChange={(e) => setAdvisorName(e.target.value)} />
+            <Input placeholder="Correo" value={advisorEmail} onChange={(e) => setAdvisorEmail(e.target.value)} />
+            <Input placeholder="Google Calendar ID (opcional)" value={advisorCalendar} onChange={(e) => setAdvisorCalendar(e.target.value)} />
+            <Button size="sm" onClick={addAdvisor}>Agregar asesor</Button>
+          </div>
+          <ul className="space-y-1 text-sm">
+            {advisors.map((a) => (
+              <li key={a.id} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-1.5">
+                <span>{a.name} · {a.email}</span>
+                <button type="button" onClick={() => deleteAdvisor(a.id)} className="text-xs text-red-600 hover:underline">Eliminar</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}

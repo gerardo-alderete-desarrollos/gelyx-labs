@@ -1,0 +1,346 @@
+namespace GelyxLabs.Application.Features.Meetings;
+
+using GelyxLabs.Application.Abstractions.Audit;
+using GelyxLabs.Application.Abstractions.Cqrs;
+using GelyxLabs.Application.Abstractions.Email;
+using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Domain.Common;
+using Microsoft.Extensions.Configuration;
+using System.Security.Cryptography;
+using System.Globalization;
+
+public sealed class CreateMeetingInvitationHandler : ICommandHandler<CreateMeetingInvitationCommand, MeetingInvitationDto>
+{
+    private readonly IMeetingsRepository _repository;
+    private readonly IAuditLogger _auditLogger;
+    private readonly IConfiguration _configuration;
+
+    public CreateMeetingInvitationHandler(IMeetingsRepository repository, IAuditLogger auditLogger, IConfiguration configuration)
+    {
+        _repository = repository;
+        _auditLogger = auditLogger;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<MeetingInvitationDto>> Handle(CreateMeetingInvitationCommand command, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindLeadAsync(command.LeadId, cancellationToken);
+        if (lead is null) return Result.Failure<MeetingInvitationDto>(MeetingsError.LeadNotFound);
+        var type = await _repository.FindMeetingTypeAsync(command.MeetingTypeKey, cancellationToken);
+        if (type is null || !type.IsActive) return Result.Failure<MeetingInvitationDto>(MeetingsError.MeetingTypeNotFound);
+        if (type.RequiresSupportPlan && !SupportPlanRules.HasReportPlan(lead.QuoteJson))
+            return Result.Failure<MeetingInvitationDto>(MeetingsError.SupportPlanRequired);
+
+        var invitation = new Domain.Entities.MeetingInvitation
+        {
+            LeadId = lead.Id,
+            MeetingTypeKey = type.Key,
+            Token = CreateToken(),
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(14)
+        };
+        await _repository.AddInvitationAsync(invitation, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("meeting.invitation_created", "meeting_invitation", invitation.Id.ToString(),
+            new Dictionary<string, object?> { ["leadId"] = lead.Id, ["meetingType"] = type.Key }, cancellationToken);
+
+        var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
+        return Result.Success(new MeetingInvitationDto(invitation.Id, invitation.LeadId, invitation.MeetingTypeKey, invitation.Token,
+            $"{baseUrl}/agendar/{invitation.Token}", invitation.ExpiresAt, invitation.IsUsed));
+    }
+
+    private static string CreateToken() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+}
+
+public static class SupportPlanRules
+{
+    /// <summary>Negocio or Premium plans include the monthly report meeting.</summary>
+    public static bool HasReportPlan(string? quoteJson)
+    {
+        var quote = QuoteTemplateBuilder.ParseQuote(quoteJson);
+        var name = quote?.SupportPlanName?.Trim().ToLowerInvariant();
+        return name is "negocio" or "premium";
+    }
+}
+
+public sealed class GetPublicInvitationHandler : IQueryHandler<GetPublicInvitationQuery, PublicInvitationDto>
+{
+    private readonly IMeetingsRepository _repository;
+
+    public GetPublicInvitationHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<PublicInvitationDto>> Handle(GetPublicInvitationQuery query, CancellationToken cancellationToken)
+    {
+        var invitation = await _repository.FindInvitationByTokenAsync(query.Token, cancellationToken);
+        if (invitation is null) return Result.Failure<PublicInvitationDto>(MeetingsError.InvitationNotFound);
+        var now = DateTimeOffset.UtcNow;
+        if (invitation.ExpiresAt is not null && invitation.ExpiresAt < now && !invitation.IsUsed)
+            return Result.Failure<PublicInvitationDto>(MeetingsError.InvitationExpired);
+
+        var lead = await _repository.FindLeadAsync(invitation.LeadId, cancellationToken);
+        var type = await _repository.FindMeetingTypeAsync(invitation.MeetingTypeKey, cancellationToken)
+            ?? throw new InvalidOperationException("The meeting type of the invitation no longer exists.");
+
+        IReadOnlyList<DaySlotsDto> days = [];
+        if (!invitation.IsUsed)
+        {
+            var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
+            var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
+            var meetings = await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken);
+            days = MeetingAvailability.Compute(now, 30, type.DurationMinutes, advisors.Count,
+                holidays.Select(h => h.Date).ToHashSet(), meetings);
+        }
+
+        return Result.Success(new PublicInvitationDto(
+            lead?.Name ?? "Cliente",
+            type.Key,
+            type.Name,
+            type.DurationMinutes,
+            type.ExtensionMinutes,
+            invitation.IsUsed,
+            invitation.ExpiresAt,
+            days));
+    }
+}
+
+public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, BookedMeetingDto>
+{
+    private readonly IMeetingsRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IConfiguration _configuration;
+
+    public BookMeetingHandler(IMeetingsRepository repository, IEmailQueue emailQueue, IConfiguration configuration)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<BookedMeetingDto>> Handle(BookMeetingCommand command, CancellationToken cancellationToken)
+    {
+        var invitation = await _repository.FindInvitationByTokenAsync(command.Token, cancellationToken);
+        if (invitation is null) return Result.Failure<BookedMeetingDto>(MeetingsError.InvitationNotFound);
+        if (invitation.IsUsed) return Result.Failure<BookedMeetingDto>(MeetingsError.InvitationUsed);
+        var now = DateTimeOffset.UtcNow;
+        if (invitation.ExpiresAt is not null && invitation.ExpiresAt < now)
+            return Result.Failure<BookedMeetingDto>(MeetingsError.InvitationExpired);
+
+        var type = await _repository.FindMeetingTypeAsync(invitation.MeetingTypeKey, cancellationToken)
+            ?? throw new InvalidOperationException("The meeting type of the invitation no longer exists.");
+
+        var advisors = await _repository.GetAdvisorsAsync(true, cancellationToken);
+        var holidays = await _repository.GetHolidaysAsync(null, cancellationToken);
+        var meetings = await _repository.GetMeetingsInRangeAsync(now, now.AddDays(31), cancellationToken);
+
+        var duration = type.DurationMinutes + (command.Extend ? type.ExtensionMinutes : 0);
+        var days = MeetingAvailability.Compute(now, 30, duration, advisors.Count,
+            holidays.Select(h => h.Date).ToHashSet(), meetings);
+        if (!MeetingAvailability.IsOffered(days, command.StartsAt))
+            return Result.Failure<BookedMeetingDto>(MeetingsError.SlotUnavailable);
+
+        var endsAt = command.StartsAt.AddMinutes(duration);
+        var advisor = advisors
+            .OrderBy(a => meetings.Count(m => m.Status == "confirmed" && m.StartsAt < endsAt && m.StartsAt.AddMinutes(m.DurationMinutes) > command.StartsAt))
+            .ThenBy(a => a.SortOrder)
+            .FirstOrDefault();
+
+        var meeting = new Domain.Entities.Meeting
+        {
+            LeadId = invitation.LeadId,
+            MeetingTypeKey = type.Key,
+            AdvisorId = advisor?.Id,
+            StartsAt = command.StartsAt,
+            DurationMinutes = duration,
+            Status = "confirmed",
+            AttendeeName = command.Name.Trim(),
+            AttendeeEmail = command.Email.Trim(),
+            AttendeePhone = command.Phone?.Trim()
+        };
+        await _repository.AddMeetingAsync(meeting, cancellationToken);
+        invitation.IsUsed = true;
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var lead = await _repository.FindLeadAsync(invitation.LeadId, cancellationToken);
+        if (lead is not null)
+        {
+            lead.MeetingStatus = "scheduled";
+            lead.MeetingAt = meeting.StartsAt;
+            await _repository.SaveChangesAsync(cancellationToken);
+        }
+
+        await EnqueueEmailsAsync(meeting, type.Name, advisor?.Email, cancellationToken);
+
+        return Result.Success(new BookedMeetingDto(meeting.Id, meeting.StartsAt, meeting.DurationMinutes, type.Name, meeting.Status));
+    }
+
+    private async Task EnqueueEmailsAsync(Domain.Entities.Meeting meeting, string typeName, string? advisorEmail, CancellationToken cancellationToken)
+    {
+        var local = TimeZoneInfo.ConvertTime(meeting.StartsAt, MeetingAvailability.TimeZone);
+        var localEnd = local.AddMinutes(meeting.DurationMinutes);
+        var culture = CultureInfo.GetCultureInfo("es-MX");
+        var when = $"{local.ToString("dddd d 'de' MMMM 'de' yyyy", culture)}, de {local:HH:mm} a {localEnd:HH:mm} (hora de Ciudad de México)";
+        var summary = $"Reunión GELYX Labs: {typeName}";
+        var description = $"Reunión de {typeName} con GELYX Labs. Duración: {meeting.DurationMinutes} minutos.";
+        var organizer = _configuration["Leads:NotifyEmail"] ?? "gelyxlabs@gmail.com";
+
+        var ics = IcsBuilder.Build(meeting.Id, summary, description, meeting.StartsAt, localEnd, organizer, meeting.AttendeeEmail);
+        var googleLink = IcsBuilder.GoogleCalendarLink(summary, description, meeting.StartsAt, localEnd);
+        var attendeeHtml = $"""
+            <h2>Tu reunión está confirmada</h2>
+            <p><strong>{System.Net.WebUtility.HtmlEncode(typeName)}</strong></p>
+            <p>{when}</p>
+            <p><a href="{googleLink}">Agregar a Google Calendar</a> · El archivo adjunto (.ics) funciona con Outlook y Apple Calendar.</p>
+            <p>Si necesitas reprogramar, responde a este correo.</p>
+            <p>GELYX Labs · gelyxlabs@gmail.com</p>
+            """;
+        await _emailQueue.EnqueueAsync(new EmailMessage(meeting.AttendeeEmail, summary, attendeeHtml, "es",
+            [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]), cancellationToken);
+
+        var notifyTo = _configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var internalHtml = $"""
+                <h2>Nueva reunión agendada</h2>
+                <p><strong>Tipo:</strong> {System.Net.WebUtility.HtmlEncode(typeName)}</p>
+                <p><strong>Fecha:</strong> {when}</p>
+                <p><strong>Cliente:</strong> {System.Net.WebUtility.HtmlEncode(meeting.AttendeeName)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeeEmail)} · {System.Net.WebUtility.HtmlEncode(meeting.AttendeePhone ?? "-")}</p>
+                <p><strong>Asesor:</strong> {System.Net.WebUtility.HtmlEncode(advisorEmail ?? "Por asignar")}</p>
+                """;
+            await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, $"Reunión agendada: {typeName} - {meeting.AttendeeName}", internalHtml, "es",
+                [new EmailAttachment("reunion-gelyx-labs.ics", "text/calendar; method=REQUEST", System.Text.Encoding.UTF8.GetBytes(ics))]), cancellationToken);
+        }
+    }
+}
+
+public sealed class GetMeetingsHandler : IQueryHandler<GetMeetingsQuery, IReadOnlyList<MeetingDto>>
+{
+    private readonly IMeetingsRepository _repository;
+    public GetMeetingsHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<MeetingDto>>> Handle(GetMeetingsQuery query, CancellationToken cancellationToken)
+    {
+        var items = await _repository.GetMeetingsAsync(cancellationToken);
+        return Result.Success<IReadOnlyList<MeetingDto>>(items.Select(m => new MeetingDto(
+            m.Id, m.LeadId, m.MeetingTypeKey, m.AdvisorId, m.StartsAt, m.DurationMinutes,
+            m.Status, m.AttendeeName, m.AttendeeEmail, m.AttendeePhone, m.CreatedAt)).ToArray());
+    }
+}
+
+public sealed class CancelMeetingHandler : ICommandHandler<CancelMeetingCommand, MeetingDto>
+{
+    private readonly IMeetingsRepository _repository;
+    private readonly IAuditLogger _auditLogger;
+
+    public CancelMeetingHandler(IMeetingsRepository repository, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<MeetingDto>> Handle(CancelMeetingCommand command, CancellationToken cancellationToken)
+    {
+        var meeting = await _repository.FindMeetingAsync(command.Id, cancellationToken);
+        if (meeting is null) return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
+        meeting.Status = "cancelled";
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("meeting.cancelled", "meeting", meeting.Id.ToString(), new Dictionary<string, object?> { ["meetingId"] = meeting.Id }, cancellationToken);
+        return Result.Success(new MeetingDto(meeting.Id, meeting.LeadId, meeting.MeetingTypeKey, meeting.AdvisorId,
+            meeting.StartsAt, meeting.DurationMinutes, meeting.Status, meeting.AttendeeName, meeting.AttendeeEmail, meeting.AttendeePhone, meeting.CreatedAt));
+    }
+}
+
+public sealed class GetHolidaysHandler : IQueryHandler<GetHolidaysQuery, IReadOnlyList<HolidayDto>>
+{
+    private readonly IMeetingsRepository _repository;
+    public GetHolidaysHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<HolidayDto>>> Handle(GetHolidaysQuery query, CancellationToken cancellationToken)
+    {
+        var items = await _repository.GetHolidaysAsync(query.Year, cancellationToken);
+        return Result.Success<IReadOnlyList<HolidayDto>>(items.Select(h => new HolidayDto(h.Id, h.Date, h.Name, h.IsBridge)).ToArray());
+    }
+}
+
+public sealed class CreateHolidayHandler : ICommandHandler<CreateHolidayCommand, HolidayDto>
+{
+    private readonly IMeetingsRepository _repository;
+    public CreateHolidayHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<HolidayDto>> Handle(CreateHolidayCommand command, CancellationToken cancellationToken)
+    {
+        var existing = await _repository.GetHolidaysAsync(command.Date.Year, cancellationToken);
+        if (existing.Any(h => h.Date == command.Date)) return Result.Failure<HolidayDto>(MeetingsError.HolidayDuplicate);
+        var holiday = new Domain.Entities.Holiday { Date = command.Date, Name = command.Name.Trim(), IsBridge = command.IsBridge };
+        await _repository.AddHolidayAsync(holiday, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result.Success(new HolidayDto(holiday.Id, holiday.Date, holiday.Name, holiday.IsBridge));
+    }
+}
+
+public sealed class DeleteHolidayHandler : ICommandHandler<DeleteHolidayCommand>
+{
+    private readonly IMeetingsRepository _repository;
+    public DeleteHolidayHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result> Handle(DeleteHolidayCommand command, CancellationToken cancellationToken)
+    {
+        var holiday = await _repository.FindHolidayAsync(command.Id, cancellationToken);
+        if (holiday is null) return Result.Failure(MeetingsError.HolidayNotFound);
+        await _repository.DeleteHolidayAsync(holiday, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public sealed class GetAdvisorsHandler : IQueryHandler<GetAdvisorsQuery, IReadOnlyList<AdvisorDto>>
+{
+    private readonly IMeetingsRepository _repository;
+    public GetAdvisorsHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<AdvisorDto>>> Handle(GetAdvisorsQuery query, CancellationToken cancellationToken)
+    {
+        var items = await _repository.GetAdvisorsAsync(false, cancellationToken);
+        return Result.Success<IReadOnlyList<AdvisorDto>>(items.Select(a => new AdvisorDto(a.Id, a.Name, a.Email, a.CalendarId, a.IsActive)).ToArray());
+    }
+}
+
+public sealed class CreateAdvisorHandler : ICommandHandler<CreateAdvisorCommand, AdvisorDto>
+{
+    private readonly IMeetingsRepository _repository;
+    public CreateAdvisorHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<AdvisorDto>> Handle(CreateAdvisorCommand command, CancellationToken cancellationToken)
+    {
+        var advisor = new Domain.Entities.Advisor { Name = command.Name.Trim(), Email = command.Email.Trim(), CalendarId = command.CalendarId?.Trim(), IsActive = true };
+        await _repository.AddAdvisorAsync(advisor, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result.Success(new AdvisorDto(advisor.Id, advisor.Name, advisor.Email, advisor.CalendarId, advisor.IsActive));
+    }
+}
+
+public sealed class DeleteAdvisorHandler : ICommandHandler<DeleteAdvisorCommand>
+{
+    private readonly IMeetingsRepository _repository;
+    public DeleteAdvisorHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result> Handle(DeleteAdvisorCommand command, CancellationToken cancellationToken)
+    {
+        var advisor = await _repository.FindAdvisorAsync(command.Id, cancellationToken);
+        if (advisor is null) return Result.Failure(MeetingsError.AdvisorNotFound);
+        await _repository.DeleteAdvisorAsync(advisor, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+}
+
+public sealed class GetMeetingTypesHandler : IQueryHandler<GetMeetingTypesQuery, IReadOnlyList<MeetingTypeDto>>
+{
+    private readonly IMeetingsRepository _repository;
+    public GetMeetingTypesHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<MeetingTypeDto>>> Handle(GetMeetingTypesQuery query, CancellationToken cancellationToken)
+    {
+        var items = await _repository.GetMeetingTypesAsync(cancellationToken);
+        return Result.Success<IReadOnlyList<MeetingTypeDto>>(items.Select(t => new MeetingTypeDto(t.Key, t.Name, t.DurationMinutes, t.ExtensionMinutes, t.RequiresSupportPlan)).ToArray());
+    }
+}

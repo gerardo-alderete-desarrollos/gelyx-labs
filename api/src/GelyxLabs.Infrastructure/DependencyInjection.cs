@@ -13,6 +13,7 @@ using GelyxLabs.Application.Features.Roles;
 using GelyxLabs.Application.Features.Modules;
 using GelyxLabs.Application.Features.Projects;
 using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Application.Features.Auth.Sessions;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Infrastructure.Persistence;
@@ -71,6 +72,7 @@ public static class DependencyInjection
         services.AddScoped<IModulesRepository, ModulesRepository>();
         services.AddScoped<IProjectsRepository, ProjectsRepository>();
         services.AddScoped<ILeadsRepository, LeadsRepository>();
+        services.AddScoped<IMeetingsRepository, MeetingsRepository>();
         services.AddScoped<ISessionsRepository, SessionsRepository>();
         services.AddHostedService<StartupInitializer>();
 

@@ -22,7 +22,7 @@ public sealed class GmailApiEmailSender : IEmailSender
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
         var token = await GetAccessTokenAsync(cancellationToken);
-        var mime = BuildMime(_options.GmailAccount!, message.To, message.Subject, message.HtmlBody);
+        var mime = BuildMime(_options.GmailAccount!, message.To, message.Subject, message.HtmlBody, message.Attachments);
         var raw = Base64UrlEncode(Encoding.UTF8.GetBytes(mime));
 
         using var req = new HttpRequestMessage(HttpMethod.Post, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
@@ -62,28 +62,47 @@ public sealed class GmailApiEmailSender : IEmailSender
         return token;
     }
 
-    private static string BuildMime(string from, string to, string subject, string htmlBody)
+    private static string BuildMime(string from, string to, string subject, string htmlBody, IReadOnlyList<EmailAttachment>? attachments = null)
     {
-        var boundary = "==boundary_" + Guid.NewGuid().ToString("N");
+        var hasAttachments = attachments is { Count: > 0 };
+        var mixedBoundary = "==mixed_" + Guid.NewGuid().ToString("N");
+        var altBoundary = "==alt_" + Guid.NewGuid().ToString("N");
         var sb = new StringBuilder();
         sb.Append("From: ").Append(from).Append("\r\n");
         sb.Append("To: ").Append(to).Append("\r\n");
         sb.Append("Subject: ").Append(EncodeHeader(subject)).Append("\r\n");
         sb.Append("MIME-Version: 1.0\r\n");
-        sb.Append("Content-Type: multipart/alternative; boundary=\"").Append(boundary).Append("\"\r\n\r\n");
+        if (hasAttachments)
+        {
+            sb.Append("Content-Type: multipart/mixed; boundary=\"").Append(mixedBoundary).Append("\"\r\n\r\n");
+            sb.Append("--").Append(mixedBoundary).Append("\r\n");
+        }
+        sb.Append("Content-Type: multipart/alternative; boundary=\"").Append(altBoundary).Append("\"\r\n\r\n");
         // plain text fallback
         var plain = System.Text.RegularExpressions.Regex.Replace(htmlBody, "<[^>]+>", " ");
         plain = System.Net.WebUtility.HtmlDecode(plain);
-        sb.Append("--").Append(boundary).Append("\r\n");
+        sb.Append("--").Append(altBoundary).Append("\r\n");
         sb.Append("Content-Type: text/plain; charset=\"UTF-8\"\r\n");
         sb.Append("Content-Transfer-Encoding: base64\r\n\r\n");
         sb.Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(plain))).Append("\r\n");
         // html
-        sb.Append("--").Append(boundary).Append("\r\n");
+        sb.Append("--").Append(altBoundary).Append("\r\n");
         sb.Append("Content-Type: text/html; charset=\"UTF-8\"\r\n");
         sb.Append("Content-Transfer-Encoding: base64\r\n\r\n");
         sb.Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(htmlBody))).Append("\r\n");
-        sb.Append("--").Append(boundary).Append("--\r\n");
+        sb.Append("--").Append(altBoundary).Append("--\r\n");
+        if (hasAttachments)
+        {
+            foreach (var attachment in attachments!)
+            {
+                sb.Append("--").Append(mixedBoundary).Append("\r\n");
+                sb.Append("Content-Type: ").Append(attachment.ContentType).Append("; name=\"").Append(attachment.FileName).Append("\"\r\n");
+                sb.Append("Content-Disposition: attachment; filename=\"").Append(attachment.FileName).Append("\"\r\n");
+                sb.Append("Content-Transfer-Encoding: base64\r\n\r\n");
+                sb.Append(Convert.ToBase64String(attachment.Content)).Append("\r\n");
+            }
+            sb.Append("--").Append(mixedBoundary).Append("--\r\n");
+        }
         return sb.ToString();
     }
 
