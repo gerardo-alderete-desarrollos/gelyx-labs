@@ -530,6 +530,9 @@
   "meetings": {
     "metadata": "Reuniones"
   },
+  "clientProjects": {
+    "metadata": "Proyectos de clientes"
+  },
   "leads": {
     "metadata": "Leads",
     "title": "Leads"

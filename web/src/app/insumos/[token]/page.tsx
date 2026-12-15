@@ -1,0 +1,140 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type IntakeItem = { id: string; category: string; key: string; label: string; value: string | null; status: string; isRequired: boolean; sortOrder: number };
+type Intake = { projectName: string; status: string; isSubmitted: boolean; items: IntakeItem[] };
+
+const categoryLabels: Record<string, string> = {
+  identity: "Identidad corporativa",
+  texts: "Textos",
+  images: "Imágenes",
+  products: "Productos y servicios",
+  domain: "Dominio",
+  access: "Accesos",
+  references: "Referencias",
+  functionality: "Funcionalidad",
+};
+
+const categoryOrder = ["identity", "texts", "images", "products", "domain", "access", "references", "functionality"];
+
+const statusLabels: Record<string, string> = { pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" };
+
+export default function InsumosPage() {
+  const params = useParams<{ token: string }>();
+  const token = params.token;
+  const [intake, setIntake] = useState<Intake | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/public/intake/${encodeURIComponent(token)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { code?: string } | null)?.code ?? "request_failed");
+        return res.json() as Promise<Intake>;
+      })
+      .then((data) => {
+        setIntake(data);
+        setDrafts(Object.fromEntries(data.items.map((i) => [i.id, i.value ?? ""])));
+      })
+      .catch((err: Error) => setError(err.message));
+  }, [token]);
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, IntakeItem[]>();
+    for (const item of intake?.items ?? []) {
+      map.set(item.category, [...(map.get(item.category) ?? []), item]);
+    }
+    return [...map.entries()].sort((a, b) => categoryOrder.indexOf(a[0]) - categoryOrder.indexOf(b[0]));
+  }, [intake]);
+
+  const required = intake?.items.filter((i) => i.isRequired) ?? [];
+  const requiredDone = required.filter((i) => i.status === "received" || i.status === "approved").length;
+
+  async function save(item: IntakeItem) {
+    setSaving(item.id);
+    try {
+      const res = await fetch(`/api/public/intake/${encodeURIComponent(token)}/items/${item.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: drafts[item.id] ?? "" }),
+      });
+      if (!res.ok) throw new Error("No se pudo guardar");
+      const updated = (await res.json()) as IntakeItem;
+      setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
+    } catch {
+      setError("No se pudo guardar el insumo. Intenta de nuevo.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function submit() {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/public/intake/${encodeURIComponent(token)}/submit`, { method: "POST" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { code?: string } | null;
+        throw new Error(body?.code === "intake_required_pending" ? "Aún faltan insumos obligatorios por completar." : "No se pudo enviar.");
+      }
+      setIntake((await res.json()) as Intake);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto min-h-screen max-w-3xl px-6 py-16">
+      <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan, #0ea5e9)]">GELYX Labs</p>
+      <h1 className="mt-2 font-heading text-3xl font-bold">Insumos de tu proyecto</h1>
+      {intake && <p className="mt-2 text-muted-foreground">Proyecto: <span className="font-medium text-foreground">{intake.projectName}</span> · {requiredDone}/{required.length} obligatorios completados</p>}
+
+      {error && <div className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error === "intake_not_found" ? "Este enlace de insumos no existe o fue eliminado." : error}</div>}
+
+      {intake?.isSubmitted ? (
+        <div className="mt-8 rounded-2xl border border-border p-6 text-sm text-muted-foreground">
+          ¡Gracias! Ya recibimos tus insumos. El equipo de GELYX Labs los revisará y te contactará si falta algo.
+        </div>
+      ) : (
+        <>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Completa cada punto con el contenido o un enlace (Drive, Dropbox, etc.). Puedes guardar por partes: tus respuestas quedan registradas.
+          </p>
+          <div className="mt-8 space-y-8">
+            {grouped.map(([category, items]) => (
+              <section key={category}>
+                <h2 className="font-heading text-lg font-semibold">{categoryLabels[category] ?? category}</h2>
+                <div className="mt-3 space-y-3">
+                  {items.map((item) => (
+                    <div key={item.id} className="rounded-xl border border-border p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">{item.label}{item.isRequired && <span className="ml-1 text-red-600">*</span>}</p>
+                        <span className={`rounded-full px-2 py-0.5 text-xs ${item.status === "approved" ? "bg-emerald-100 text-emerald-800" : item.status === "received" ? "bg-amber-100 text-amber-800" : "bg-muted text-muted-foreground"}`}>
+                          {statusLabels[item.status] ?? item.status}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex gap-2">
+                        <Input placeholder="Contenido o enlace (https://…)" value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
+                        <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? "Guardando…" : "Guardar"}</Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          <div className="mt-10 flex justify-end">
+            <Button onClick={submit} disabled={submitting}>{submitting ? "Enviando…" : "Enviar insumos completos"}</Button>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

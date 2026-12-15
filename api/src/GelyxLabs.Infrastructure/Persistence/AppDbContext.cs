@@ -34,6 +34,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<Holiday> Holidays => Set<Holiday>();
     public DbSet<Advisor> Advisors => Set<Advisor>();
     public DbSet<MeetingType> MeetingTypes => Set<MeetingType>();
+    public DbSet<ClientProject> ClientProjects => Set<ClientProject>();
+    public DbSet<ProjectIntake> ProjectIntakes => Set<ProjectIntake>();
+    public DbSet<ProjectIntakeItem> ProjectIntakeItems => Set<ProjectIntakeItem>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -61,6 +64,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new HolidayConfiguration());
         builder.ApplyConfiguration(new AdvisorConfiguration());
         builder.ApplyConfiguration(new MeetingTypeConfiguration());
+        builder.ApplyConfiguration(new ClientProjectConfiguration());
+        builder.ApplyConfiguration(new ProjectIntakeConfiguration());
+        builder.ApplyConfiguration(new ProjectIntakeItemConfiguration());
 
         builder.HasDefaultSchema("public");
     }
