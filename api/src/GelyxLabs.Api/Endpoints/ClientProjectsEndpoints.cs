@@ -4,6 +4,7 @@ using GelyxLabs.Api.Authorization;
 using GelyxLabs.Api.Common;
 using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.ClientProjects;
+using GelyxLabs.Application.Features.Nps;
 using GelyxLabs.Domain.Errors;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,6 +26,8 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         group.MapGet("{id:guid}/receipts", GetReceiptsAsync).RequirePermission("client-projects.read");
         group.MapPut("payment-receipts/{id:guid}/status", VerifyReceiptAsync).RequirePermission("client-projects.update");
         group.MapGet("quote-signatures/{id:guid}/document", GetSignatureDocumentAsync).RequirePermission("client-projects.read");
+        group.MapPost("{id:guid}/nps", SendNpsAsync).RequirePermission("client-projects.update");
+        group.MapGet("nps", GetNpsAsync).RequirePermission("client-projects.read");
 
         var publicGroup = app.MapGroup("public/intake").WithTags("Public intake");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
@@ -42,6 +45,10 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
 
         var filesGroup = app.MapGroup("public/files").WithTags("Public files");
         filesGroup.MapGet("{id:guid}", GetFileAsync).AllowAnonymous();
+
+        var npsGroup = app.MapGroup("public/nps").WithTags("Public NPS");
+        npsGroup.MapGet("{token}", GetPublicNpsAsync).AllowAnonymous();
+        npsGroup.MapPost("{token}", SubmitNpsAsync).AllowAnonymous().RequireRateLimiting("public");
     }
 
     private static async Task<IResult> CreateAsync([FromBody] CreateClientProjectRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -200,6 +207,30 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(new { sent = true }) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> SendNpsAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SendNpsSurveyCommand(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetNpsAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetNpsQuery(), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetPublicNpsAsync(string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPublicNpsQuery(token), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> SubmitNpsAsync(string token, [FromBody] SubmitNpsRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SubmitNpsCommand(token, request.Score, request.Comment), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static IResult CreateProblemResult(Error error)
     {
         var statusCode = error.Code switch
@@ -209,6 +240,9 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
                 or "final_quote_client_signature_required" or "final_quote_not_signed" or "final_quote_not_rejectable" => StatusCodes.Status409Conflict,
             "final_quote_token_expired" or "intake_token_expired" => StatusCodes.Status410Gone,
             "otp_required" or "otp_expired" or "otp_too_many_attempts" or "final_quote_not_signable" => StatusCodes.Status409Conflict,
+            "nps_not_found" => StatusCodes.Status404NotFound,
+            "nps_already_answered" => StatusCodes.Status409Conflict,
+            "nps_invalid_score" or "nps_email_required" => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status400BadRequest
         };
         return Results.Problem(statusCode: statusCode, title: error.Description,
@@ -226,3 +260,4 @@ public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Ema
 public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link);
 public sealed record VerifyReceiptRequest(string Status);
 public sealed record RejectQuoteRequest(string Reason);
+public sealed record SubmitNpsRequest(int Score, string? Comment);

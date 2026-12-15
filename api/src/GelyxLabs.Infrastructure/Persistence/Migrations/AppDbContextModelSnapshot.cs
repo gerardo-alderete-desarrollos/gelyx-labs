@@ -1300,6 +1300,78 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("notification_reads", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.NpsSurvey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at");
+
+                    b.Property<Guid>("ClientProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_project_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("Score")
+                        .HasColumnType("integer")
+                        .HasColumnName("score");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("token");
+
+                    b.HasKey("Id")
+                        .HasName("pk_nps_surveys");
+
+                    b.HasIndex("AnsweredAt")
+                        .HasDatabaseName("ix_nps_surveys_answered_at");
+
+                    b.HasIndex("ClientProjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_nps_surveys_client_project_id");
+
+                    b.HasIndex("Token")
+                        .IsUnique()
+                        .HasDatabaseName("ix_nps_surveys_token");
+
+                    b.ToTable("nps_surveys", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.PaymentReceipt", b =>
                 {
                     b.Property<Guid>("Id")

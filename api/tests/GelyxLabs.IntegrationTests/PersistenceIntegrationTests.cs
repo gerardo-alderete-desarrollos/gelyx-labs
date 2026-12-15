@@ -130,7 +130,7 @@ public class PersistenceIntegrationTests : IClassFixture<DatabaseFixture>
         {
             "users", "roles", "refresh_tokens", "modules",
             "permissions", "role_permissions", "audit_logs", "app_settings", "catalog_items",
-            "notifications", "notification_reads", "calendar_sync_states"
+            "notifications", "notification_reads", "calendar_sync_states", "nps_surveys"
         };
 
         foreach (var table in tables)
