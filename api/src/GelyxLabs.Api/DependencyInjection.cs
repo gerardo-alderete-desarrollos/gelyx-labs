@@ -1,5 +1,6 @@
 namespace GelyxLabs.Api;
 
+using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Abstractions.Token;
 using GelyxLabs.Api.Services.Email;
@@ -21,6 +22,8 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
         services.AddHttpClient<ResendEmailSender>(client => client.BaseAddress = new Uri("https://api.resend.com/"));
         services.AddHttpClient<GmailApiEmailSender>();
+        services.AddHttpClient<Services.Calendar.GoogleCalendarService>();
+        services.AddScoped<IGoogleCalendar>(sp => sp.GetRequiredService<Services.Calendar.GoogleCalendarService>());
         services.AddScoped<SmtpEmailSender>();
         services.AddScoped<LoggingEmailSender>();
         services.AddScoped<IEmailSender>(serviceProvider =>

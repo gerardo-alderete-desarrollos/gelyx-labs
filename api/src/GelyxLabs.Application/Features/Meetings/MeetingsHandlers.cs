@@ -1,6 +1,7 @@
 namespace GelyxLabs.Application.Features.Meetings;
 
 using GelyxLabs.Application.Abstractions.Audit;
+using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Leads;
@@ -107,12 +108,14 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
 {
     private readonly IMeetingsRepository _repository;
     private readonly IEmailQueue _emailQueue;
+    private readonly IGoogleCalendar _googleCalendar;
     private readonly IConfiguration _configuration;
 
-    public BookMeetingHandler(IMeetingsRepository repository, IEmailQueue emailQueue, IConfiguration configuration)
+    public BookMeetingHandler(IMeetingsRepository repository, IEmailQueue emailQueue, IGoogleCalendar googleCalendar, IConfiguration configuration)
     {
         _repository = repository;
         _emailQueue = emailQueue;
+        _googleCalendar = googleCalendar;
         _configuration = configuration;
     }
 
@@ -168,19 +171,46 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             await _repository.SaveChangesAsync(cancellationToken);
         }
 
-        await EnqueueEmailsAsync(meeting, type.Name, advisor?.Email, cancellationToken);
+        // Sync with Google Calendar (never blocks the booking if it fails).
+        CalendarEventResult? calendarResult = null;
+        try
+        {
+            calendarResult = await _googleCalendar.CreateEventAsync(new CalendarEvent(
+                advisor?.CalendarId ?? "primary",
+                Summary(type.Name),
+                Description(type.Name, meeting.DurationMinutes),
+                meeting.StartsAt,
+                endsAt,
+                meeting.AttendeeEmail), cancellationToken);
+            if (calendarResult?.EventId is not null)
+            {
+                meeting.GoogleEventId = calendarResult.EventId;
+                await _repository.SaveChangesAsync(cancellationToken);
+            }
+        }
+        catch
+        {
+            // Calendar sync is best-effort; the meeting stays booked.
+        }
+
+        await EnqueueEmailsAsync(meeting, type.Name, advisor?.Email, calendarResult?.MeetingLink, cancellationToken);
 
         return Result.Success(new BookedMeetingDto(meeting.Id, meeting.StartsAt, meeting.DurationMinutes, type.Name, meeting.Status));
     }
 
-    private async Task EnqueueEmailsAsync(Domain.Entities.Meeting meeting, string typeName, string? advisorEmail, CancellationToken cancellationToken)
+    private static string Summary(string typeName) => $"Reunión GELYX Labs: {typeName}";
+
+    private static string Description(string typeName, int durationMinutes) =>
+        $"Reunión de {typeName} con GELYX Labs. Duración: {durationMinutes} minutos.";
+
+    private async Task EnqueueEmailsAsync(Domain.Entities.Meeting meeting, string typeName, string? advisorEmail, string? meetingLink, CancellationToken cancellationToken)
     {
         var local = TimeZoneInfo.ConvertTime(meeting.StartsAt, MeetingAvailability.TimeZone);
         var localEnd = local.AddMinutes(meeting.DurationMinutes);
         var culture = CultureInfo.GetCultureInfo("es-MX");
         var when = $"{local.ToString("dddd d 'de' MMMM 'de' yyyy", culture)}, de {local:HH:mm} a {localEnd:HH:mm} (hora de Ciudad de México)";
-        var summary = $"Reunión GELYX Labs: {typeName}";
-        var description = $"Reunión de {typeName} con GELYX Labs. Duración: {meeting.DurationMinutes} minutos.";
+        var summary = Summary(typeName);
+        var description = Description(typeName, meeting.DurationMinutes);
         var organizer = _configuration["Leads:NotifyEmail"] ?? "gelyxlabs@gmail.com";
 
         var ics = IcsBuilder.Build(meeting.Id, summary, description, meeting.StartsAt, localEnd, organizer, meeting.AttendeeEmail);
@@ -189,6 +219,7 @@ public sealed class BookMeetingHandler : ICommandHandler<BookMeetingCommand, Boo
             <h2>Tu reunión está confirmada</h2>
             <p><strong>{System.Net.WebUtility.HtmlEncode(typeName)}</strong></p>
             <p>{when}</p>
+            {(string.IsNullOrWhiteSpace(meetingLink) ? "" : $"<p>Videollamada: <a href=\"{meetingLink}\">{meetingLink}</a></p>")}
             <p><a href="{googleLink}">Agregar a Google Calendar</a> · El archivo adjunto (.ics) funciona con Outlook y Apple Calendar.</p>
             <p>Si necesitas reprogramar, responde a este correo.</p>
             <p>GELYX Labs · gelyxlabs@gmail.com</p>
@@ -230,11 +261,13 @@ public sealed class CancelMeetingHandler : ICommandHandler<CancelMeetingCommand,
 {
     private readonly IMeetingsRepository _repository;
     private readonly IAuditLogger _auditLogger;
+    private readonly IGoogleCalendar _googleCalendar;
 
-    public CancelMeetingHandler(IMeetingsRepository repository, IAuditLogger auditLogger)
+    public CancelMeetingHandler(IMeetingsRepository repository, IAuditLogger auditLogger, IGoogleCalendar googleCalendar)
     {
         _repository = repository;
         _auditLogger = auditLogger;
+        _googleCalendar = googleCalendar;
     }
 
     public async Task<Result<MeetingDto>> Handle(CancelMeetingCommand command, CancellationToken cancellationToken)
@@ -243,6 +276,18 @@ public sealed class CancelMeetingHandler : ICommandHandler<CancelMeetingCommand,
         if (meeting is null) return Result.Failure<MeetingDto>(MeetingsError.MeetingNotFound);
         meeting.Status = "cancelled";
         await _repository.SaveChangesAsync(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(meeting.GoogleEventId))
+        {
+            try
+            {
+                var advisor = meeting.AdvisorId is null ? null : await _repository.FindAdvisorAsync(meeting.AdvisorId.Value, cancellationToken);
+                await _googleCalendar.CancelEventAsync(advisor?.CalendarId ?? "primary", meeting.GoogleEventId, cancellationToken);
+            }
+            catch
+            {
+                // Calendar sync is best-effort; the meeting stays cancelled locally.
+            }
+        }
         await _auditLogger.LogAsync("meeting.cancelled", "meeting", meeting.Id.ToString(), new Dictionary<string, object?> { ["meetingId"] = meeting.Id }, cancellationToken);
         return Result.Success(new MeetingDto(meeting.Id, meeting.LeadId, meeting.MeetingTypeKey, meeting.AdvisorId,
             meeting.StartsAt, meeting.DurationMinutes, meeting.Status, meeting.AttendeeName, meeting.AttendeeEmail, meeting.AttendeePhone, meeting.CreatedAt));
