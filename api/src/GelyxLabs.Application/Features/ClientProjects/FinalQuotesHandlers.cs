@@ -152,7 +152,7 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
         return new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-            quote.CreatedAt, quote.SentAt, signatures.Select(MapSignature).ToArray());
+            quote.CreatedAt, quote.SentAt, signatures.Select(MapSignature).ToArray(), quote.Folio);
     }
 
     internal static QuoteSignatureDto MapSignature(QuoteSignature signature) =>
