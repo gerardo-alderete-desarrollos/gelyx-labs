@@ -193,11 +193,14 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
         if (signatures.All(s => s.SignerType != "client")) return Result.Failure<FinalQuoteDto>(FinalQuotesError.ClientSignatureRequired);
         if (signatures.Any(s => s.SignerType == "gelyx")) return Result.Failure<FinalQuoteDto>(FinalQuotesError.AlreadySignedByGelyx);
 
+        var signerName = _currentUser.UserName;
+        if (string.IsNullOrWhiteSpace(signerName) || Guid.TryParse(signerName, out _)) signerName = "GELYX Labs";
+
         var signature = new QuoteSignature
         {
             FinalQuoteId = quote.Id,
             SignerType = "gelyx",
-            SignerName = _currentUser.UserName ?? "GELYX Labs",
+            SignerName = signerName,
             SignedAt = DateTimeOffset.UtcNow,
             DocumentHash = quote.DocumentHash ?? FinalQuoteText.DocumentHash(quote)
         };
