@@ -98,3 +98,18 @@ public class PaymentReceiptConfiguration : IEntityTypeConfiguration<PaymentRecei
         builder.HasIndex(r => r.ClientProjectId);
     }
 }
+
+public class StoredFileConfiguration : IEntityTypeConfiguration<StoredFile>
+{
+    public void Configure(EntityTypeBuilder<StoredFile> builder)
+    {
+        builder.ToTable("stored_files");
+        builder.HasKey(f => f.Id);
+        builder.Property(f => f.FileName).HasMaxLength(255).IsRequired();
+        builder.Property(f => f.ContentType).HasMaxLength(100).IsRequired();
+        builder.Property(f => f.Scope).HasMaxLength(30).IsRequired();
+        builder.Property(f => f.AccessToken).HasMaxLength(100);
+        builder.Property(f => f.Content).HasColumnType("bytea").IsRequired();
+        builder.HasIndex(f => f.AccessToken);
+    }
+}

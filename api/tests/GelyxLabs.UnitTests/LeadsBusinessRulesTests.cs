@@ -85,7 +85,7 @@ public sealed class LeadsBusinessRulesTests
         var lead = new Lead { Name = "Ana", Email = "ana@example.com", RespondedAt = DateTimeOffset.UtcNow };
         repository.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
 
-        var handler = new RespondLeadHandler(repository, emailSender, audit);
+        var handler = new RespondLeadHandler(repository, emailSender, audit, Substitute.For<GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender>());
         var result = await handler.Handle(new RespondLeadCommand(lead.Id, "email", "Asunto", "Cuerpo"), CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -104,7 +104,7 @@ public sealed class LeadsBusinessRulesTests
         repository.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
         repository.GetLeadAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(BuildDto(lead));
 
-        var handler = new RespondLeadHandler(repository, emailSender, audit);
+        var handler = new RespondLeadHandler(repository, emailSender, audit, Substitute.For<GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender>());
         var result = await handler.Handle(new RespondLeadCommand(lead.Id, "email", "Asunto", "Hola\n\nCuerpo"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);

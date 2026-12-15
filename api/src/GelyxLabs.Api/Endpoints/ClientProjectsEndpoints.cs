@@ -29,12 +29,17 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         var publicGroup = app.MapGroup("public/intake").WithTags("Public intake");
         publicGroup.MapGet("{token}", GetPublicAsync).AllowAnonymous();
         publicGroup.MapPut("{token}/items/{itemId:guid}", SaveItemAsync).AllowAnonymous().RequireRateLimiting("public");
+        publicGroup.MapPost("{token}/items/{itemId:guid}/file", UploadIntakeFileAsync).AllowAnonymous().RequireRateLimiting("public").DisableAntiforgery();
         publicGroup.MapPost("{token}/submit", SubmitAsync).AllowAnonymous().RequireRateLimiting("public");
 
         var quotesGroup = app.MapGroup("public/quotes").WithTags("Public quotes");
         quotesGroup.MapGet("{token}", GetPublicQuoteAsync).AllowAnonymous();
         quotesGroup.MapPost("{token}/sign", SignClientQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/receipt", RegisterReceiptAsync).AllowAnonymous().RequireRateLimiting("public");
+        quotesGroup.MapPost("{token}/receipt/file", UploadReceiptFileAsync).AllowAnonymous().RequireRateLimiting("public").DisableAntiforgery();
+
+        var filesGroup = app.MapGroup("public/files").WithTags("Public files");
+        filesGroup.MapGet("{id:guid}", GetFileAsync).AllowAnonymous();
     }
 
     private static async Task<IResult> CreateAsync([FromBody] CreateClientProjectRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -154,11 +159,35 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Content(result.Value!, "text/html; charset=utf-8") : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> UploadIntakeFileAsync(string token, Guid itemId, IFormFile file, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        await file.CopyToAsync(memory, cancellationToken);
+        var result = await dispatcher.Send(new UploadIntakeFileCommand(token, itemId, file.FileName, file.ContentType, memory.ToArray()), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> UploadReceiptFileAsync(string token, IFormFile file, [FromForm] decimal amount, [FromForm] string? reference, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        await file.CopyToAsync(memory, cancellationToken);
+        var result = await dispatcher.Send(new UploadReceiptFileCommand(token, amount, reference, file.FileName, file.ContentType, memory.ToArray()), cancellationToken);
+        return result.IsSuccess ? Results.Created("/api/v1/public/files", result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetFileAsync(Guid id, [FromQuery] string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPublicFileQuery(id, token), cancellationToken);
+        return result.IsSuccess
+            ? Results.File(result.Value!.Content, result.Value.ContentType, result.Value.FileName)
+            : CreateProblemResult(result.Error);
+    }
+
     private static IResult CreateProblemResult(Error error)
     {
         var statusCode = error.Code switch
         {
-            "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" => StatusCodes.Status404NotFound,
+            "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" or "file_not_found" => StatusCodes.Status404NotFound,
             "intake_closed" or "intake_required_pending" or "final_quote_not_sent" or "final_quote_client_signed" or "final_quote_gelyx_signed"
                 or "final_quote_client_signature_required" or "final_quote_not_signed" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest

@@ -2,6 +2,7 @@ namespace GelyxLabs.Api;
 
 using GelyxLabs.Application.Abstractions.Calendar;
 using GelyxLabs.Application.Abstractions.Email;
+using GelyxLabs.Application.Abstractions.Messaging;
 using GelyxLabs.Application.Abstractions.Token;
 using GelyxLabs.Api.Services.Email;
 using Microsoft.Extensions.Configuration;
@@ -26,6 +27,11 @@ public static class DependencyInjection
         services.AddScoped<IGoogleCalendar>(sp => sp.GetRequiredService<Services.Calendar.GoogleCalendarService>());
         services.AddHostedService<Services.Meetings.MeetingReminderService>();
         services.AddHostedService<Services.ClientProjects.IntakeReminderService>();
+        IConfiguration whatsAppConfiguration = (IConfiguration?)configuration?.GetSection(Services.Messaging.WhatsAppOptions.SectionName)
+            ?? new ConfigurationBuilder().Build();
+        services.AddOptions<Services.Messaging.WhatsAppOptions>().Bind(whatsAppConfiguration);
+        services.AddHttpClient<Services.Messaging.WhatsAppCloudSender>();
+        services.AddScoped<IWhatsAppSender>(sp => sp.GetRequiredService<Services.Messaging.WhatsAppCloudSender>());
         services.AddScoped<SmtpEmailSender>();
         services.AddScoped<LoggingEmailSender>();
         services.AddScoped<IEmailSender>(serviceProvider =>

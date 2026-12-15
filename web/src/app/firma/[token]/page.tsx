@@ -48,6 +48,7 @@ export default function FirmaPage() {
   const [receiptReference, setReceiptReference] = useState("");
   const [receiptLink, setReceiptLink] = useState("");
   const [receiptSent, setReceiptSent] = useState(false);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
 
   const items = useMemo<QuoteItem[]>(() => {
     try { return JSON.parse(quote?.itemsJson ?? "[]") as QuoteItem[]; } catch { return []; }
@@ -91,6 +92,16 @@ export default function FirmaPage() {
   async function registerReceipt() {
     setSending(true);
     try {
+      if (receiptFile) {
+        const form = new FormData();
+        form.append("file", receiptFile);
+        form.append("amount", receiptAmount || String(quote?.depositAmount ?? 0));
+        if (receiptReference) form.append("reference", receiptReference);
+        const fileRes = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/receipt/file`, { method: "POST", body: form });
+        if (!fileRes.ok) throw new Error("No se pudo subir el comprobante");
+        setReceiptSent(true);
+        return;
+      }
       const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/receipt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -200,6 +211,10 @@ export default function FirmaPage() {
                   <Input placeholder="Monto transferido" value={receiptAmount} onChange={(e) => setReceiptAmount(e.target.value)} />
                   <Input placeholder="Referencia o folio" value={receiptReference} onChange={(e) => setReceiptReference(e.target.value)} />
                   <Input placeholder="Link de tu comprobante (Drive, etc.)" value={receiptLink} onChange={(e) => setReceiptLink(e.target.value)} />
+                  <label className="block text-sm text-muted-foreground">
+                    O sube tu comprobante (PDF, PNG, JPG o WebP hasta 5 MB):
+                    <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)} className="mt-1 block text-xs" />
+                  </label>
                   <Button variant="outline" onClick={registerReceipt} disabled={sending}>Registrar comprobante</Button>
                 </>
               )}

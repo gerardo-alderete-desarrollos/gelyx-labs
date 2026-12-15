@@ -21,6 +21,8 @@ public sealed class MeetingReminderService : BackgroundService
         _logger = logger;
     }
 
+    private DateTimeOffset? _lastMaintenance;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -28,6 +30,7 @@ public sealed class MeetingReminderService : BackgroundService
             try
             {
                 await ProcessDueRemindersAsync(stoppingToken);
+                await RunMaintenanceAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -102,6 +105,22 @@ public sealed class MeetingReminderService : BackgroundService
 
         await repository.SaveChangesAsync(cancellationToken);
         _logger.LogInformation("Processed {Count} meeting reminders.", processed);
+    }
+
+    private async Task RunMaintenanceAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!MeetingReminders.IsMaintenanceDue(_lastMaintenance, now, TimeSpan.FromHours(24))) return;
+        _lastMaintenance = now;
+
+        using var scope = _scopeFactory.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IMeetingsRepository>();
+        var deletedInvitations = await repository.DeleteExpiredInvitationsAsync(now.AddDays(-7), cancellationToken);
+        var deletedMeetings = await repository.DeleteClosedMeetingsAsync(now.AddDays(-180), cancellationToken);
+        if (deletedInvitations + deletedMeetings > 0)
+        {
+            _logger.LogInformation("Maintenance: removed {Invitations} expired invitations and {Meetings} old meetings.", deletedInvitations, deletedMeetings);
+        }
     }
 
     private static async Task MarkPastMeetingsDoneAsync(IMeetingsRepository repository, CancellationToken cancellationToken)

@@ -138,6 +138,22 @@ public sealed class MeetingsRepository : IMeetingsRepository
             return result;
         });
 
+    public async Task<int> DeleteExpiredInvitationsAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken) =>
+        await _context.MeetingInvitations
+            .Where(i => !i.IsUsed && i.ExpiresAt != null && i.ExpiresAt < expiredBefore)
+            .ExecuteDeleteAsync(cancellationToken);
+
+    public async Task<int> DeleteClosedMeetingsAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        var ids = await _context.Meetings
+            .Where(m => m.Status != "confirmed" && m.StartsAt < before)
+            .Select(m => m.Id)
+            .ToListAsync(cancellationToken);
+        if (ids.Count == 0) return 0;
+        await _context.MeetingReminders.Where(r => ids.Contains(r.MeetingId)).ExecuteDeleteAsync(cancellationToken);
+        return await _context.Meetings.Where(m => ids.Contains(m.Id)).ExecuteDeleteAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

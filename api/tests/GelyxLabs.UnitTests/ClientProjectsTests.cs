@@ -137,3 +137,24 @@ public sealed class IntakeRemindersTests
         Assert.False(IntakeReminders.ShouldRemind(intake, now));
     }
 }
+
+public sealed class MessagingAndMaintenanceTests
+{
+    [Theory]
+    [InlineData("5562300984", "525562300984")]
+    [InlineData("+52 55 6230 0984", "525562300984")]
+    [InlineData("521 55 6230 0984", "525562300984")]
+    [InlineData("123", null)]
+    [InlineData(null, null)]
+    public void WhatsAppPhone_NormalizesMexicanNumbers(string? input, string? expected) =>
+        Assert.Equal(expected, GelyxLabs.Application.Abstractions.Messaging.WhatsAppPhone.Normalize(input));
+
+    [Fact]
+    public void MaintenanceIsDueEvery24Hours()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Assert.True(GelyxLabs.Application.Features.Meetings.MeetingReminders.IsMaintenanceDue(null, now, TimeSpan.FromHours(24)));
+        Assert.False(GelyxLabs.Application.Features.Meetings.MeetingReminders.IsMaintenanceDue(now.AddHours(-2), now, TimeSpan.FromHours(24)));
+        Assert.True(GelyxLabs.Application.Features.Meetings.MeetingReminders.IsMaintenanceDue(now.AddHours(-25), now, TimeSpan.FromHours(24)));
+    }
+}

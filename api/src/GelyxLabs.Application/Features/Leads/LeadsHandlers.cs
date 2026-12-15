@@ -167,11 +167,14 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
     private readonly ILeadsRepository _repository;
     private readonly IEmailSender _emailSender;
     private readonly IAuditLogger _auditLogger;
-    public RespondLeadHandler(ILeadsRepository repository, IEmailSender emailSender, IAuditLogger auditLogger)
+    private readonly GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender _whatsAppSender;
+    public RespondLeadHandler(ILeadsRepository repository, IEmailSender emailSender, IAuditLogger auditLogger,
+        GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender whatsAppSender)
     {
         _repository = repository;
         _emailSender = emailSender;
         _auditLogger = auditLogger;
+        _whatsAppSender = whatsAppSender;
     }
     public async Task<Result<LeadDto>> Handle(RespondLeadCommand command, CancellationToken cancellationToken)
     {
@@ -184,6 +187,12 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
         if (command.Channel == "email")
         {
             await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, QuoteTemplateBuilder.ToHtml(body), "es"), cancellationToken);
+        }
+        else if (command.Channel == "whatsapp" && _whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
+        {
+            // When the Cloud API is configured the message is sent by the API;
+            // otherwise the admin UI opens wa.me with the same text.
+            await _whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{body}", cancellationToken);
         }
 
         lead.Status = "responded";
@@ -273,12 +282,15 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
     private readonly ILeadsRepository _repository;
     private readonly IEmailSender _emailSender;
     private readonly IAuditLogger _auditLogger;
+    private readonly GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender _whatsAppSender;
 
-    public ResendLeadQuoteHandler(ILeadsRepository repository, IEmailSender emailSender, IAuditLogger auditLogger)
+    public ResendLeadQuoteHandler(ILeadsRepository repository, IEmailSender emailSender, IAuditLogger auditLogger,
+        GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender whatsAppSender)
     {
         _repository = repository;
         _emailSender = emailSender;
         _auditLogger = auditLogger;
+        _whatsAppSender = whatsAppSender;
     }
 
     public async Task<Result<LeadDto>> Handle(ResendLeadQuoteCommand command, CancellationToken cancellationToken)
@@ -292,6 +304,10 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
         if (command.Channel == "email")
         {
             await _emailSender.SendAsync(new EmailMessage(lead.Email, subject, QuoteTemplateBuilder.ToHtml(lead.ResponseBody), "es"), cancellationToken);
+        }
+        else if (command.Channel == "whatsapp" && _whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
+        {
+            await _whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{lead.ResponseBody}", cancellationToken);
         }
 
         lead.ResponseChannel = command.Channel;

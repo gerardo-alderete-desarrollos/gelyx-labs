@@ -102,6 +102,8 @@ public interface IMeetingsRepository
     Task<IReadOnlyList<MeetingReminder>> GetDueRemindersAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task DeleteRemindersAsync(IEnumerable<MeetingReminder> reminders, CancellationToken cancellationToken);
     Task AddLeadActivityAsync(LeadActivity activity, CancellationToken cancellationToken);
+    Task<int> DeleteExpiredInvitationsAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken);
+    Task<int> DeleteClosedMeetingsAsync(DateTimeOffset before, CancellationToken cancellationToken);
     /// <summary>
     /// Runs the action inside a transaction guarded by a Postgres advisory lock
     /// (serializes bookings to avoid double-booking). Uses the provider execution

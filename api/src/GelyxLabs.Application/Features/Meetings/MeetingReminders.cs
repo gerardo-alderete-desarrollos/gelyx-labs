@@ -30,6 +30,10 @@ public static class MeetingReminders
     public static string ManageUrl(string publicBaseUrl, string attendeeToken) =>
         $"{publicBaseUrl.TrimEnd('/')}/reunion/{attendeeToken}";
 
+    /// <summary>Daily maintenance: expired invitations and old closed meetings are removed.</summary>
+    public static bool IsMaintenanceDue(DateTimeOffset? lastRun, DateTimeOffset now, TimeSpan interval) =>
+        lastRun is null || now - lastRun.Value >= interval;
+
     /// <summary>A confirmed meeting whose end time already passed is marked as done.</summary>
     public static bool ShouldMarkDone(Meeting meeting, DateTimeOffset now) =>
         meeting.Status == "confirmed" && meeting.StartsAt.AddMinutes(meeting.DurationMinutes) < now;

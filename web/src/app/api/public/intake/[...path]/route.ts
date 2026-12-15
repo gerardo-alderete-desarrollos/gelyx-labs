@@ -38,6 +38,15 @@ export async function PUT(request: Request, context: RouteContext) {
 export async function POST(request: Request, context: RouteContext) {
   const { path } = await context.params;
   if (!validPath(path)) return Response.json({ code: "invalid_path" }, { status: 400 });
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.startsWith("multipart/form-data")) {
+    const body = await request.arrayBuffer();
+    return passthrough(await apiFetch(target(path), undefined, {
+      method: "POST",
+      body,
+      headers: { "Content-Type": contentType },
+    }));
+  }
   const body = await request.text();
   return passthrough(await apiFetch(target(path), undefined, {
     method: "POST",

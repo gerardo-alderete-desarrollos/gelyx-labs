@@ -31,6 +31,7 @@ export default function InsumosPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/public/intake/${encodeURIComponent(token)}`)
@@ -71,6 +72,23 @@ export default function InsumosPage() {
       setError("No se pudo guardar el insumo. Intenta de nuevo.");
     } finally {
       setSaving(null);
+    }
+  }
+
+  async function upload(item: IntakeItem, file: File) {
+    setUploading(item.id);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`/api/public/intake/${encodeURIComponent(token)}/items/${item.id}/file`, { method: "POST", body: form });
+      if (!res.ok) throw new Error("upload_failed");
+      const updated = (await res.json()) as IntakeItem;
+      setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
+      setDrafts((d) => ({ ...d, [updated.id]: updated.value ?? "" }));
+    } catch {
+      setError("No se pudo subir el archivo (PDF, PNG, JPG o WebP de hasta 5 MB).");
+    } finally {
+      setUploading(null);
     }
   }
 
@@ -123,6 +141,12 @@ export default function InsumosPage() {
                       <div className="mt-2 flex gap-2">
                         <Input placeholder="Contenido o enlace (https://…)" value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
                         <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? "Guardando…" : "Guardar"}</Button>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={uploading === item.id}
+                          onChange={(e) => { const file = e.target.files?.[0]; if (file) upload(item, file); }}
+                          className="text-xs" />
+                        {uploading === item.id && <span>Subiendo…</span>}
                       </div>
                     </div>
                   ))}
