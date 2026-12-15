@@ -66,6 +66,9 @@ public class DatabaseFixture : IAsyncLifetime
                     });
                     services.Configure<IdentityOptions>(options =>
                         options.Password.RequireNonAlphanumeric = false);
+                    services.AddSingleton<RecordingEmailSender>();
+                    services.AddSingleton<GelyxLabs.Application.Abstractions.Email.IEmailSender>(provider =>
+                        provider.GetRequiredService<RecordingEmailSender>());
                 });
                 webBuilder.ConfigureAppConfiguration((context, config) =>
                 {

@@ -144,7 +144,21 @@ public class BusinessFlowsIntegrationTests
             var badRfc = await publicClient.PostAsJsonAsync($"/api/v1/public/quotes/{token}/sign", new { name = "Cliente", rfc = "NO-ES-RFC" });
             Assert.Equal(HttpStatusCode.BadRequest, badRfc.StatusCode);
 
-            var clientSign = await publicClient.PostAsJsonAsync($"/api/v1/public/quotes/{token}/sign", new { name = "Cliente Integración", rfc = "XAXX010101000" });
+            var otpRequest = await publicClient.PostAsync($"/api/v1/public/quotes/{token}/otp", null);
+            Assert.Equal(HttpStatusCode.OK, otpRequest.StatusCode);
+
+            // The code is emailed, not returned by the API: read it from the captured email.
+            var otpEmail = await _fixture.Factory.Services.GetRequiredService<RecordingEmailSender>()
+                .WaitForAsync(message => message.Subject.StartsWith("Código de firma", StringComparison.Ordinal)
+                    && message.To == "firma.integracion@example.com");
+            var code = System.Text.RegularExpressions.Regex.Match(otpEmail.Subject, @"\b(\d{6})\b").Groups[1].Value;
+            Assert.Equal(6, code.Length);
+
+            var wrongCode = code == "000000" ? "000001" : "000000";
+            var invalidOtp = await publicClient.PostAsJsonAsync($"/api/v1/public/quotes/{token}/sign", new { name = "Cliente Integración", rfc = "XAXX010101000", code = wrongCode });
+            Assert.Equal(HttpStatusCode.BadRequest, invalidOtp.StatusCode);
+
+            var clientSign = await publicClient.PostAsJsonAsync($"/api/v1/public/quotes/{token}/sign", new { name = "Cliente Integración", rfc = "XAXX010101000", code });
             Assert.Equal(HttpStatusCode.OK, clientSign.StatusCode);
 
             var gelyxSign = await admin.PostAsync($"/api/v1/client-projects/final-quotes/{quoteId}/sign", null);
