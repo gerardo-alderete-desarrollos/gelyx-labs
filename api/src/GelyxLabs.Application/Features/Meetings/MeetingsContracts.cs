@@ -18,6 +18,10 @@ public sealed record GetAdvisorsQuery : IQuery<IReadOnlyList<AdvisorDto>>;
 public sealed record CreateAdvisorCommand(string Name, string Email, string? CalendarId) : ICommand<AdvisorDto>;
 public sealed record DeleteAdvisorCommand(Guid Id) : ICommand;
 public sealed record GetMeetingTypesQuery : IQuery<IReadOnlyList<MeetingTypeDto>>;
+public sealed record GetMeetingEligibilityQuery(Guid LeadId) : IQuery<IReadOnlyList<MeetingEligibilityDto>>;
+public sealed record SendMeetingInvitationCommand(Guid LeadId, string MeetingTypeKey) : ICommand<MeetingInvitationDto>;
+
+public sealed record MeetingEligibilityDto(string MeetingTypeKey, string Name, int DurationMinutes, bool IsEligible, string? Reason);
 public sealed record GetPublicMeetingQuery(string Token) : IQuery<PublicMeetingDto>;
 public sealed record CancelPublicMeetingCommand(string Token) : ICommand<PublicMeetingDto>;
 public sealed record ReschedulePublicMeetingCommand(string Token, DateTimeOffset StartsAt) : ICommand<PublicMeetingDto>;
@@ -77,6 +81,8 @@ public interface IMeetingsRepository
     Task AddInvitationAsync(MeetingInvitation invitation, CancellationToken cancellationToken);
     Task<MeetingInvitation?> FindInvitationByTokenAsync(string token, CancellationToken cancellationToken);
     Task<MeetingInvitation?> FindOpenInvitationAsync(Guid leadId, string meetingTypeKey, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Meeting>> GetMeetingsByLeadAsync(Guid leadId, CancellationToken cancellationToken);
+    Task<ClientProject?> FindProjectByLeadAsync(Guid leadId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Holiday>> GetHolidaysAsync(int? year, CancellationToken cancellationToken);
     Task<Holiday?> FindHolidayAsync(Guid id, CancellationToken cancellationToken);
     Task AddHolidayAsync(Holiday holiday, CancellationToken cancellationToken);
@@ -114,4 +120,5 @@ public static class MeetingsError
     public static readonly Error AdvisorNotFound = new("advisor_not_found", "Advisor was not found.");
     public static readonly Error ChangeTooLate = new("meeting_change_too_late", "Meetings can only be changed up to 1 hour before the start time.");
     public static readonly Error MeetingCancelled = new("meeting_cancelled", "This meeting was cancelled.");
+    public static readonly Error MeetingTypeNotAllowed = new("meeting_type_not_allowed", "This meeting type cannot be scheduled for the lead in its current state.");
 }

@@ -7,9 +7,45 @@ using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Leads;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
+using GelyxLabs.Domain.Errors;
 using Microsoft.Extensions.Configuration;
 using System.Security.Cryptography;
 using System.Globalization;
+
+internal sealed record InvitationContext(MeetingInvitation Invitation, Lead Lead, MeetingType Type, string BookingUrl);
+
+internal static class MeetingInvitations
+{
+    public static async Task<Result<InvitationContext>> CreateAsync(
+        IMeetingsRepository repository, Guid leadId, string meetingTypeKey, string baseUrl, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var lead = await repository.FindLeadAsync(leadId, cancellationToken);
+        if (lead is null) return Result.Failure<InvitationContext>(MeetingsError.LeadNotFound);
+        var type = await repository.FindMeetingTypeAsync(meetingTypeKey, cancellationToken);
+        if (type is null || !type.IsActive) return Result.Failure<InvitationContext>(MeetingsError.MeetingTypeNotFound);
+
+        var meetings = await repository.GetMeetingsByLeadAsync(leadId, cancellationToken);
+        var project = await repository.FindProjectByLeadAsync(leadId, cancellationToken);
+        var supportPlan = project?.SupportPlanName ?? QuoteTemplateBuilder.ParseQuote(lead.QuoteJson)?.SupportPlanName;
+        var eligibility = MeetingEligibility.Check(type, lead, meetings, project, supportPlan, now);
+        if (!eligibility.IsEligible)
+            return Result.Failure<InvitationContext>(new Error("meeting_type_not_allowed", eligibility.Reason ?? MeetingsError.MeetingTypeNotAllowed.Description));
+
+        var invitation = new MeetingInvitation
+        {
+            LeadId = lead.Id,
+            MeetingTypeKey = type.Key,
+            Token = MeetingReminders.CreateAttendeeToken(),
+            ExpiresAt = now.AddDays(14)
+        };
+        await repository.AddInvitationAsync(invitation, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        return Result.Success(new InvitationContext(invitation, lead, type, $"{baseUrl.TrimEnd('/')}/agendar/{invitation.Token}"));
+    }
+
+    public static string BaseUrl(IConfiguration configuration) =>
+        (configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
+}
 
 public sealed class CreateMeetingInvitationHandler : ICommandHandler<CreateMeetingInvitationCommand, MeetingInvitationDto>
 {
@@ -26,32 +62,80 @@ public sealed class CreateMeetingInvitationHandler : ICommandHandler<CreateMeeti
 
     public async Task<Result<MeetingInvitationDto>> Handle(CreateMeetingInvitationCommand command, CancellationToken cancellationToken)
     {
-        var lead = await _repository.FindLeadAsync(command.LeadId, cancellationToken);
-        if (lead is null) return Result.Failure<MeetingInvitationDto>(MeetingsError.LeadNotFound);
-        var type = await _repository.FindMeetingTypeAsync(command.MeetingTypeKey, cancellationToken);
-        if (type is null || !type.IsActive) return Result.Failure<MeetingInvitationDto>(MeetingsError.MeetingTypeNotFound);
-        if (type.RequiresSupportPlan && !SupportPlanRules.HasReportPlan(lead.QuoteJson))
-            return Result.Failure<MeetingInvitationDto>(MeetingsError.SupportPlanRequired);
+        var created = await MeetingInvitations.CreateAsync(_repository, command.LeadId, command.MeetingTypeKey,
+            MeetingInvitations.BaseUrl(_configuration), DateTimeOffset.UtcNow, cancellationToken);
+        if (created.IsFailure) return Result.Failure<MeetingInvitationDto>(created.Error);
 
-        var invitation = new Domain.Entities.MeetingInvitation
-        {
-            LeadId = lead.Id,
-            MeetingTypeKey = type.Key,
-            Token = CreateToken(),
-            ExpiresAt = DateTimeOffset.UtcNow.AddDays(14)
-        };
-        await _repository.AddInvitationAsync(invitation, cancellationToken);
-        await _repository.SaveChangesAsync(cancellationToken);
-        await _auditLogger.LogAsync("meeting.invitation_created", "meeting_invitation", invitation.Id.ToString(),
-            new Dictionary<string, object?> { ["leadId"] = lead.Id, ["meetingType"] = type.Key }, cancellationToken);
+        var context = created.Value!;
+        await _auditLogger.LogAsync("meeting.invitation_created", "meeting_invitation", context.Invitation.Id.ToString(),
+            new Dictionary<string, object?> { ["leadId"] = context.Lead.Id, ["meetingType"] = context.Type.Key }, cancellationToken);
+        return Result.Success(new MeetingInvitationDto(context.Invitation.Id, context.Invitation.LeadId, context.Invitation.MeetingTypeKey,
+            context.Invitation.Token, context.BookingUrl, context.Invitation.ExpiresAt, context.Invitation.IsUsed));
+    }
+}
 
-        var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
-        return Result.Success(new MeetingInvitationDto(invitation.Id, invitation.LeadId, invitation.MeetingTypeKey, invitation.Token,
-            $"{baseUrl}/agendar/{invitation.Token}", invitation.ExpiresAt, invitation.IsUsed));
+public sealed class SendMeetingInvitationHandler : ICommandHandler<SendMeetingInvitationCommand, MeetingInvitationDto>
+{
+    private readonly IMeetingsRepository _repository;
+    private readonly IEmailQueue _emailQueue;
+    private readonly IAuditLogger _auditLogger;
+    private readonly IConfiguration _configuration;
+
+    public SendMeetingInvitationHandler(IMeetingsRepository repository, IEmailQueue emailQueue, IAuditLogger auditLogger, IConfiguration configuration)
+    {
+        _repository = repository;
+        _emailQueue = emailQueue;
+        _auditLogger = auditLogger;
+        _configuration = configuration;
     }
 
-    private static string CreateToken() =>
-        Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+    public async Task<Result<MeetingInvitationDto>> Handle(SendMeetingInvitationCommand command, CancellationToken cancellationToken)
+    {
+        var created = await MeetingInvitations.CreateAsync(_repository, command.LeadId, command.MeetingTypeKey,
+            MeetingInvitations.BaseUrl(_configuration), DateTimeOffset.UtcNow, cancellationToken);
+        if (created.IsFailure) return Result.Failure<MeetingInvitationDto>(created.Error);
+
+        var context = created.Value!;
+        var html = $"""
+            <h2>Agenda tu reunión con GELYX Labs</h2>
+            <p>Hola {System.Net.WebUtility.HtmlEncode(context.Lead.Name)},</p>
+            <p>Te compartimos el enlace para agendar tu <strong>{System.Net.WebUtility.HtmlEncode(context.Type.Name)}</strong> ({context.Type.DurationMinutes} min):</p>
+            <p><a href="{context.BookingUrl}">{context.BookingUrl}</a></p>
+            <p>Horario de atención: lunes a sábado, 8:00 a 22:00 (hora de Ciudad de México).</p>
+            <p>GELYX Labs · gelyxlabs@gmail.com</p>
+            """;
+        await _emailQueue.EnqueueAsync(new EmailMessage(context.Lead.Email, $"Agenda tu {context.Type.Name} - GELYX Labs", html, "es"), cancellationToken);
+        await _auditLogger.LogAsync("meeting.invitation_sent", "meeting_invitation", context.Invitation.Id.ToString(),
+            new Dictionary<string, object?> { ["leadId"] = context.Lead.Id, ["meetingType"] = context.Type.Key, ["channel"] = "email" }, cancellationToken);
+
+        return Result.Success(new MeetingInvitationDto(context.Invitation.Id, context.Invitation.LeadId, context.Invitation.MeetingTypeKey,
+            context.Invitation.Token, context.BookingUrl, context.Invitation.ExpiresAt, context.Invitation.IsUsed));
+    }
+}
+
+public sealed class GetMeetingEligibilityHandler : IQueryHandler<GetMeetingEligibilityQuery, IReadOnlyList<MeetingEligibilityDto>>
+{
+    private readonly IMeetingsRepository _repository;
+
+    public GetMeetingEligibilityHandler(IMeetingsRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<MeetingEligibilityDto>>> Handle(GetMeetingEligibilityQuery query, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindLeadAsync(query.LeadId, cancellationToken);
+        if (lead is null) return Result.Failure<IReadOnlyList<MeetingEligibilityDto>>(MeetingsError.LeadNotFound);
+        var meetings = await _repository.GetMeetingsByLeadAsync(lead.Id, cancellationToken);
+        var project = await _repository.FindProjectByLeadAsync(lead.Id, cancellationToken);
+        var supportPlan = project?.SupportPlanName ?? QuoteTemplateBuilder.ParseQuote(lead.QuoteJson)?.SupportPlanName;
+        var types = await _repository.GetMeetingTypesAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        return Result.Success<IReadOnlyList<MeetingEligibilityDto>>(types
+            .Select(type =>
+            {
+                var eligibility = MeetingEligibility.Check(type, lead, meetings, project, supportPlan, now);
+                return new MeetingEligibilityDto(type.Key, type.Name, type.DurationMinutes, eligibility.IsEligible, eligibility.Reason);
+            })
+            .ToArray());
+    }
 }
 
 public static class SupportPlanRules

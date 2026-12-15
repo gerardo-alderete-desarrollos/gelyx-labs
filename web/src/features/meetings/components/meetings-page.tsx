@@ -11,6 +11,7 @@ type MeetingType = { key: string; name: string; durationMinutes: number; extensi
 type Meeting = { id: string; meetingTypeKey: string; startsAt: string; durationMinutes: number; status: string; attendeeName: string; attendeeEmail: string; attendeePhone?: string | null };
 type Holiday = { id: string; date: string; name: string; isBridge: boolean };
 type Advisor = { id: string; name: string; email: string; calendarId?: string | null; isActive: boolean };
+type Eligibility = { meetingTypeKey: string; name: string; durationMinutes: number; isEligible: boolean; reason: string | null };
 
 const TZ = "America/Mexico_City";
 const fmtDateTime = (iso: string) =>
@@ -40,6 +41,7 @@ export function MeetingsPage() {
   const [advisorName, setAdvisorName] = useState("");
   const [advisorEmail, setAdvisorEmail] = useState("");
   const [advisorCalendar, setAdvisorCalendar] = useState("");
+  const [eligibility, setEligibility] = useState<Eligibility[]>([]);
 
   async function loadMeetings() { setMeetings((await getJson<Meeting[]>("/api/meetings")) ?? []); }
   async function loadHolidays() { setHolidays((await getJson<Holiday[]>(`/api/meetings/holidays?year=${year}`)) ?? []); }
@@ -75,6 +77,18 @@ export function MeetingsPage() {
     return () => { cancelled = true; };
   }, [year]);
 
+  useEffect(() => {
+    if (!leadId) return;
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(`/api/meetings/eligibility?leadId=${encodeURIComponent(leadId)}`);
+      if (!res.ok || cancelled) return;
+      const items = (await res.json()) as Eligibility[];
+      if (!cancelled) setEligibility(items);
+    })();
+    return () => { cancelled = true; };
+  }, [leadId]);
+
   async function createInvitation() {
     if (!leadId) return;
     const res = await fetch("/api/meetings/invitations", {
@@ -87,6 +101,21 @@ export function MeetingsPage() {
     setBookingUrl(data.bookingUrl);
     notify.success("Enlace de agendamiento generado");
   }
+
+  async function sendInvitation() {
+    if (!leadId) return;
+    const res = await fetch("/api/meetings/invitations/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId, meetingTypeKey: typeKey }),
+    });
+    if (!res.ok) { notify.error("No se pudo enviar (¿tipo no disponible para este lead?)"); return; }
+    const data = (await res.json()) as { bookingUrl: string };
+    setBookingUrl(data.bookingUrl);
+    notify.success("Invitación enviada por correo al cliente");
+  }
+
+  const selectedEligibility = eligibility.find((e) => e.meetingTypeKey === typeKey);
 
   async function cancelMeeting(id: string) {
     const res = await fetch(`/api/meetings/${id}/cancel`, { method: "PUT" });
@@ -150,13 +179,20 @@ export function MeetingsPage() {
           <label className="text-sm">
             <span className="mb-1 block text-muted-foreground">Tipo de reunión</span>
             <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={typeKey} onChange={(e) => setTypeKey(e.target.value)}>
-              {types.map((t) => <option key={t.key} value={t.key}>{t.name}{t.requiresSupportPlan ? " (plan Negocio/Premium)" : ""}</option>)}
+              {types.map((t) => {
+                const el = eligibility.find((e) => e.meetingTypeKey === t.key);
+                return <option key={t.key} value={t.key} disabled={el ? !el.isEligible : false}>{t.name}{el && !el.isEligible ? " (no disponible)" : t.requiresSupportPlan ? " (plan Negocio/Premium)" : ""}</option>;
+              })}
             </select>
           </label>
-          <div className="flex items-end">
-            <Button onClick={createInvitation} disabled={!leadId}>Generar enlace</Button>
+          <div className="flex items-end gap-2">
+            <Button onClick={sendInvitation} disabled={!leadId || selectedEligibility?.isEligible === false}>Enviar por correo</Button>
+            <Button variant="outline" onClick={createInvitation} disabled={!leadId || selectedEligibility?.isEligible === false}>Generar enlace</Button>
           </div>
         </div>
+        {selectedEligibility && !selectedEligibility.isEligible && (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{selectedEligibility.reason}</p>
+        )}
         {bookingUrl && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-3 text-sm">
             <a href={bookingUrl} target="_blank" rel="noreferrer" className="break-all text-[var(--brand-cyan)] underline">{bookingUrl}</a>

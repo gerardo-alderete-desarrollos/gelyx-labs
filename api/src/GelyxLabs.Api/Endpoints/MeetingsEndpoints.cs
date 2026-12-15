@@ -13,6 +13,8 @@ public sealed class MeetingsEndpoints : IEndpointGroup
     {
         var group = app.MapGroup("meetings").WithTags("Meetings");
         group.MapPost("invitations", CreateInvitationAsync).RequirePermission("meetings.create");
+        group.MapPost("invitations/send", SendInvitationAsync).RequirePermission("meetings.create");
+        group.MapGet("eligibility", GetEligibilityAsync).RequirePermission("meetings.read");
         group.MapGet("", GetMeetingsAsync).RequirePermission("meetings.read");
         group.MapPut("{id:guid}/cancel", CancelAsync).RequirePermission("meetings.update");
         group.MapPut("{id:guid}/reschedule", RescheduleAsync).RequirePermission("meetings.update");
@@ -37,6 +39,18 @@ public sealed class MeetingsEndpoints : IEndpointGroup
     {
         var result = await dispatcher.Send(new CreateMeetingInvitationCommand(request.LeadId, request.MeetingTypeKey), cancellationToken);
         return result.IsSuccess ? Results.Created($"/api/v1/meetings/invitations/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> SendInvitationAsync([FromBody] CreateInvitationRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SendMeetingInvitationCommand(request.LeadId, request.MeetingTypeKey), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetEligibilityAsync(IDispatcher dispatcher, [FromQuery] Guid leadId, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetMeetingEligibilityQuery(leadId), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
     private static async Task<IResult> GetMeetingsAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -140,7 +154,7 @@ public sealed class MeetingsEndpoints : IEndpointGroup
         var statusCode = error.Code switch
         {
             "meeting_invitation_not_found" or "meeting_type_not_found" or "meeting_not_found" or "lead_not_found" or "holiday_not_found" or "advisor_not_found" => StatusCodes.Status404NotFound,
-            "meeting_invitation_used" or "meeting_slot_unavailable" or "holiday_duplicate" or "meeting_change_too_late" or "meeting_cancelled" => StatusCodes.Status409Conflict,
+            "meeting_invitation_used" or "meeting_slot_unavailable" or "holiday_duplicate" or "meeting_change_too_late" or "meeting_cancelled" or "meeting_type_not_allowed" => StatusCodes.Status409Conflict,
             "meeting_invitation_expired" => StatusCodes.Status410Gone,
             "support_plan_required" => StatusCodes.Status422UnprocessableEntity,
             _ => StatusCodes.Status400BadRequest
