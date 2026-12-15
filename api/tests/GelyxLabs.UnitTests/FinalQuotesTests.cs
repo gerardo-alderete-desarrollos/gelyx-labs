@@ -123,3 +123,29 @@ public sealed class FinalQuotesTests
         Assert.Equal("in_development", project.Status);
     }
 }
+
+public sealed class ReceiptRemindersTests
+{
+    [Fact]
+    public void ShouldRemind_OnlyForSignedQuotesWithoutVerifiedReceipt()
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        var quote = new FinalQuote { Status = FinalQuoteStatuses.SignedBoth, SentAt = now.AddDays(-4) };
+
+        Assert.True(ReceiptReminders.ShouldRemind(quote, false, now));
+        Assert.False(ReceiptReminders.ShouldRemind(quote, true, now));
+
+        quote.ReceiptReminderCount = 1;
+        quote.LastReceiptReminderAt = now.AddDays(-1);
+        Assert.False(ReceiptReminders.ShouldRemind(quote, false, now));
+        quote.LastReceiptReminderAt = now.AddDays(-3);
+        Assert.True(ReceiptReminders.ShouldRemind(quote, false, now));
+
+        quote.ReceiptReminderCount = 2;
+        Assert.False(ReceiptReminders.ShouldRemind(quote, false, now));
+
+        quote.ReceiptReminderCount = 0;
+        quote.Status = FinalQuoteStatuses.Sent;
+        Assert.False(ReceiptReminders.ShouldRemind(quote, false, now));
+    }
+}

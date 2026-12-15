@@ -55,6 +55,13 @@ public sealed class FinalQuotesRepository : IFinalQuotesRepository
         return $"GLX-C-{DateTimeOffset.UtcNow.Year}-{number:0000}";
     }
 
+    public async Task<IReadOnlyList<FinalQuote>> GetSignedQuotesWithPendingReceiptAsync(CancellationToken cancellationToken) =>
+        await _context.FinalQuotes
+            .Where(q => q.Status == "signed_both" && q.ReceiptReminderCount < 2)
+            .OrderBy(q => q.CreatedAt)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _context.SaveChangesAsync(cancellationToken);
 }

@@ -63,6 +63,7 @@ public class FinalQuoteConfiguration : IEntityTypeConfiguration<FinalQuote>
         builder.Property(q => q.Status).HasMaxLength(30).IsRequired();
         builder.Property(q => q.Token).HasMaxLength(100).IsRequired();
         builder.Property(q => q.DocumentHash).HasMaxLength(100);
+        builder.Property(q => q.ReceiptReminderCount).HasDefaultValue(0);
         builder.HasIndex(q => q.Token).IsUnique();
         builder.HasIndex(q => q.ClientProjectId);
     }

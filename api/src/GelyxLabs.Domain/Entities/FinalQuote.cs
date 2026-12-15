@@ -38,6 +38,10 @@ public class FinalQuote
     public DateTimeOffset? SentAt { get; set; }
 
     public DateTimeOffset? LockedAt { get; set; }
+
+    public int ReceiptReminderCount { get; set; }
+
+    public DateTimeOffset? LastReceiptReminderAt { get; set; }
 }
 
 public class QuoteSignature

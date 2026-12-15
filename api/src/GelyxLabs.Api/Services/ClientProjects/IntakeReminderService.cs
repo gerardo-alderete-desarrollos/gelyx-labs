@@ -5,8 +5,9 @@ using GelyxLabs.Application.Features.ClientProjects;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Sends reminder emails when a client has not completed their project intake.
-/// Runs every hour; the rules live in <see cref="IntakeReminders"/>.
+/// Hourly client follow-up: reminds incomplete intakes and signed quotes whose
+/// deposit receipt is still missing. Rules live in <see cref="IntakeReminders"/>
+/// and <see cref="ReceiptReminders"/>.
 /// </summary>
 public sealed class IntakeReminderService : BackgroundService
 {
@@ -51,6 +52,7 @@ public sealed class IntakeReminderService : BackgroundService
     internal async Task ProcessAsync(CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
+        await ProcessReceiptRemindersAsync(scope.ServiceProvider, cancellationToken);
         var repository = scope.ServiceProvider.GetRequiredService<IClientProjectsRepository>();
         var emailQueue = scope.ServiceProvider.GetRequiredService<IEmailQueue>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
@@ -82,6 +84,46 @@ public sealed class IntakeReminderService : BackgroundService
         {
             await repository.SaveChangesAsync(cancellationToken);
             _logger.LogInformation("Sent {Count} intake reminders.", sent);
+        }
+    }
+
+    private async Task ProcessReceiptRemindersAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var quotes = services.GetRequiredService<IFinalQuotesRepository>();
+        var emailQueue = services.GetRequiredService<IEmailQueue>();
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var now = DateTimeOffset.UtcNow;
+        var sent = 0;
+
+        foreach (var quote in await quotes.GetSignedQuotesWithPendingReceiptAsync(cancellationToken))
+        {
+            var receipts = await quotes.GetReceiptsAsync(quote.ClientProjectId, cancellationToken);
+            var hasVerified = receipts.Any(r => r.Status == "verified");
+            if (!ReceiptReminders.ShouldRemind(quote, hasVerified, now)) continue;
+
+            var project = await quotes.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+            var lead = project?.LeadId is null ? null : await quotes.FindLeadAsync(project.LeadId.Value, cancellationToken);
+            if (lead is null || string.IsNullOrWhiteSpace(lead.Email)) continue;
+
+            var link = $"{(configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/')}/firma/{quote.Token}";
+            var html = EmailLayout.Wrap(
+                "Falta registrar tu comprobante de pago",
+                $"""
+                <p>Hola {System.Net.WebUtility.HtmlEncode(lead.Name)},</p>
+                <p>Firmaste la cotización de <strong>{System.Net.WebUtility.HtmlEncode(project?.Name ?? "tu proyecto")}</strong>, pero aún no hemos recibido tu comprobante del anticipo.</p>
+                <p>Si ya hiciste la transferencia, registra tu comprobante para que podamos comenzar.</p>
+                """,
+                "Registrar comprobante", link);
+            await emailQueue.EnqueueAsync(new EmailMessage(lead.Email, $"Recordatorio: comprobante pendiente de {project?.Name ?? "tu proyecto"}", html, "es"), cancellationToken);
+            quote.ReceiptReminderCount++;
+            quote.LastReceiptReminderAt = now;
+            sent++;
+        }
+
+        if (sent > 0)
+        {
+            await quotes.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Sent {Count} receipt reminders.", sent);
         }
     }
 }

@@ -69,6 +69,7 @@ public interface IFinalQuotesRepository
     Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task<string> NextQuoteFolioAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<FinalQuote>> GetSignedQuotesWithPendingReceiptAsync(CancellationToken cancellationToken);
 }
 
 public static class FinalQuotesError

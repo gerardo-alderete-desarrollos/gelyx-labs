@@ -261,6 +261,11 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
 
         var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
         var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        if (lead is not null)
+        {
+            lead.Status = "closed";
+            await _repository.SaveChangesAsync(cancellationToken);
+        }
         if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
         {
             var bankLines = await FinalQuoteText.BankLinesAsync(_settings, cancellationToken);
@@ -518,6 +523,11 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
 
         var receiptProject = await _repository.FindProjectAsync(receipt.ClientProjectId, cancellationToken);
         var lead = receiptProject?.LeadId is null ? null : await _repository.FindLeadAsync(receiptProject.LeadId.Value, cancellationToken);
+        if (lead is not null)
+        {
+            lead.Status = "closed";
+            await _repository.SaveChangesAsync(cancellationToken);
+        }
         if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
         {
             var message = command.Status == "verified"

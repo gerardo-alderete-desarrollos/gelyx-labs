@@ -493,9 +493,19 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("items_json");
 
+                    b.Property<DateTimeOffset?>("LastReceiptReminderAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_receipt_reminder_at");
+
                     b.Property<DateTimeOffset?>("LockedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("locked_at");
+
+                    b.Property<int>("ReceiptReminderCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("receipt_reminder_count");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
