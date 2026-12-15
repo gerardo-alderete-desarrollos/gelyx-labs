@@ -128,7 +128,7 @@ public class PersistenceIntegrationTests : IClassFixture<DatabaseFixture>
         var tables = new[]
         {
             "users", "roles", "refresh_tokens", "modules",
-            "permissions", "role_permissions", "audit_logs", "app_settings"
+            "permissions", "role_permissions", "audit_logs", "app_settings", "catalog_items"
         };
 
         foreach (var table in tables)

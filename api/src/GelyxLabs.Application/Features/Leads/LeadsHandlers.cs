@@ -3,6 +3,7 @@ namespace GelyxLabs.Application.Features.Leads;
 using GelyxLabs.Application.Abstractions.Audit;
 using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
+using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
 using Microsoft.Extensions.Configuration;
@@ -13,17 +14,21 @@ public sealed class CreateLeadHandler : ICommandHandler<CreateLeadCommand, LeadD
     private readonly IAuditLogger _auditLogger;
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
-    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue, IConfiguration configuration)
+    private readonly ICatalogRepository _catalogRepository;
+    public CreateLeadHandler(ILeadsRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue, IConfiguration configuration, ICatalogRepository catalogRepository)
     {
         _repository = repository;
         _auditLogger = auditLogger;
         _emailQueue = emailQueue;
         _configuration = configuration;
+        _catalogRepository = catalogRepository;
     }
     public async Task<Result<LeadDto>> Handle(CreateLeadCommand command, CancellationToken cancellationToken)
     {
         // Prices always come from the server catalog, never from the client payload.
-        var normalizedQuote = QuoteCatalog.Normalize(command.Quote);
+        var normalizedQuote = command.Quote is null
+            ? null
+            : QuoteCatalog.Normalize(command.Quote, await _catalogRepository.GetActiveAsync(cancellationToken));
         var lead = new Lead
         {
             Name = command.Name.Trim(),

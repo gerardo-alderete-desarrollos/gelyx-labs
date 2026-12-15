@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Application.Features.Settings;
+using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Infrastructure.Persistence;
 
 namespace GelyxLabs.Infrastructure.Services;
@@ -53,6 +54,7 @@ public class DatabaseInitializer : IDatabaseInitializer
         }
 
         await SeedSettingsAsync(context, cancellationToken);
+        await SeedCatalogAsync(context, cancellationToken);
         await SeedRolesAsync(scope, cancellationToken);
         await SeedAdminAsync(scope, cancellationToken);
         scope.ServiceProvider.GetRequiredService<IPermissionService>().InvalidateAll();
@@ -84,6 +86,27 @@ public class DatabaseInitializer : IDatabaseInitializer
         foreach (var (key, value, type) in initialSettings.Where(initial => !existingKeys.Contains(initial.Key)))
         {
             context.AppSettings.Add(new AppSetting { Key = key, Value = value, Type = type, UpdatedAt = now });
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task SeedCatalogAsync(AppDbContext context, CancellationToken cancellationToken)
+    {
+        // Seed only an empty catalog: once admins manage it, deleted entries must not come back.
+        if (await context.CatalogItems.AnyAsync(cancellationToken)) return;
+
+        foreach (var item in CatalogDefaults.Items)
+        {
+            context.CatalogItems.Add(new CatalogItem
+            {
+                Kind = item.Kind,
+                Key = item.Key,
+                Name = item.Name,
+                Price = item.Price,
+                IsActive = item.IsActive,
+                SortOrder = item.SortOrder
+            });
         }
 
         await context.SaveChangesAsync(cancellationToken);

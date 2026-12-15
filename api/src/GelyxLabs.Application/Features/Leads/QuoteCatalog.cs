@@ -1,66 +1,43 @@
 namespace GelyxLabs.Application.Features.Leads;
 
+using GelyxLabs.Application.Features.Catalog;
+using GelyxLabs.Domain.Entities;
+
 /// <summary>
 /// Server-side source of truth for the landing cotizador. The client sends its
-/// selection, but prices are always taken from here: the payload is never trusted.
+/// selection, but names and prices are always taken from the catalog in the
+/// database: the payload is never trusted.
 /// </summary>
 public static class QuoteCatalog
 {
     public sealed record Package(string Id, string Name, decimal Price);
+    public sealed record Extra(string Id, string Label, decimal Price);
+    public sealed record SupportPlan(string Id, string Name, decimal Monthly);
 
-    private static readonly Dictionary<string, Package> Packages = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["landing"] = new("landing", "Landing Express", 2990),
-        ["web"] = new("web", "Web Corporativa", 6990),
-        ["ecommerce"] = new("ecommerce", "Tienda en línea", 9990),
-        ["sistema"] = new("sistema", "Software a la medida", 29900)
-    };
-
-    private static readonly Dictionary<string, string> FixedExtras = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["bloques"] = "Landing Negocio (hasta 8 bloques)",
-        ["blog"] = "Blog / sección de noticias",
-        ["seo"] = "SEO inicial + analítica",
-        ["copy"] = "Redacción de textos",
-        ["wa"] = "Chat WhatsApp Pro / automatización",
-        ["catalog"] = "Carga extra de catálogo (+20 prod.)",
-        ["dominio-com"] = "Dominio .com (primer año)",
-        ["dominio-commx"] = "Dominio .com.mx (primer año)",
-        ["logo"] = "Diseño de logo (opcional)"
-    };
-
-    private static readonly Dictionary<string, decimal> FixedExtraPrices = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["bloques"] = 2000,
-        ["blog"] = 1500,
-        ["seo"] = 1200,
-        ["copy"] = 1500,
-        ["wa"] = 1200,
-        ["catalog"] = 2000,
-        ["dominio-com"] = 230,
-        ["dominio-commx"] = 345,
-        ["logo"] = 5000
-    };
-
-    private static readonly Dictionary<string, (string Name, decimal Monthly)> SupportPlans = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["esencial"] = ("Esencial", 490),
-        ["negocio"] = ("Negocio", 890),
-        ["premium"] = ("Premium", 1790)
-    };
+    public const string MonthlySupportKey = "plan-mensual";
+    public const string AnnualSupportKey = "plan-anual";
 
     /// <summary>
     /// Rebuilds the quote with catalog prices. Returns null when there is no
     /// recognizable package (the lead is still captured, only the quote is dropped).
     /// </summary>
-    public static LeadQuoteDto? Normalize(LeadQuoteDto? quote)
+    public static LeadQuoteDto? Normalize(LeadQuoteDto? quote, IEnumerable<CatalogItemDto> catalog)
     {
         if (quote is null || string.IsNullOrWhiteSpace(quote.PackageId)) return null;
-        if (!Packages.TryGetValue(quote.PackageId, out var package)) return null;
 
-        var supportPlan = quote.SupportPlanId is not null && SupportPlans.TryGetValue(quote.SupportPlanId, out var plan)
-            ? (Name: plan.Name, Monthly: plan.Monthly)
-            : ((string Name, decimal Monthly)?)null;
+        var active = catalog.Where(item => item.IsActive).ToArray();
+        var packages = active.Where(item => item.Kind == CatalogKinds.Package)
+            .ToDictionary(item => item.Key, item => new Package(item.Key, item.Name, item.Price), StringComparer.OrdinalIgnoreCase);
+        var catalogExtras = active.Where(item => item.Kind == CatalogKinds.Extra)
+            .ToDictionary(item => item.Key, item => new Extra(item.Key, item.Name, item.Price), StringComparer.OrdinalIgnoreCase);
+        var supportPlans = active.Where(item => item.Kind == CatalogKinds.Support)
+            .ToDictionary(item => item.Key, item => new SupportPlan(item.Key, item.Name, item.Price), StringComparer.OrdinalIgnoreCase);
+
+        if (!packages.TryGetValue(quote.PackageId, out var package)) return null;
+
+        var supportPlan = quote.SupportPlanId is not null && supportPlans.TryGetValue(quote.SupportPlanId, out var plan)
+            ? plan
+            : null;
 
         var extras = new List<QuoteItemDto>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -68,22 +45,22 @@ public static class QuoteCatalog
         {
             var id = extra.Id?.Trim();
             if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) continue;
-            if (FixedExtras.TryGetValue(id, out var label))
+            if (catalogExtras.TryGetValue(id, out var catalogExtra))
             {
-                extras.Add(new QuoteItemDto(id, label, FixedExtraPrices[id]));
+                extras.Add(new QuoteItemDto(id, catalogExtra.Label, catalogExtra.Price));
             }
-            else if (supportPlan is not null && id.Equals("plan-mensual", StringComparison.OrdinalIgnoreCase))
+            else if (supportPlan is not null && id.Equals(MonthlySupportKey, StringComparison.OrdinalIgnoreCase))
             {
-                extras.Add(new QuoteItemDto("plan-mensual", $"Plan mantenimiento mensual ({supportPlan.Value.Name})", supportPlan.Value.Monthly));
+                extras.Add(new QuoteItemDto(MonthlySupportKey, $"Plan mantenimiento mensual ({supportPlan.Name})", supportPlan.Monthly));
             }
-            else if (supportPlan is not null && id.Equals("plan-anual", StringComparison.OrdinalIgnoreCase))
+            else if (supportPlan is not null && id.Equals(AnnualSupportKey, StringComparison.OrdinalIgnoreCase))
             {
-                extras.Add(new QuoteItemDto("plan-anual", $"Plan soporte anual ({supportPlan.Value.Name})", Math.Round(supportPlan.Value.Monthly * 12 * 0.9m)));
+                extras.Add(new QuoteItemDto(AnnualSupportKey, $"Plan soporte anual ({supportPlan.Name})", Math.Round(supportPlan.Monthly * 12 * 0.9m)));
             }
             // Unknown extras are dropped.
         }
 
-        var hasSupport = extras.Any(e => e.Id is "plan-mensual" or "plan-anual");
+        var hasSupport = extras.Any(extra => extra.Id is MonthlySupportKey or AnnualSupportKey);
         var scope = (quote.Scope ?? [])
             .Where(item => !string.IsNullOrWhiteSpace(item))
             .Select(item => item.Trim())
@@ -97,10 +74,10 @@ public static class QuoteCatalog
             package.Price,
             extras,
             scope,
-            hasSupport ? quote.SupportPlanId : null,
+            hasSupport ? supportPlan?.Id : null,
             hasSupport ? supportPlan?.Name : null,
-            extras.Any(e => e.Id == "plan-anual") ? true : null,
-            package.Price + extras.Sum(e => e.Price),
+            extras.Any(extra => extra.Id == AnnualSupportKey) ? true : null,
+            package.Price + extras.Sum(extra => extra.Price),
             "MXN",
             DateTimeOffset.UtcNow);
     }
