@@ -60,7 +60,8 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
     const settings = (await res.json()) as { key: string; value: string }[];
     const next = { ...emptyBank };
     for (const key of bankKeys) {
-      next[key] = settings.find((s) => s.key === `payments.${key}`)?.value ?? "";
+      const raw = settings.find((s) => s.key === `payments.${key}`)?.value ?? "";
+      next[key] = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
     }
     setBank(next);
   }

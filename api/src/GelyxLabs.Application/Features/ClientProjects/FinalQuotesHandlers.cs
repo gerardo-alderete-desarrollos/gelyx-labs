@@ -43,9 +43,21 @@ internal static class FinalQuoteText
         foreach (var (key, label) in fields)
         {
             var value = await settings.GetAsync(key, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(value?.Value) && value.Value != "null") lines.Add($"{label}: {value.Value}");
+            if (!string.IsNullOrWhiteSpace(value?.Value) && value.Value != "null")
+            {
+                lines.Add($"{label}: {DecodeSetting(value.Value)}");
+            }
         }
         return lines;
+    }
+
+    private static string DecodeSetting(string value)
+    {
+        if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
+        {
+            try { return JsonSerializer.Deserialize<string>(value) ?? string.Empty; } catch (JsonException) { }
+        }
+        return value;
     }
 }
 
