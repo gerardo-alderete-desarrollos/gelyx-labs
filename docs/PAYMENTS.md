@@ -9,7 +9,7 @@ Diseño acordado (2026-12-15). Implementado por fases.
   disparo de hitos al cambiar el estado del proyecto, vencidos y recordatorios por correo, y
   plantilla por defecto editable en Settings. El panel de la cotización final administra el plan;
   la página pública de firma y el portal del cliente muestran el plan y permiten registrar el
-  comprobante por hito.
+  comprobante por hito. El dashboard muestra facturado, cobrado, por cobrar y vencido.
 - **Fase 2 y 3 pendientes** (Mercado Pago, CFDI/facturación).
 
 ## Decisiones

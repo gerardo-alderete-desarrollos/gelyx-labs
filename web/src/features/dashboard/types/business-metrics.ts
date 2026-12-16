@@ -11,4 +11,8 @@ export type BusinessMetrics = {
   quotesSent?: number;
   receiptsVerified?: number;
   projectsStarted?: number;
+  invoicedTotal?: number;
+  collectedTotal?: number;
+  pendingTotal?: number;
+  overdueTotal?: number;
 };
