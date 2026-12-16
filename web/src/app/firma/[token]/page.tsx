@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,9 +41,11 @@ const statusText: Record<string, string> = {
 };
 
 export default function FirmaPage() {
+  const t = useTranslations("contract");
   const params = useParams<{ token: string }>();
   const token = params.token;
   const [quote, setQuote] = useState<PublicQuote | null>(null);
+  const contractFrameRef = useRef<HTMLIFrameElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [rfc, setRfc] = useState("");
@@ -132,6 +135,14 @@ export default function FirmaPage() {
       setError((err as Error).message);
     } finally {
       setRejecting(false);
+    }
+  }
+
+  function printContract() {
+    const frame = contractFrameRef.current;
+    if (frame?.contentWindow) {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
     }
   }
 
@@ -233,6 +244,20 @@ export default function FirmaPage() {
             </dl>
             {quote.conditions && <p className="mt-4 whitespace-pre-wrap text-sm text-muted-foreground">{quote.conditions}</p>}
             {quote.documentHash && <p className="mt-4 break-all text-xs text-muted-foreground">Huella del documento (SHA-256): {quote.documentHash}</p>}
+          </div>
+
+          <div className="rounded-2xl border border-border p-6">
+            <h2 className="font-heading text-lg font-semibold">{t("title")}</h2>
+            <p className="text-sm text-muted-foreground">{t("description")}</p>
+            <iframe
+              ref={contractFrameRef}
+              src={`/api/public/quotes/${encodeURIComponent(token)}/contract`}
+              title={t("title")}
+              className="mt-4 h-[640px] w-full rounded-xl border border-border bg-white"
+            />
+            <Button variant="outline" className="mt-3" onClick={printContract}>
+              {t("downloadPdf")}
+            </Button>
           </div>
 
           {quote.milestones.length > 0 && (

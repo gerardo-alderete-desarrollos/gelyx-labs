@@ -636,5 +636,10 @@
   "projects": {
     "metadata": "Proyectos",
     "title": "Proyectos"
+  },
+  "contract": {
+    "title": "Contrato de servicios",
+    "description": "Contrato de prestación de servicios profesionales de desarrollo digital, generado automáticamente a partir de la cotización final.",
+    "downloadPdf": "Descargar PDF"
   }
 }

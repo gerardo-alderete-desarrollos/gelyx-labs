@@ -42,6 +42,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
 
         var quotesGroup = app.MapGroup("public/quotes").WithTags("Public quotes");
         quotesGroup.MapGet("{token}", GetPublicQuoteAsync).AllowAnonymous();
+        quotesGroup.MapGet("{token}/contract", GetPublicContractAsync).AllowAnonymous();
         quotesGroup.MapPost("{token}/sign", SignClientQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/receipt", RegisterReceiptAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/reject", RejectQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
@@ -117,7 +118,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
 
     private static async Task<IResult> SaveFinalQuoteAsync(Guid id, [FromBody] SaveFinalQuoteRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new SaveFinalQuoteCommand(id, request.Items, request.TaxRate, request.DepositAmount, request.Conditions, request.Plan), cancellationToken);
+        var result = await dispatcher.Send(new SaveFinalQuoteCommand(id, request.Items, request.TaxRate, request.DepositAmount, request.Conditions, request.Plan, request.EstimatedDeliveryAt), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -213,6 +214,12 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
     {
         var result = await dispatcher.Send(new GetPublicQuoteQuery(token), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetPublicContractAsync(string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPublicContractQuery(token), cancellationToken);
+        return result.IsSuccess ? Results.Text(result.Value.Html, "text/html; charset=utf-8") : CreateProblemResult(result.Error);
     }
 
     private static async Task<IResult> SignClientQuoteAsync(string token, [FromBody] SignClientQuoteRequest request, HttpContext context, IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -321,7 +328,7 @@ public sealed record UpdateClientProjectStatusRequest(string Status);
 public sealed record ReviewIntakeRequest(bool Approve);
 public sealed record UpdateIntakeItemRequest(string Status);
 public sealed record SaveIntakeItemRequest(string? Value);
-public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions, IReadOnlyList<PaymentPlanItemDto>? Plan = null);
+public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions, IReadOnlyList<PaymentPlanItemDto>? Plan = null, DateTimeOffset? EstimatedDeliveryAt = null);
 public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Email, string? Position, string? Code);
 public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link, Guid? MilestoneId = null);
 public sealed record UpdateMilestoneStatusRequest(string Status, string? Reason = null);

@@ -24,6 +24,7 @@ public static class CatalogDefaults
         new(CatalogKinds.Extra, "dominio-com", "Dominio .com (primer año)", 230, true, 70),
         new(CatalogKinds.Extra, "dominio-commx", "Dominio .com.mx (primer año)", 345, true, 80),
         new(CatalogKinds.Extra, "logo", "Diseño de logo (opcional)", 5000, true, 90),
+        new(CatalogKinds.Extra, "ai-agents", "Integración de agentes de IA", 4900, true, 100),
 
         new(CatalogKinds.Support, "esencial", "Esencial", 490, true, 10),
         new(CatalogKinds.Support, "negocio", "Negocio", 890, true, 20),

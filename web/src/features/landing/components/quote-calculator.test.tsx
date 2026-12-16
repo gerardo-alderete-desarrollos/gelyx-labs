@@ -35,6 +35,18 @@ describe("QuoteCalculator", () => {
     expect(screen.getByText("$5,000")).toBeInTheDocument();
   });
 
+  it("lets the client choose no support plan", () => {
+    render(<QuoteCalculator catalog={{ ...catalog, supportPlans: [{ id: "esencial", name: "Esencial", price: 490 }] }} />);
+
+    expect(screen.queryByRole("checkbox", { name: /Plan mantenimiento mensual/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Esencial/ }));
+    expect(screen.getByRole("checkbox", { name: /Plan mantenimiento mensual/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Sin soporte/ }));
+    expect(screen.queryByRole("checkbox", { name: /Plan mantenimiento mensual/ })).not.toBeInTheDocument();
+  });
+
   it("falls back to the local catalog when the API is not available", () => {
     render(<QuoteCalculator catalog={null} />);
 

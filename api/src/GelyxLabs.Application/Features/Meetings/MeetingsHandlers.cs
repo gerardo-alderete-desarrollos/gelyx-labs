@@ -181,6 +181,8 @@ public sealed class GetPublicInvitationHandler : IQueryHandler<GetPublicInvitati
 
         return Result.Success(new PublicInvitationDto(
             lead?.Name ?? "Cliente",
+            lead?.Email,
+            lead?.Phone,
             type.Key,
             type.Name,
             type.DurationMinutes,
@@ -627,13 +629,15 @@ public sealed class CancelPublicMeetingHandler : ICommandHandler<CancelPublicMee
     private readonly IGoogleCalendar _googleCalendar;
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
+    private readonly INotificationService _notificationService;
 
-    public CancelPublicMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration)
+    public CancelPublicMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration, INotificationService notificationService)
     {
         _repository = repository;
         _googleCalendar = googleCalendar;
         _emailQueue = emailQueue;
         _configuration = configuration;
+        _notificationService = notificationService;
     }
 
     public async Task<Result<PublicMeetingDto>> Handle(CancelPublicMeetingCommand command, CancellationToken cancellationToken)
@@ -661,6 +665,11 @@ public sealed class CancelPublicMeetingHandler : ICommandHandler<CancelPublicMee
             }
         }
         await _repository.SaveChangesAsync(cancellationToken);
+        await _notificationService.NotifyAsync(new NotificationRequest(
+            "meeting.cancelled",
+            new Dictionary<string, object?> { ["name"] = meeting.AttendeeName, ["startsAt"] = meeting.StartsAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture) },
+            "/dashboard/meetings",
+            "meetings.read"), cancellationToken);
         await MeetingEmails.SendCancellationAsync(_emailQueue, _configuration, meeting, cancellationToken);
         await CancelGoogleEventAsync(meeting, cancellationToken);
         var type = await _repository.FindMeetingTypeAsync(meeting.MeetingTypeKey, cancellationToken);
@@ -689,13 +698,15 @@ public sealed class ReschedulePublicMeetingHandler : ICommandHandler<RescheduleP
     private readonly IGoogleCalendar _googleCalendar;
     private readonly IEmailQueue _emailQueue;
     private readonly IConfiguration _configuration;
+    private readonly INotificationService _notificationService;
 
-    public ReschedulePublicMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration)
+    public ReschedulePublicMeetingHandler(IMeetingsRepository repository, IGoogleCalendar googleCalendar, IEmailQueue emailQueue, IConfiguration configuration, INotificationService notificationService)
     {
         _repository = repository;
         _googleCalendar = googleCalendar;
         _emailQueue = emailQueue;
         _configuration = configuration;
+        _notificationService = notificationService;
     }
 
     public async Task<Result<PublicMeetingDto>> Handle(ReschedulePublicMeetingCommand command, CancellationToken cancellationToken)
@@ -707,6 +718,12 @@ public sealed class ReschedulePublicMeetingHandler : ICommandHandler<RescheduleP
 
         var result = await MeetingRescheduler.ApplyAsync(_repository, _googleCalendar, _emailQueue, _configuration, meeting, command.StartsAt, cancellationToken);
         if (result.IsFailure) return Result.Failure<PublicMeetingDto>(result.Error);
+
+        await _notificationService.NotifyAsync(new NotificationRequest(
+            "meeting.rescheduled",
+            new Dictionary<string, object?> { ["name"] = meeting.AttendeeName, ["startsAt"] = meeting.StartsAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture) },
+            "/dashboard/meetings",
+            "meetings.read"), cancellationToken);
 
         var typeName = result.Value!.Type?.Name ?? meeting.MeetingTypeKey;
         return Result.Success(new PublicMeetingDto(typeName, meeting.StartsAt, meeting.DurationMinutes, meeting.Status,

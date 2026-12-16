@@ -8,6 +8,7 @@ using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Application.Abstractions.Settings;
+using GelyxLabs.Application.Features.Leads;
 using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Errors;
@@ -147,6 +148,7 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
         quote.Total = subtotal + tax;
         quote.DepositAmount = Math.Round(command.DepositAmount, 2);
         quote.Conditions = command.Conditions?.Trim();
+        quote.EstimatedDeliveryAt = command.EstimatedDeliveryAt;
         quote.DocumentHash = FinalQuoteText.DocumentHash(quote);
 
         var plan = command.Plan is { Count: > 0 }
@@ -192,7 +194,7 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
         return new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             quote.CreatedAt, quote.SentAt, signatures.Select(MapSignature).ToArray(),
-            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio);
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio, quote.EstimatedDeliveryAt);
     }
 
     internal static QuoteSignatureDto MapSignature(QuoteSignature signature) =>
@@ -254,7 +256,7 @@ public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteComman
         return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio));
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio, quote.EstimatedDeliveryAt));
     }
 }
 
@@ -340,7 +342,7 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
         return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             quote.CreatedAt, quote.SentAt, (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio));
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio, quote.EstimatedDeliveryAt));
     }
 }
 
@@ -361,7 +363,7 @@ public sealed class GetFinalQuotesHandler : IQueryHandler<GetFinalQuotesQuery, I
             result.Add(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
                 quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
                 quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-                milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio));
+                milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio, quote.EstimatedDeliveryAt));
         }
         return Result.Success<IReadOnlyList<FinalQuoteDto>>(result);
     }
@@ -406,6 +408,43 @@ public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, P
             milestones.Select(FinalQuoteText.MapMilestone).ToArray(),
             quote.Status == FinalQuoteStatuses.Sent,
             quote.RejectionReason));
+    }
+}
+
+public sealed class GetPublicContractHandler : IQueryHandler<GetPublicContractQuery, PublicContractDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+
+    public GetPublicContractHandler(IFinalQuotesRepository repository)
+    {
+        _repository = repository;
+    }
+
+    public async Task<Result<PublicContractDto>> Handle(GetPublicContractQuery query, CancellationToken cancellationToken)
+    {
+        var quote = await _repository.FindFinalQuoteByTokenAsync(query.Token, cancellationToken);
+        if (quote is null) return Result.Failure<PublicContractDto>(FinalQuotesError.QuoteNotFound);
+        if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<PublicContractDto>(FinalQuotesError.TokenExpired);
+        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        var leadQuote = lead is null ? null : QuoteTemplateBuilder.ParseQuote(lead.QuoteJson);
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
+        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var clientRfc = signatures.FirstOrDefault(s => s.SignerType == "client")?.SignerRfc;
+        var data = new ContractData(
+            Quote: quote,
+            Milestones: milestones,
+            LeadQuote: leadQuote,
+            ClientName: lead?.Name ?? project?.Name ?? "Cliente",
+            ClientRfc: clientRfc,
+            ClientCompany: lead?.Company,
+            ClientEmail: lead?.Email,
+            SupportPlanName: leadQuote?.SupportPlanName ?? project?.SupportPlanName,
+            AnnualSupport: leadQuote?.AnnualSupport ?? false,
+            CompanyRfc: null,
+            ContactEmail: ContractText.CompanyEmail,
+            GeneratedAt: DateTimeOffset.UtcNow);
+        return Result.Success(new PublicContractDto(ContractText.Build(data)));
     }
 }
 

@@ -45,6 +45,8 @@ public sealed record DaySlotsDto(DateOnly Date, IReadOnlyList<SlotDto> Slots);
 
 public sealed record PublicInvitationDto(
     string LeadName,
+    string? LeadEmail,
+    string? LeadPhone,
     string MeetingTypeKey,
     string MeetingTypeName,
     int DurationMinutes,

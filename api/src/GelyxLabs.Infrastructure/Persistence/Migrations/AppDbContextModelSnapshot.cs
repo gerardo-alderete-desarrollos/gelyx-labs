@@ -568,6 +568,10 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("document_hash");
 
+                    b.Property<DateTimeOffset?>("EstimatedDeliveryAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("estimated_delivery_at");
+
                     b.Property<string>("Folio")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
