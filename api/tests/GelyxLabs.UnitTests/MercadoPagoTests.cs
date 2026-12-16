@@ -47,7 +47,7 @@ public sealed class MercadoPagoWebhookTests
         repository.GetReceiptsAsync(milestone.ClientProjectId, Arg.Any<CancellationToken>()).Returns([]);
         var notifications = Substitute.For<INotificationService>();
 
-        var handler = new ProcessMercadoPagoPaymentHandler(provider, repository, notifications, Substitute.For<IAuditLogger>());
+        var handler = new ProcessMercadoPagoPaymentHandler(provider, repository, Substitute.For<IProjectStatusAutomation>(), notifications, Substitute.For<IAuditLogger>());
         var result = await handler.Handle(new ProcessMercadoPagoPaymentCommand("pay-1"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -71,7 +71,7 @@ public sealed class MercadoPagoWebhookTests
             .Returns(new PaymentInfo("pay-2", "pending", Guid.NewGuid().ToString(), 580m));
 
         var handler = new ProcessMercadoPagoPaymentHandler(provider, Substitute.For<IFinalQuotesRepository>(),
-            Substitute.For<INotificationService>(), Substitute.For<IAuditLogger>());
+            Substitute.For<IProjectStatusAutomation>(), Substitute.For<INotificationService>(), Substitute.For<IAuditLogger>());
         var result = await handler.Handle(new ProcessMercadoPagoPaymentCommand("pay-2"), CancellationToken.None);
 
         Assert.False(result.Value);
@@ -90,7 +90,7 @@ public sealed class MercadoPagoWebhookTests
             .Returns([new PaymentReceipt { MilestoneId = milestone.Id, Reference = "pay-3" }]);
 
         var handler = new ProcessMercadoPagoPaymentHandler(provider, repository,
-            Substitute.For<INotificationService>(), Substitute.For<IAuditLogger>());
+            Substitute.For<IProjectStatusAutomation>(), Substitute.For<INotificationService>(), Substitute.For<IAuditLogger>());
         var result = await handler.Handle(new ProcessMercadoPagoPaymentCommand("pay-3"), CancellationToken.None);
 
         Assert.False(result.Value);

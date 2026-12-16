@@ -11,7 +11,7 @@ public class ClientProject
     /// <summary>Business folio, e.g. GLX-P-2026-0001.</summary>
     public string? Folio { get; set; }
 
-    /// <summary>quoted | accepted | intake | in_development | first_review | delivery | done | support</summary>
+    /// <summary>quoted | accepted | intake | in_development | first_review | delivery | done | support | no_support</summary>
     public string Status { get; set; } = "quoted";
 
     public string? SupportPlanName { get; set; }
@@ -19,6 +19,9 @@ public class ClientProject
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>When the project reached "done"; the 90-day warranty runs from here.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
 }
 
 public class ProjectIntake

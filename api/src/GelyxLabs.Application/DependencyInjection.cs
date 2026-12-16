@@ -27,6 +27,7 @@ public static class DependencyInjection
             .AddClasses(classes => classes.AssignableTo(typeof(IModuleDefinition)))
             .As<IModuleDefinition>()
             .WithTransientLifetime());
+        services.AddScoped<Features.ClientProjects.IProjectStatusAutomation, Features.ClientProjects.ProjectStatusAutomation>();
         return services;
     }
 }

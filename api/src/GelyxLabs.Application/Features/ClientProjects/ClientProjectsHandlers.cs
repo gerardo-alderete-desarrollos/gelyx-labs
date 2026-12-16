@@ -151,6 +151,7 @@ public sealed class UpdateClientProjectStatusHandler : ICommandHandler<UpdateCli
         if (project is null) return Result.Failure<ClientProjectDto>(ClientProjectsError.ProjectNotFound);
         project.Status = command.Status;
         if (command.Status != "quoted" && project.StartedAt is null) project.StartedAt = DateTimeOffset.UtcNow;
+        if (command.Status == "done") project.CompletedAt ??= DateTimeOffset.UtcNow;
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("client_project.updated", "client_project", project.Id.ToString(),
             new Dictionary<string, object?> { ["projectId"] = project.Id, ["status"] = project.Status }, cancellationToken);
@@ -190,12 +191,14 @@ public sealed class UpdateClientProjectStatusHandler : ICommandHandler<UpdateCli
 public sealed class ReviewIntakeHandler : ICommandHandler<ReviewIntakeCommand, ClientProjectDto>
 {
     private readonly IClientProjectsRepository _repository;
+    private readonly IProjectStatusAutomation _automation;
     private readonly IAuditLogger _auditLogger;
     private readonly IConfiguration _configuration;
 
-    public ReviewIntakeHandler(IClientProjectsRepository repository, IAuditLogger auditLogger, IConfiguration configuration)
+    public ReviewIntakeHandler(IClientProjectsRepository repository, IProjectStatusAutomation automation, IAuditLogger auditLogger, IConfiguration configuration)
     {
         _repository = repository;
+        _automation = automation;
         _auditLogger = auditLogger;
         _configuration = configuration;
     }
@@ -211,6 +214,8 @@ public sealed class ReviewIntakeHandler : ICommandHandler<ReviewIntakeCommand, C
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("intake.reviewed", "project_intake", intake.Id.ToString(),
             new Dictionary<string, object?> { ["intakeId"] = intake.Id, ["approved"] = command.Approve }, cancellationToken);
+        if (command.Approve)
+            await _automation.AdvanceAsync(project.Id, "intake_approved", cancellationToken);
 
         var items = await _repository.GetIntakeItemsAsync(intake.Id, cancellationToken);
         var (total, done) = IntakeTemplate.Progress(items);

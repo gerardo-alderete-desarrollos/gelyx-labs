@@ -266,8 +266,9 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
     private readonly IAppSettingsService _settings;
     private readonly IAuditLogger _auditLogger;
     private readonly IConfiguration _configuration;
+    private readonly IProjectStatusAutomation _automation;
 
-    public SignFinalQuoteHandler(IFinalQuotesRepository repository, ICurrentUserService currentUser, IEmailQueue emailQueue, IAppSettingsService settings, IAuditLogger auditLogger, IConfiguration configuration)
+    public SignFinalQuoteHandler(IFinalQuotesRepository repository, ICurrentUserService currentUser, IEmailQueue emailQueue, IAppSettingsService settings, IAuditLogger auditLogger, IConfiguration configuration, IProjectStatusAutomation automation)
     {
         _repository = repository;
         _currentUser = currentUser;
@@ -275,6 +276,7 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
         _settings = settings;
         _auditLogger = auditLogger;
         _configuration = configuration;
+        _automation = automation;
     }
 
     public async Task<Result<FinalQuoteDto>> Handle(SignFinalQuoteCommand command, CancellationToken cancellationToken)
@@ -314,6 +316,7 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
             lead.Status = "closed";
             await _repository.SaveChangesAsync(cancellationToken);
         }
+        await _automation.AdvanceAsync(quote.ClientProjectId, "quote_signed", cancellationToken);
         if (lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
         {
             var bankLines = await FinalQuoteText.BankLinesAsync(_settings, cancellationToken);
@@ -596,12 +599,14 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
     private readonly IFinalQuotesRepository _repository;
     private readonly IAuditLogger _auditLogger;
     private readonly IEmailQueue _emailQueue;
+    private readonly IProjectStatusAutomation _automation;
 
-    public VerifyReceiptHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue)
+    public VerifyReceiptHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger, IEmailQueue emailQueue, IProjectStatusAutomation automation)
     {
         _repository = repository;
         _auditLogger = auditLogger;
         _emailQueue = emailQueue;
+        _automation = automation;
     }
 
     public async Task<Result<ReceiptDto>> Handle(VerifyReceiptCommand command, CancellationToken cancellationToken)
@@ -613,12 +618,6 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
         receipt.VerifiedAt = DateTimeOffset.UtcNow;
         if (command.Status == "verified")
         {
-            var project = await _repository.FindProjectAsync(receipt.ClientProjectId, cancellationToken);
-            if (project is not null && project.Status is "quoted" or "accepted" or "intake")
-            {
-                project.Status = "in_development";
-                project.StartedAt ??= DateTimeOffset.UtcNow;
-            }
             if (receipt.MilestoneId is not null)
             {
                 var milestone = await _repository.FindMilestoneAsync(receipt.MilestoneId.Value, cancellationToken);
@@ -638,6 +637,8 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("payment_receipt.reviewed", "payment_receipt", receipt.Id.ToString(),
             new Dictionary<string, object?> { ["receiptId"] = receipt.Id, ["status"] = receipt.Status }, cancellationToken);
+        if (command.Status == "verified")
+            await _automation.AdvanceAsync(receipt.ClientProjectId, "receipt_verified", cancellationToken);
 
         var receiptProject = await _repository.FindProjectAsync(receipt.ClientProjectId, cancellationToken);
         var lead = receiptProject?.LeadId is null ? null : await _repository.FindLeadAsync(receiptProject.LeadId.Value, cancellationToken);
@@ -782,11 +783,13 @@ public sealed class GetMilestonesHandler : IQueryHandler<GetMilestonesQuery, IRe
 public sealed class UpdateMilestoneStatusHandler : ICommandHandler<UpdateMilestoneStatusCommand, PaymentMilestoneDto>
 {
     private readonly IFinalQuotesRepository _repository;
+    private readonly IProjectStatusAutomation _automation;
     private readonly IAuditLogger _auditLogger;
 
-    public UpdateMilestoneStatusHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger)
+    public UpdateMilestoneStatusHandler(IFinalQuotesRepository repository, IProjectStatusAutomation automation, IAuditLogger auditLogger)
     {
         _repository = repository;
+        _automation = automation;
         _auditLogger = auditLogger;
     }
 
@@ -802,6 +805,8 @@ public sealed class UpdateMilestoneStatusHandler : ICommandHandler<UpdateMilesto
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("payment_milestone.updated", "payment_milestone", milestone.Id.ToString(),
             new Dictionary<string, object?> { ["milestoneId"] = milestone.Id, ["status"] = milestone.Status }, cancellationToken);
+        if (command.Status == "paid")
+            await _automation.AdvanceAsync(milestone.ClientProjectId, "milestone_paid", cancellationToken);
         return Result.Success(FinalQuoteText.MapMilestone(milestone));
     }
 }

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 import { FinalQuotePanel } from "./final-quote-panel";
 import { NpsPanel } from "./nps-panel";
+import { ProjectNextStep, ProjectStatusStepper, projectStatusLabels } from "./project-status-stepper";
 
 type Lead = { id: string; name: string; email: string };
 type IntakeItem = { id: string; category: string; label: string; value: string | null; status: string; isRequired: boolean };
@@ -13,10 +14,7 @@ type Intake = { id: string; token: string; status: string; intakeUrl: string; re
 type Project = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; intake: Intake | null; folio?: string | null };
 type Summary = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; requiredTotal: number; requiredDone: number; intakeStatus: string; folio?: string | null };
 
-const projectStatuses: Record<string, string> = {
-  quoted: "Cotizado", accepted: "Aceptado", intake: "Insumos", in_development: "En desarrollo",
-  first_review: "Primera revisión", delivery: "Entrega", done: "Terminado", support: "Soporte",
-};
+const projectStatuses = projectStatusLabels;
 const intakeStatuses: Record<string, string> = { pending: "Pendiente", in_progress: "En progreso", submitted: "Enviado", approved: "Aprobado", none: "Sin insumos" };
 const itemStatuses: Record<string, string> = { pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" };
 
@@ -206,6 +204,8 @@ export function ClientProjectsPage() {
             </div>
             <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>Cerrar</Button>
           </div>
+          <ProjectStatusStepper status={selected.status} />
+          <ProjectNextStep status={selected.status} onAction={(status) => void changeStatus(status)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => sendNps(selected.id)}>Enviar encuesta NPS</Button>
             <Button size="sm" variant="outline" onClick={() => invitePortalUser(selected.id)}>Crear acceso del cliente</Button>

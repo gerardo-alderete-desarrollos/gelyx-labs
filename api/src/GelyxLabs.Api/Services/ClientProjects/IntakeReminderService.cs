@@ -55,6 +55,7 @@ public sealed class IntakeReminderService : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         await ProcessReceiptRemindersAsync(scope.ServiceProvider, cancellationToken);
         await ProcessMilestoneRemindersAsync(scope.ServiceProvider, cancellationToken);
+        await ProcessSupportLifecycleAsync(scope.ServiceProvider, cancellationToken);
         var repository = scope.ServiceProvider.GetRequiredService<IClientProjectsRepository>();
         var emailQueue = scope.ServiceProvider.GetRequiredService<IEmailQueue>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
@@ -188,6 +189,36 @@ public sealed class IntakeReminderService : BackgroundService
         {
             await quotes.SaveChangesAsync(cancellationToken);
             if (sent > 0) _logger.LogInformation("Sent {Count} milestone reminders.", sent);
+        }
+    }
+
+    private async Task ProcessSupportLifecycleAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var repository = services.GetRequiredService<IClientProjectsRepository>();
+        var auditLogger = services.GetRequiredService<GelyxLabs.Application.Abstractions.Audit.IAuditLogger>();
+        var now = DateTimeOffset.UtcNow;
+        var projects = await repository.GetProjectsForLifecycleAsync(now.AddDays(-ProjectWorkflow.WarrantyDays), cancellationToken);
+        var changed = 0;
+        foreach (var project in projects)
+        {
+            var from = project.Status;
+            if (from == "done")
+            {
+                project.Status = "support";
+            }
+            else if (ProjectWorkflow.WarrantyExpired(project.CompletedAt, now) && string.IsNullOrWhiteSpace(project.SupportPlanName))
+            {
+                project.Status = "no_support";
+            }
+            if (project.Status == from) continue;
+            changed++;
+            await auditLogger.LogAsync("client_project.status_automated", "client_project", project.Id.ToString(),
+                new Dictionary<string, object?> { ["from"] = from, ["to"] = project.Status, ["reason"] = "support_lifecycle" }, cancellationToken);
+        }
+        if (changed > 0)
+        {
+            await repository.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Applied {Count} support lifecycle changes.", changed);
         }
     }
 }
