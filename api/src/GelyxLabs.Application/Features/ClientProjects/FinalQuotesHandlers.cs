@@ -526,7 +526,7 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
         if (quote is null) return Result.Failure<ReceiptDto>(FinalQuotesError.QuoteNotFound);
         if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<ReceiptDto>(FinalQuotesError.TokenExpired);
         if (quote.Status != FinalQuoteStatuses.SignedBoth)
-            return Result.Failure<ReceiptDto>(new Error("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt."));
+            return Result.Failure<ReceiptDto>(FinalQuotesError.NotSigned);
 
         if (command.Amount <= 0) return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidAmount);
 

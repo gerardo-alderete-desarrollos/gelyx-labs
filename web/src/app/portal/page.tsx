@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiFetch } from "@/lib/api/client";
 import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/cookies";
+import { PortalPaymentPlan, type PortalMilestone } from "@/features/portal/components/portal-payment-plan";
 
 type PortalProject = {
   id: string;
@@ -16,6 +17,7 @@ type PortalProject = {
   quoteTotal: number | null;
   quoteStatus: string | null;
   npsStatus: string | null;
+  milestones: PortalMilestone[];
 };
 
 type PortalMe = { name: string; email: string; projects: PortalProject[] };
@@ -87,6 +89,8 @@ export default async function PortalPage() {
               <span className="text-muted-foreground">Sin documentos pendientes.</span>
             )}
           </div>
+
+          <PortalPaymentPlan projectId={project.id} milestones={project.milestones ?? []} canPay={project.quoteStatus === "signed_both" && Boolean(project.quoteToken)} />
         </article>
       ))}
     </div>
