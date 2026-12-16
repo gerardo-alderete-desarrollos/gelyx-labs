@@ -27,7 +27,9 @@ public sealed class FinalQuotesTests
         FinalQuote? saved = null;
         await repository.AddFinalQuoteAsync(Arg.Do<FinalQuote>(q => saved = q), Arg.Any<CancellationToken>());
 
-        var handler = new SaveFinalQuoteHandler(repository, Substitute.For<IAuditLogger>());
+        var settings = Substitute.For<IAppSettingsService>();
+        settings.GetAsync("payments.planTemplate", Arg.Any<CancellationToken>()).Returns(new AppSettingValue("payments.planTemplate", "[]", "string", DateTimeOffset.UtcNow, null));
+        var handler = new SaveFinalQuoteHandler(repository, Substitute.For<IAuditLogger>(), settings);
         var result = await handler.Handle(new SaveFinalQuoteCommand(project.Id,
             [new FinalQuoteItemDto("Landing", 1, 5000), new FinalQuoteItemDto("SEO", 2, 500)],
             16, 3000, "50/30/20"), CancellationToken.None);
@@ -42,12 +44,15 @@ public sealed class FinalQuotesTests
         Assert.Equal("draft", saved.Status);
         Assert.False(string.IsNullOrWhiteSpace(saved.DocumentHash));
         Assert.Equal(64, saved.DocumentHash!.Length);
+        await repository.Received(1).AddMilestonesAsync(Arg.Is<IEnumerable<PaymentMilestone>>(m => m.Count() == 3 && m.Sum(x => x.Amount) == 6960m), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task SaveFinalQuote_RequiresItems()
     {
-        var handler = new SaveFinalQuoteHandler(Substitute.For<IFinalQuotesRepository>(), Substitute.For<IAuditLogger>());
+        var settings = Substitute.For<IAppSettingsService>();
+        settings.GetAsync("payments.planTemplate", Arg.Any<CancellationToken>()).Returns(new AppSettingValue("payments.planTemplate", "[]", "string", DateTimeOffset.UtcNow, null));
+        var handler = new SaveFinalQuoteHandler(Substitute.For<IFinalQuotesRepository>(), Substitute.For<IAuditLogger>(), settings);
         var result = await handler.Handle(new SaveFinalQuoteCommand(Guid.NewGuid(), [], 16, 0, null), CancellationToken.None);
         Assert.True(result.IsFailure);
         Assert.Equal("final_quote_empty", result.Error.Code);
@@ -127,6 +132,105 @@ public sealed class FinalQuotesTests
         Assert.True(result.IsSuccess);
         Assert.Equal("verified", receipt.Status);
         Assert.Equal("in_development", project.Status);
+    }
+
+    [Fact]
+    public async Task VerifyReceipt_MarksLinkedMilestonePaid()
+    {
+        var repository = Substitute.For<IFinalQuotesRepository>();
+        var milestone = new PaymentMilestone { Status = "submitted" };
+        var receipt = new PaymentReceipt { Amount = 3000, MilestoneId = milestone.Id };
+        var project = new ClientProject { Status = "in_development" };
+        receipt.ClientProjectId = project.Id;
+        repository.FindReceiptAsync(receipt.Id, Arg.Any<CancellationToken>()).Returns(receipt);
+        repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
+        repository.FindMilestoneAsync(milestone.Id, Arg.Any<CancellationToken>()).Returns(milestone);
+
+        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>(), Substitute.For<IEmailQueue>());
+        var result = await handler.Handle(new VerifyReceiptCommand(receipt.Id, "verified"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("paid", milestone.Status);
+        Assert.NotNull(milestone.PaidAt);
+    }
+
+    [Fact]
+    public async Task SaveFinalQuote_RejectsPlanChangeWhenMilestonesHaveReceipts()
+    {
+        var repository = Substitute.For<IFinalQuotesRepository>();
+        var project = new ClientProject { Name = "Acme" };
+        var quote = new FinalQuote { ClientProjectId = project.Id, Status = FinalQuoteStatuses.Draft, Version = 1 };
+        var milestone = new PaymentMilestone { ClientProjectId = project.Id, FinalQuoteId = quote.Id, Concept = "Anticipo", Percentage = 50, Amount = 580, TriggerType = "manual", Status = "paid" };
+        repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
+        repository.GetFinalQuotesAsync(project.Id, Arg.Any<CancellationToken>()).Returns([quote]);
+        repository.GetMilestonesByQuoteAsync(quote.Id, Arg.Any<CancellationToken>()).Returns([milestone]);
+        repository.GetReceiptsAsync(project.Id, Arg.Any<CancellationToken>()).Returns([new PaymentReceipt { ClientProjectId = project.Id, MilestoneId = milestone.Id, Amount = 580 }]);
+        var settings = Substitute.For<IAppSettingsService>();
+        settings.GetAsync("payments.planTemplate", Arg.Any<CancellationToken>()).Returns(new AppSettingValue("payments.planTemplate", "[]", "string", DateTimeOffset.UtcNow, null));
+
+        var handler = new SaveFinalQuoteHandler(repository, Substitute.For<IAuditLogger>(), settings);
+        var result = await handler.Handle(new SaveFinalQuoteCommand(project.Id,
+            [new FinalQuoteItemDto("Landing", 1, 1000)],
+            16, 0, null, [new PaymentPlanItemDto("Anticipo", 100, "manual", null, null)]), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("payment_plan_locked", result.Error.Code);
+        await repository.DidNotReceive().RemoveMilestonesAsync(Arg.Any<IEnumerable<PaymentMilestone>>(), Arg.Any<CancellationToken>());
+        await repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProjectStatusChange_TriggersMilestonesDue()
+    {
+        var repository = Substitute.For<IClientProjectsRepository>();
+        var finalQuotes = Substitute.For<IFinalQuotesRepository>();
+        var project = new ClientProject { Status = "accepted" };
+        repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
+        var milestone = new PaymentMilestone { ClientProjectId = project.Id, TriggerType = "status", TriggerStatus = "first_review", Status = "pending" };
+        finalQuotes.GetMilestonesForUpdateAsync(project.Id, Arg.Any<CancellationToken>()).Returns([milestone]);
+
+        var handler = new UpdateClientProjectStatusHandler(repository, finalQuotes, Substitute.For<IAuditLogger>(), Configuration);
+        var result = await handler.Handle(new UpdateClientProjectStatusCommand(project.Id, "first_review"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("first_review", project.Status);
+        Assert.Equal("due", milestone.Status);
+        Assert.NotNull(milestone.DueAt);
+        await finalQuotes.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateMilestoneStatus_ValidatesStatusAndSetsPaidAt()
+    {
+        var repository = Substitute.For<IFinalQuotesRepository>();
+        var milestone = new PaymentMilestone { Status = "due" };
+        repository.FindMilestoneAsync(milestone.Id, Arg.Any<CancellationToken>()).Returns(milestone);
+        var handler = new UpdateMilestoneStatusHandler(repository, Substitute.For<IAuditLogger>());
+
+        var invalid = await handler.Handle(new UpdateMilestoneStatusCommand(milestone.Id, "bogus"), CancellationToken.None);
+        Assert.True(invalid.IsFailure);
+        Assert.Equal("invalid_status", invalid.Error.Code);
+
+        var paid = await handler.Handle(new UpdateMilestoneStatusCommand(milestone.Id, "paid"), CancellationToken.None);
+        Assert.True(paid.IsSuccess);
+        Assert.Equal("paid", milestone.Status);
+        Assert.NotNull(milestone.PaidAt);
+    }
+
+    [Fact]
+    public async Task RegisterReceipt_RejectsMilestoneFromAnotherProject()
+    {
+        var repository = Substitute.For<IFinalQuotesRepository>();
+        var quote = new FinalQuote { Status = FinalQuoteStatuses.SignedBoth, Token = "tok" };
+        var milestone = new PaymentMilestone { ClientProjectId = Guid.NewGuid() };
+        repository.FindFinalQuoteByTokenAsync("tok", Arg.Any<CancellationToken>()).Returns(quote);
+        repository.FindMilestoneAsync(milestone.Id, Arg.Any<CancellationToken>()).Returns(milestone);
+        var handler = new RegisterReceiptHandler(repository, Substitute.For<IEmailQueue>(), Configuration, Substitute.For<INotificationService>());
+
+        var result = await handler.Handle(new RegisterReceiptCommand("tok", 100, null, null, milestone.Id), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("payment_milestone_not_found", result.Error.Code);
     }
 }
 

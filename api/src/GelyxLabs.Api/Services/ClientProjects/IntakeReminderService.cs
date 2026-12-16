@@ -53,6 +53,7 @@ public sealed class IntakeReminderService : BackgroundService
     {
         using var scope = _scopeFactory.CreateScope();
         await ProcessReceiptRemindersAsync(scope.ServiceProvider, cancellationToken);
+        await ProcessMilestoneRemindersAsync(scope.ServiceProvider, cancellationToken);
         var repository = scope.ServiceProvider.GetRequiredService<IClientProjectsRepository>();
         var emailQueue = scope.ServiceProvider.GetRequiredService<IEmailQueue>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
@@ -124,6 +125,50 @@ public sealed class IntakeReminderService : BackgroundService
         {
             await quotes.SaveChangesAsync(cancellationToken);
             _logger.LogInformation("Sent {Count} receipt reminders.", sent);
+        }
+    }
+
+    private async Task ProcessMilestoneRemindersAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var quotes = services.GetRequiredService<IFinalQuotesRepository>();
+        var emailQueue = services.GetRequiredService<IEmailQueue>();
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var now = DateTimeOffset.UtcNow;
+        var sent = 0;
+
+        var milestones = await quotes.GetMilestonesDueAsync(now, cancellationToken);
+        foreach (var milestone in milestones)
+        {
+            if (MilestoneReminders.IsOverdue(milestone, now)) milestone.Status = "overdue";
+            if (!MilestoneReminders.ShouldRemind(milestone, now)) continue;
+
+            var project = await quotes.FindProjectAsync(milestone.ClientProjectId, cancellationToken);
+            var lead = project?.LeadId is null ? null : await quotes.FindLeadAsync(project.LeadId.Value, cancellationToken);
+            if (lead is null || string.IsNullOrWhiteSpace(lead.Email)) continue;
+
+            var baseUrl = (configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
+            var quote = milestone.FinalQuoteId is null
+                ? null
+                : (await quotes.GetFinalQuotesAsync(milestone.ClientProjectId, cancellationToken)).FirstOrDefault(q => q.Id == milestone.FinalQuoteId);
+            var link = quote is null ? baseUrl : $"{baseUrl}/firma/{quote.Token}";
+            var html = EmailLayout.Wrap(
+                "Hito de pago pendiente",
+                $"""
+                <p>Hola {System.Net.WebUtility.HtmlEncode(lead.Name)},</p>
+                <p>El hito <strong>{System.Net.WebUtility.HtmlEncode(milestone.Concept)}</strong> por <strong>${milestone.Amount:N2}</strong> de <strong>{System.Net.WebUtility.HtmlEncode(project?.Name ?? "tu proyecto")}</strong> está pendiente de pago.</p>
+                <p>Puedes consultar el plan de pagos y registrar tu comprobante en el siguiente enlace.</p>
+                """,
+                "Ver plan de pagos", link);
+            await emailQueue.EnqueueAsync(new EmailMessage(lead.Email, $"Pago pendiente: {milestone.Concept} - {project?.Name ?? "tu proyecto"}", html, "es"), cancellationToken);
+            milestone.ReminderCount++;
+            milestone.LastReminderAt = now;
+            sent++;
+        }
+
+        if (milestones.Count > 0)
+        {
+            await quotes.SaveChangesAsync(cancellationToken);
+            if (sent > 0) _logger.LogInformation("Sent {Count} milestone reminders.", sent);
         }
     }
 }

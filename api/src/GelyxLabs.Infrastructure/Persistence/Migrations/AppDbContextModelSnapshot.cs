@@ -1372,6 +1372,91 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("nps_surveys", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.PaymentMilestone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("ClientProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_project_id");
+
+                    b.Property<string>("Concept")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("concept");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<Guid?>("FinalQuoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("final_quote_id");
+
+                    b.Property<DateTimeOffset?>("LastReminderAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_reminder_at");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<decimal>("Percentage")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("percentage");
+
+                    b.Property<int>("ReminderCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("reminder_count");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TriggerStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("trigger_status");
+
+                    b.Property<string>("TriggerType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("trigger_type");
+
+                    b.Property<string>("WaivedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("waived_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_milestones");
+
+                    b.HasIndex("ClientProjectId")
+                        .HasDatabaseName("ix_payment_milestones_client_project_id");
+
+                    b.HasIndex("FinalQuoteId")
+                        .HasDatabaseName("ix_payment_milestones_final_quote_id");
+
+                    b.ToTable("payment_milestones", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.PaymentReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1397,6 +1482,10 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("link");
 
+                    b.Property<Guid?>("MilestoneId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("milestone_id");
+
                     b.Property<DateTimeOffset>("ReceivedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("received_at");
@@ -1421,6 +1510,9 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ClientProjectId")
                         .HasDatabaseName("ix_payment_receipts_client_project_id");
+
+                    b.HasIndex("MilestoneId")
+                        .HasDatabaseName("ix_payment_receipts_milestone_id");
 
                     b.ToTable("payment_receipts", "public");
                 });

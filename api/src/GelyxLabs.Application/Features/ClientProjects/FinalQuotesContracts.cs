@@ -5,17 +5,20 @@ using GelyxLabs.Domain.Entities;
 using GelyxLabs.Domain.Errors;
 
 public sealed record FinalQuoteItemDto(string Concept, int Quantity, decimal UnitPrice);
+public sealed record PaymentMilestoneDto(Guid Id, string Concept, decimal Percentage, decimal Amount, string TriggerType, string? TriggerStatus, DateTimeOffset? DueAt, string Status, DateTimeOffset? PaidAt, int SortOrder);
 
-public sealed record SaveFinalQuoteCommand(Guid ClientProjectId, IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions) : ICommand<FinalQuoteDto>;
+public sealed record SaveFinalQuoteCommand(Guid ClientProjectId, IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions, IReadOnlyList<PaymentPlanItemDto>? Plan = null) : ICommand<FinalQuoteDto>;
 public sealed record SendFinalQuoteCommand(Guid QuoteId) : ICommand<FinalQuoteDto>;
 public sealed record SignFinalQuoteCommand(Guid QuoteId, string? Ip = null, string? UserAgent = null) : ICommand<FinalQuoteDto>;
 public sealed record GetFinalQuotesQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<FinalQuoteDto>>;
 public sealed record GetPublicQuoteQuery(string Token) : IQuery<PublicQuoteDto>;
 public sealed record SignClientQuoteCommand(string Token, string Name, string Rfc, string? Email, string? Position, string? Ip, string? UserAgent, string? Code = null) : ICommand<PublicQuoteDto>;
 public sealed record SendQuoteOtpCommand(string Token) : ICommand<bool>;
-public sealed record RegisterReceiptCommand(string Token, decimal Amount, string? Reference, string? Link) : ICommand<ReceiptDto>;
+public sealed record RegisterReceiptCommand(string Token, decimal Amount, string? Reference, string? Link, Guid? MilestoneId = null) : ICommand<ReceiptDto>;
 public sealed record GetReceiptsQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<ReceiptDto>>;
 public sealed record VerifyReceiptCommand(Guid Id, string Status) : ICommand<ReceiptDto>;
+public sealed record GetMilestonesQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<PaymentMilestoneDto>>;
+public sealed record UpdateMilestoneStatusCommand(Guid Id, string Status, string? Reason = null) : ICommand<PaymentMilestoneDto>;
 
 public sealed record FinalQuoteDto(
     Guid Id,
@@ -32,6 +35,7 @@ public sealed record FinalQuoteDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? SentAt,
     IReadOnlyList<QuoteSignatureDto> Signatures,
+    IReadOnlyList<PaymentMilestoneDto> Milestones,
     string? Folio = null);
 
 public sealed record QuoteSignatureDto(Guid Id, string SignerType, string SignerName, string? SignerRfc, DateTimeOffset SignedAt, string DocumentHash);
@@ -52,10 +56,11 @@ public sealed record PublicQuoteDto(
     bool CanClientSign,
     bool CanRegisterReceipt,
     IReadOnlyList<string> BankLines,
+    IReadOnlyList<PaymentMilestoneDto> Milestones,
     bool CanClientReject = false,
     string? RejectionReason = null);
 
-public sealed record ReceiptDto(Guid Id, Guid ClientProjectId, Guid? FinalQuoteId, decimal Amount, string? Reference, string? Link, string Status, DateTimeOffset ReceivedAt, DateTimeOffset? VerifiedAt);
+public sealed record ReceiptDto(Guid Id, Guid ClientProjectId, Guid? FinalQuoteId, Guid? MilestoneId, decimal Amount, string? Reference, string? Link, string Status, DateTimeOffset ReceivedAt, DateTimeOffset? VerifiedAt);
 
 public interface IFinalQuotesRepository
 {
@@ -71,6 +76,13 @@ public interface IFinalQuotesRepository
     Task AddReceiptAsync(PaymentReceipt receipt, CancellationToken cancellationToken);
     Task<PaymentReceipt?> FindReceiptAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentMilestone>> GetMilestonesAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentMilestone>> GetMilestonesForUpdateAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentMilestone>> GetMilestonesDueAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentMilestone>> GetMilestonesByQuoteAsync(Guid quoteId, CancellationToken cancellationToken);
+    Task<PaymentMilestone?> FindMilestoneAsync(Guid id, CancellationToken cancellationToken);
+    Task AddMilestonesAsync(IEnumerable<PaymentMilestone> milestones, CancellationToken cancellationToken);
+    Task RemoveMilestonesAsync(IEnumerable<PaymentMilestone> milestones, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task<string> NextQuoteFolioAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<FinalQuote>> GetSignedQuotesWithPendingReceiptAsync(CancellationToken cancellationToken);
@@ -95,6 +107,9 @@ public static class FinalQuotesError
     public static readonly Error OtpExpired = new("otp_expired", "The verification code expired, request a new one.");
     public static readonly Error OtpInvalid = new("otp_invalid", "The verification code is not valid.");
     public static readonly Error OtpTooManyAttempts = new("otp_too_many_attempts", "Too many attempts, request a new code.");
+    public static readonly Error MilestoneNotFound = new("payment_milestone_not_found", "The payment milestone was not found.");
+    public static readonly Error InvalidPlan = new("payment_plan_invalid", "The payment plan is not valid.");
+    public static readonly Error PlanLocked = new("payment_plan_locked", "The payment plan already has receipts and cannot be regenerated.");
 }
 
 public static class FinalQuoteStatuses

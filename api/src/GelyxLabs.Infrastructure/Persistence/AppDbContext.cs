@@ -42,6 +42,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<FinalQuote> FinalQuotes => Set<FinalQuote>();
     public DbSet<QuoteSignature> QuoteSignatures => Set<QuoteSignature>();
     public DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
+    public DbSet<PaymentMilestone> PaymentMilestones => Set<PaymentMilestone>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -83,6 +84,7 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new FinalQuoteConfiguration());
         builder.ApplyConfiguration(new QuoteSignatureConfiguration());
         builder.ApplyConfiguration(new PaymentReceiptConfiguration());
+        builder.ApplyConfiguration(new PaymentMilestoneConfiguration());
         builder.ApplyConfiguration(new StoredFileConfiguration());
         builder.ApplyConfiguration(new CatalogItemConfiguration());
         builder.ApplyConfiguration(new NotificationConfiguration());

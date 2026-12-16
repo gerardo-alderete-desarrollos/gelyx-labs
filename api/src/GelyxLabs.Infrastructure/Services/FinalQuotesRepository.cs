@@ -47,6 +47,42 @@ public sealed class FinalQuotesRepository : IFinalQuotesRepository
     public async Task<IReadOnlyList<PaymentReceipt>> GetReceiptsAsync(Guid projectId, CancellationToken cancellationToken) =>
         await _context.PaymentReceipts.AsNoTracking().Where(r => r.ClientProjectId == projectId).OrderByDescending(r => r.ReceivedAt).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<PaymentMilestone>> GetMilestonesAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        // Only the active plan: milestones from superseded quote versions stay as history.
+        var activeQuoteIds = _context.FinalQuotes
+            .Where(q => q.ClientProjectId == projectId && q.Status != FinalQuoteStatuses.Superseded)
+            .Select(q => q.Id);
+        return await _context.PaymentMilestones.AsNoTracking()
+            .Where(m => m.ClientProjectId == projectId && (m.FinalQuoteId == null || activeQuoteIds.Contains(m.FinalQuoteId.Value)))
+            .OrderBy(m => m.SortOrder).ThenBy(m => m.DueAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<PaymentMilestone>> GetMilestonesForUpdateAsync(Guid projectId, CancellationToken cancellationToken) =>
+        await _context.PaymentMilestones.Where(m => m.ClientProjectId == projectId).OrderBy(m => m.SortOrder).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<PaymentMilestone>> GetMilestonesDueAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        await _context.PaymentMilestones
+            .Where(m => m.DueAt != null && m.DueAt <= now && (m.Status == "pending" || m.Status == "due" || m.Status == "overdue"))
+            .OrderBy(m => m.DueAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<PaymentMilestone>> GetMilestonesByQuoteAsync(Guid quoteId, CancellationToken cancellationToken) =>
+        await _context.PaymentMilestones.AsNoTracking().Where(m => m.FinalQuoteId == quoteId).OrderBy(m => m.SortOrder).ThenBy(m => m.DueAt).ToListAsync(cancellationToken);
+
+    public Task<PaymentMilestone?> FindMilestoneAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.PaymentMilestones.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+
+    public async Task AddMilestonesAsync(IEnumerable<PaymentMilestone> milestones, CancellationToken cancellationToken) =>
+        await _context.PaymentMilestones.AddRangeAsync(milestones, cancellationToken);
+
+    public Task RemoveMilestonesAsync(IEnumerable<PaymentMilestone> milestones, CancellationToken cancellationToken)
+    {
+        _context.PaymentMilestones.RemoveRange(milestones);
+        return Task.CompletedTask;
+    }
+
     public async Task<string> NextQuoteFolioAsync(CancellationToken cancellationToken)
     {
         var number = await _context.Database

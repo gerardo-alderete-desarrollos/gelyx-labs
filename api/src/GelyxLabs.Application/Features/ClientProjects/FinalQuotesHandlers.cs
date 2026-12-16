@@ -29,6 +29,10 @@ internal static class FinalQuoteText
 
     public static string Money(decimal value) => value.ToString("N2");
 
+    public static PaymentMilestoneDto MapMilestone(PaymentMilestone milestone) =>
+        new(milestone.Id, milestone.Concept, milestone.Percentage, milestone.Amount, milestone.TriggerType,
+            milestone.TriggerStatus, milestone.DueAt, milestone.Status, milestone.PaidAt, milestone.SortOrder);
+
     public static async Task<IReadOnlyList<string>> BankLinesAsync(IAppSettingsService settings, CancellationToken cancellationToken)
     {
         (string Key, string Label)[] fields =
@@ -100,11 +104,13 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
 {
     private readonly IFinalQuotesRepository _repository;
     private readonly IAuditLogger _auditLogger;
+    private readonly IAppSettingsService _settings;
 
-    public SaveFinalQuoteHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger)
+    public SaveFinalQuoteHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger, IAppSettingsService settings)
     {
         _repository = repository;
         _auditLogger = auditLogger;
+        _settings = settings;
     }
 
     public async Task<Result<FinalQuoteDto>> Handle(SaveFinalQuoteCommand command, CancellationToken cancellationToken)
@@ -142,6 +148,37 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
         quote.DepositAmount = Math.Round(command.DepositAmount, 2);
         quote.Conditions = command.Conditions?.Trim();
         quote.DocumentHash = FinalQuoteText.DocumentHash(quote);
+
+        var plan = command.Plan is { Count: > 0 }
+            ? command.Plan
+            : PaymentPlanCalculator.ParseTemplate((await _settings.GetAsync("payments.planTemplate", cancellationToken))?.Value);
+        var milestones = PaymentPlanCalculator.BuildMilestones(project.Id, quote.Id, quote.Total, plan);
+        if (milestones.Count == 0 || milestones.Sum(m => m.Amount) != quote.Total)
+            return Result.Failure<FinalQuoteDto>(FinalQuotesError.InvalidPlan);
+
+        // Milestones whose project status already happened are due immediately.
+        foreach (var milestone in milestones.Where(m => m.TriggerType == "status" && m.TriggerStatus == project.Status))
+        {
+            milestone.Status = "due";
+            milestone.DueAt ??= DateTimeOffset.UtcNow;
+        }
+
+        var existingMilestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
+        var receipts = await _repository.GetReceiptsAsync(project.Id, cancellationToken);
+        var hasLinkedReceipts = receipts.Any(r => r.MilestoneId is not null && existingMilestones.Any(m => m.Id == r.MilestoneId));
+        if (hasLinkedReceipts)
+        {
+            // Never regenerate a plan that already has receipts: it would orphan them.
+            if (!PaymentPlanCalculator.SamePlan(existingMilestones, milestones))
+                return Result.Failure<FinalQuoteDto>(FinalQuotesError.PlanLocked);
+        }
+        else
+        {
+            if (existingMilestones.Count > 0)
+                await _repository.RemoveMilestonesAsync(existingMilestones, cancellationToken);
+            await _repository.AddMilestonesAsync(milestones, cancellationToken);
+        }
+
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("final_quote.saved", "final_quote", quote.Id.ToString(),
             new Dictionary<string, object?> { ["quoteId"] = quote.Id, ["total"] = quote.Total }, cancellationToken);
@@ -151,9 +188,11 @@ public sealed class SaveFinalQuoteHandler : ICommandHandler<SaveFinalQuoteComman
     private async Task<FinalQuoteDto> ToDtoAsync(FinalQuote quote, CancellationToken cancellationToken)
     {
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
         return new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-            quote.CreatedAt, quote.SentAt, signatures.Select(MapSignature).ToArray(), quote.Folio);
+            quote.CreatedAt, quote.SentAt, signatures.Select(MapSignature).ToArray(),
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio);
     }
 
     internal static QuoteSignatureDto MapSignature(QuoteSignature signature) =>
@@ -211,9 +250,11 @@ public sealed class SendFinalQuoteHandler : ICommandHandler<SendFinalQuoteComman
         }
 
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
         return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-            quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(), quote.Folio));
+            quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio));
     }
 }
 
@@ -292,9 +333,11 @@ public sealed class SignFinalQuoteHandler : ICommandHandler<SignFinalQuoteComman
             await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, "Datos de transferencia - GELYX Labs", html, "es"), cancellationToken);
         }
 
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
         return Result.Success(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
             quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-            quote.CreatedAt, quote.SentAt, (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(), quote.Folio));
+            quote.CreatedAt, quote.SentAt, (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio));
     }
 }
 
@@ -311,9 +354,11 @@ public sealed class GetFinalQuotesHandler : IQueryHandler<GetFinalQuotesQuery, I
         foreach (var quote in quotes)
         {
             var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+            var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
             result.Add(new FinalQuoteDto(quote.Id, quote.ClientProjectId, quote.Version, quote.Status, quote.ItemsJson,
                 quote.Subtotal, quote.Tax, quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
-                quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(), quote.Folio));
+                quote.CreatedAt, quote.SentAt, signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
+                milestones.Select(FinalQuoteText.MapMilestone).ToArray(), quote.Folio));
         }
         return Result.Success<IReadOnlyList<FinalQuoteDto>>(result);
     }
@@ -337,6 +382,7 @@ public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, P
         if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<PublicQuoteDto>(FinalQuotesError.TokenExpired);
         var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
         var bankLines = quote.Status == FinalQuoteStatuses.SignedBoth
             ? await FinalQuoteText.BankLinesAsync(_settings, cancellationToken)
             : [];
@@ -354,6 +400,7 @@ public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, P
             quote.Status == FinalQuoteStatuses.Sent,
             quote.Status == FinalQuoteStatuses.SignedBoth,
             bankLines,
+            milestones.Select(FinalQuoteText.MapMilestone).ToArray(),
             quote.Status == FinalQuoteStatuses.Sent,
             quote.RejectionReason));
     }
@@ -440,10 +487,11 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
         }
 
         var bankLines = await FinalQuoteText.BankLinesAsync(SubstituteSettings.Instance, cancellationToken);
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
         return Result.Success(new PublicQuoteDto(project?.Name ?? "Proyecto", quote.Status, quote.ItemsJson, quote.Subtotal, quote.Tax,
             quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-            false, false, bankLines));
+            false, false, bankLines, milestones.Select(FinalQuoteText.MapMilestone).ToArray()));
     }
 }
 
@@ -482,10 +530,23 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
 
         if (command.Amount <= 0) return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidAmount);
 
+        PaymentMilestone? milestone = null;
+        if (command.MilestoneId is not null)
+        {
+            milestone = await _repository.FindMilestoneAsync(command.MilestoneId.Value, cancellationToken);
+            if (milestone is null || milestone.ClientProjectId != quote.ClientProjectId ||
+                (milestone.FinalQuoteId is not null && milestone.FinalQuoteId != quote.Id))
+                return Result.Failure<ReceiptDto>(FinalQuotesError.MilestoneNotFound);
+            if (milestone.Status is "paid" or "waived")
+                return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidStatus);
+            milestone.Status = "submitted";
+        }
+
         var receipt = new PaymentReceipt
         {
             ClientProjectId = quote.ClientProjectId,
             FinalQuoteId = quote.Id,
+            MilestoneId = milestone?.Id,
             Amount = Math.Round(command.Amount, 2),
             Reference = command.Reference?.Trim(),
             Link = command.Link?.Trim()
@@ -512,7 +573,7 @@ public sealed class RegisterReceiptHandler : ICommandHandler<RegisterReceiptComm
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, "Comprobante de pago recibido - GELYX Labs", html, "es"), cancellationToken);
         }
 
-        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
+        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.MilestoneId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
     }
 }
 
@@ -526,7 +587,7 @@ public sealed class GetReceiptsHandler : IQueryHandler<GetReceiptsQuery, IReadOn
     {
         var receipts = await _repository.GetReceiptsAsync(query.ClientProjectId, cancellationToken);
         return Result.Success<IReadOnlyList<ReceiptDto>>(receipts.Select(r =>
-            new ReceiptDto(r.Id, r.ClientProjectId, r.FinalQuoteId, r.Amount, r.Reference, r.Link, r.Status, r.ReceivedAt, r.VerifiedAt)).ToArray());
+            new ReceiptDto(r.Id, r.ClientProjectId, r.FinalQuoteId, r.MilestoneId, r.Amount, r.Reference, r.Link, r.Status, r.ReceivedAt, r.VerifiedAt)).ToArray());
     }
 }
 
@@ -558,6 +619,21 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
                 project.Status = "in_development";
                 project.StartedAt ??= DateTimeOffset.UtcNow;
             }
+            if (receipt.MilestoneId is not null)
+            {
+                var milestone = await _repository.FindMilestoneAsync(receipt.MilestoneId.Value, cancellationToken);
+                if (milestone is not null)
+                {
+                    milestone.Status = "paid";
+                    milestone.PaidAt = DateTimeOffset.UtcNow;
+                }
+            }
+        }
+        else if (command.Status == "rejected" && receipt.MilestoneId is not null)
+        {
+            var milestone = await _repository.FindMilestoneAsync(receipt.MilestoneId.Value, cancellationToken);
+            if (milestone is not null && milestone.Status == "submitted")
+                milestone.Status = "due";
         }
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("payment_receipt.reviewed", "payment_receipt", receipt.Id.ToString(),
@@ -580,7 +656,7 @@ public sealed class VerifyReceiptHandler : ICommandHandler<VerifyReceiptCommand,
                 EmailLayout.Wrap(command.Status == "verified" ? "Comprobante verificado" : "Comprobante rechazado", message),
                 "es"), cancellationToken);
         }
-        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
+        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.MilestoneId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
     }
 }
 
@@ -641,10 +717,11 @@ public sealed class RejectFinalQuoteHandler : ICommandHandler<RejectFinalQuoteCo
         }
 
         var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
         return Result.Success(new PublicQuoteDto(project?.Name ?? "Proyecto", quote.Status, quote.ItemsJson, quote.Subtotal, quote.Tax,
             quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-            false, false, [], false, quote.RejectionReason));
+            false, false, [], milestones.Select(FinalQuoteText.MapMilestone).ToArray(), false, quote.RejectionReason));
     }
 }
 
@@ -686,5 +763,45 @@ public sealed class SendQuoteOtpHandler : ICommandHandler<SendQuoteOtpCommand, b
             """);
         await _emailQueue.EnqueueAsync(new EmailMessage(lead.Email, $"Código de firma {code} - GELYX Labs", html, "es"), cancellationToken);
         return Result.Success(true);
+    }
+}
+
+public sealed class GetMilestonesHandler : IQueryHandler<GetMilestonesQuery, IReadOnlyList<PaymentMilestoneDto>>
+{
+    private readonly IFinalQuotesRepository _repository;
+
+    public GetMilestonesHandler(IFinalQuotesRepository repository) => _repository = repository;
+
+    public async Task<Result<IReadOnlyList<PaymentMilestoneDto>>> Handle(GetMilestonesQuery query, CancellationToken cancellationToken)
+    {
+        var milestones = await _repository.GetMilestonesAsync(query.ClientProjectId, cancellationToken);
+        return Result.Success<IReadOnlyList<PaymentMilestoneDto>>(milestones.Select(FinalQuoteText.MapMilestone).ToArray());
+    }
+}
+
+public sealed class UpdateMilestoneStatusHandler : ICommandHandler<UpdateMilestoneStatusCommand, PaymentMilestoneDto>
+{
+    private readonly IFinalQuotesRepository _repository;
+    private readonly IAuditLogger _auditLogger;
+
+    public UpdateMilestoneStatusHandler(IFinalQuotesRepository repository, IAuditLogger auditLogger)
+    {
+        _repository = repository;
+        _auditLogger = auditLogger;
+    }
+
+    public async Task<Result<PaymentMilestoneDto>> Handle(UpdateMilestoneStatusCommand command, CancellationToken cancellationToken)
+    {
+        if (command.Status is not ("pending" or "due" or "submitted" or "paid" or "waived" or "overdue"))
+            return Result.Failure<PaymentMilestoneDto>(FinalQuotesError.InvalidStatus);
+        var milestone = await _repository.FindMilestoneAsync(command.Id, cancellationToken);
+        if (milestone is null) return Result.Failure<PaymentMilestoneDto>(FinalQuotesError.MilestoneNotFound);
+        milestone.Status = command.Status;
+        milestone.WaivedReason = command.Status == "waived" ? command.Reason?.Trim() : null;
+        milestone.PaidAt = command.Status == "paid" ? DateTimeOffset.UtcNow : null;
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("payment_milestone.updated", "payment_milestone", milestone.Id.ToString(),
+            new Dictionary<string, object?> { ["milestoneId"] = milestone.Id, ["status"] = milestone.Status }, cancellationToken);
+        return Result.Success(FinalQuoteText.MapMilestone(milestone));
     }
 }

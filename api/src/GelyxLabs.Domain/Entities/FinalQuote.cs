@@ -93,6 +93,8 @@ public class PaymentReceipt
 
     public Guid? FinalQuoteId { get; set; }
 
+    public Guid? MilestoneId { get; set; }
+
     public decimal Amount { get; set; }
 
     public string? Reference { get; set; }

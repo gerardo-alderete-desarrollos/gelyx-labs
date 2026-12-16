@@ -6,13 +6,21 @@ import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 
 type Signature = { id: string; signerType: string; signerName: string; signerRfc: string | null; signedAt: string; documentHash: string };
-type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; createdAt: string; signatures: Signature[]; folio?: string | null };
-type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null };
+type Milestone = { id: string; concept: string; percentage: number; amount: number; triggerType: string; triggerStatus: string | null; dueAt: string | null; status: string; paidAt: string | null; sortOrder: number };
+type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; createdAt: string; signatures: Signature[]; milestones?: Milestone[]; folio?: string | null };
+type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null; milestoneId?: string | null };
 type QuoteItem = { concept: string; quantity: number; unitPrice: number };
+type PlanItem = { concept: string; percentage: number; triggerType: string; triggerStatus: string | null; dueAt: string | null };
 type BankSettings = { bankName: string; accountHolder: string; rfc: string; accountNumber: string; clabe: string; referencePrefix: string };
 
 const quoteStatus: Record<string, string> = { draft: "Borrador", sent: "Enviada a firma", signed_by_client: "Firmada por cliente", signed_both: "Firmada por ambas partes", superseded: "Reemplazada" };
 const receiptStatus: Record<string, string> = { pending: "Pendiente", verified: "Verificado", rejected: "Rechazado" };
+const milestoneStatus: Record<string, string> = { pending: "Pendiente", due: "Por cobrar", submitted: "Comprobante enviado", paid: "Pagado", waived: "Condonado", overdue: "Vencido" };
+const defaultPlan: PlanItem[] = [
+  { concept: "Anticipo al iniciar", percentage: 50, triggerType: "status", triggerStatus: "accepted", dueAt: null },
+  { concept: "Avance en primera revisión", percentage: 30, triggerType: "status", triggerStatus: "first_review", dueAt: null },
+  { concept: "Entrega final", percentage: 20, triggerType: "status", triggerStatus: "delivery", dueAt: null },
+];
 
 const bankKeys: (keyof BankSettings)[] = ["bankName", "accountHolder", "rfc", "accountNumber", "clabe", "referencePrefix"];
 const bankLabels: Record<keyof BankSettings, string> = {
@@ -25,33 +33,40 @@ const money = (n: number) => n.toLocaleString("es-MX", { style: "currency", curr
 export function FinalQuotePanel({ projectId }: { projectId: string }) {
   const [quotes, setQuotes] = useState<FinalQuote[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [items, setItems] = useState<QuoteItem[]>([{ concept: "", quantity: 1, unitPrice: 0 }]);
   const [taxRate, setTaxRate] = useState("16");
   const [deposit, setDeposit] = useState("");
   const [conditions, setConditions] = useState("");
+  const [plan, setPlan] = useState<PlanItem[]>(defaultPlan);
   const [bank, setBank] = useState<BankSettings>(emptyBank);
   const [bankOpen, setBankOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const [quotesRes, receiptsRes] = await Promise.all([
+    const [quotesRes, receiptsRes, milestonesRes] = await Promise.all([
       fetch(`/api/client-projects/${projectId}/final-quotes`),
       fetch(`/api/client-projects/${projectId}/receipts`),
+      fetch(`/api/client-projects/${projectId}/milestones`),
     ]);
     if (quotesRes.ok) {
       const list = (await quotesRes.json()) as FinalQuote[];
       setQuotes(list);
-      const draft = list.find((q) => q.status === "draft");
-      if (draft) {
+      const current = list.find((q) => q.status !== "superseded") ?? list[0];
+      if (current) {
         try {
-          const parsed = JSON.parse(draft.itemsJson) as QuoteItem[];
+          const parsed = JSON.parse(current.itemsJson) as QuoteItem[];
           if (parsed.length > 0) setItems(parsed);
         } catch { /* keep current items */ }
-        setDeposit(String(draft.depositAmount));
-        setConditions(draft.conditions ?? "");
+        setDeposit(String(current.depositAmount));
+        setConditions(current.conditions ?? "");
+        if (current.milestones && current.milestones.length > 0) {
+          setPlan(current.milestones.map((m) => ({ concept: m.concept, percentage: m.percentage, triggerType: m.triggerType, triggerStatus: m.triggerStatus, dueAt: m.dueAt })));
+        }
       }
     }
     if (receiptsRes.ok) setReceipts((await receiptsRes.json()) as Receipt[]);
+    if (milestonesRes.ok) setMilestones((await milestonesRes.json()) as Milestone[]);
   }
 
   async function loadBank() {
@@ -95,22 +110,43 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   const tax = Math.round(subtotal * (Number(taxRate) || 0)) / 100;
   const total = subtotal + tax;
+  const currentQuote = quotes.find((q) => q.status !== "superseded") ?? quotes[0];
+  const quotedTotal = currentQuote?.total ?? total;
+  const paidTotal = receipts.filter((r) => r.status === "verified").reduce((sum, r) => sum + r.amount, 0);
 
   function updateItem(index: number, patch: Partial<QuoteItem>) {
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   }
 
+  function updatePlan(index: number, patch: Partial<PlanItem>) {
+    setPlan((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  }
+
   async function saveQuote() {
     const clean = items.filter((i) => i.concept.trim() && i.quantity > 0);
     if (clean.length === 0) { notify.error("Agrega al menos una partida"); return; }
+    const cleanPlan = plan.filter((p) => p.concept.trim() && p.percentage > 0);
+    if (cleanPlan.length === 0) { notify.error("Agrega al menos un hito de pago"); return; }
+    const sum = cleanPlan.reduce((acc, p) => acc + p.percentage, 0);
+    if (Math.abs(sum - 100) > 0.5) { notify.error(`Los porcentajes deben sumar 100% (actual: ${sum.toFixed(2)}%)`); return; }
     setBusy(true);
     const res = await fetch(`/api/client-projects/${projectId}/final-quotes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount: Number(deposit) || 0, conditions: conditions || null }),
+      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount: Number(deposit) || 0, conditions: conditions || null, plan: cleanPlan }),
     });
     setBusy(false);
-    if (res.ok) { notify.success("Cotización final guardada"); load(); } else notify.error("No se pudo guardar");
+    if (res.ok) {
+      notify.success("Cotización final guardada");
+      load();
+      return;
+    }
+    const body = (await res.json().catch(() => null)) as { code?: string } | null;
+    const messages: Record<string, string> = {
+      payment_plan_locked: "El plan de pagos ya tiene comprobantes registrados y no se puede regenerar.",
+      payment_plan_invalid: "El plan de pagos no es válido. Revisa los porcentajes.",
+    };
+    notify.error(messages[body?.code ?? ""] ?? "No se pudo guardar");
   }
 
   async function quoteAction(quoteId: string, action: "send" | "sign") {
@@ -166,6 +202,41 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         <div className="text-sm"><span className="mb-1 block text-muted-foreground">Totales</span><p>Subtotal {money(subtotal)} · IVA {money(tax)} · <strong>Total {money(total)}</strong></p></div>
       </div>
       <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" rows={3} placeholder="Condiciones (opcional)" value={conditions} onChange={(e) => setConditions(e.target.value)} />
+
+      <div className="space-y-2 rounded-xl border border-border/60 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h4 className="text-sm font-semibold">Plan de pagos</h4>
+            <p className="text-xs text-muted-foreground">Define hitos por porcentaje. El último se ajusta para cerrar el total.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setPlan((prev) => [...prev, { concept: "", percentage: 0, triggerType: "manual", triggerStatus: null, dueAt: null }])}>+ Hito</Button>
+        </div>
+        {plan.map((item, index) => (
+          <div key={index} className="grid gap-2 sm:grid-cols-[1fr_90px_150px_150px_auto]">
+            <Input placeholder="Concepto" value={item.concept} onChange={(e) => updatePlan(index, { concept: e.target.value })} />
+            <Input type="number" min={0} max={100} placeholder="%" value={item.percentage} onChange={(e) => updatePlan(index, { percentage: Number(e.target.value) || 0 })} />
+            <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={item.triggerType} onChange={(e) => updatePlan(index, { triggerType: e.target.value })}>
+              <option value="status">Por estado</option>
+              <option value="date">Por fecha</option>
+              <option value="manual">Manual</option>
+            </select>
+            {item.triggerType === "status" ? (
+              <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={item.triggerStatus ?? ""} onChange={(e) => updatePlan(index, { triggerStatus: e.target.value || null })}>
+                <option value="">Estado...</option>
+                <option value="accepted">Aceptado</option>
+                <option value="in_development">En desarrollo</option>
+                <option value="first_review">Primera revisión</option>
+                <option value="delivery">Entrega</option>
+                <option value="done">Terminado</option>
+              </select>
+            ) : item.triggerType === "date" ? (
+              <Input type="date" value={item.dueAt ? item.dueAt.slice(0,10) : ""} onChange={(e) => updatePlan(index, { dueAt: e.target.value ? new Date(e.target.value + "T12:00:00Z").toISOString() : null })} />
+            ) : <div className="text-xs text-muted-foreground self-center">El admin lo activa</div>}
+            <Button size="sm" variant="ghost" onClick={() => setPlan((prev) => prev.filter((_, i) => i !== index))} disabled={plan.length === 1}>Quitar</Button>
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">Suma: {plan.reduce((a, p) => a + (Number(p.percentage) || 0), 0).toFixed(2)}% · Total cotización {money(total)}</p>
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={saveQuote} disabled={busy}>Guardar cotización</Button>
         <Button size="sm" variant="outline" onClick={() => { setBankOpen((v) => !v); if (!bankOpen) loadBank(); }}>{bankOpen ? "Ocultar datos bancarios" : "Datos bancarios"}</Button>
@@ -220,6 +291,25 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
             </li>
           ))}
           {timeline.length === 0 && <li className="text-muted-foreground">Sin eventos todavía.</li>}
+        </ul>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold">Hitos de pago</h4>
+          <p className="text-xs text-muted-foreground">Cobrado {money(paidTotal)} / {money(quotedTotal)} · Pendiente {money(Math.max(quotedTotal - paidTotal, 0))}</p>
+        </div>
+        <ul className="space-y-1 text-sm">
+          {milestones.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5">
+              <span>{m.concept} · {m.percentage}% · {money(m.amount)} · <span className="text-muted-foreground">{milestoneStatus[m.status] ?? m.status}</span>{m.dueAt ? ` · vence ${new Date(m.dueAt).toLocaleDateString("es-MX")}` : ""}</span>
+              <span className="flex gap-2">
+                {m.status !== "paid" && <button type="button" className="text-xs text-emerald-700 hover:underline" onClick={() => fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"paid"})}).then(r=>{ if(r.ok){notify.success("Hito marcado como pagado"); load();} else notify.error("No se pudo actualizar"); })}>Marcar pagado</button>}
+                {m.status !== "waived" && m.status !== "paid" && <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => { const reason = window.prompt("Motivo de condonación (opcional):") ?? undefined; fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"waived", reason})}).then(r=>{ if(r.ok){notify.success("Hito condonado"); load();} else notify.error("No se pudo actualizar"); }); }}>Condonar</button>}
+              </span>
+            </li>
+          ))}
+          {milestones.length === 0 && <li className="text-muted-foreground">Sin hitos (guarda la cotización para generarlos).</li>}
         </ul>
       </div>
 
