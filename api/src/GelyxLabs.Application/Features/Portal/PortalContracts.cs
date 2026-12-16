@@ -1,12 +1,24 @@
 namespace GelyxLabs.Application.Features.Portal;
 
 using GelyxLabs.Application.Abstractions.Cqrs;
+using GelyxLabs.Application.Features.ClientProjects;
 using GelyxLabs.Domain.Errors;
 
 public sealed record GetPortalMeQuery : IQuery<PortalMeDto>;
 public sealed record InvitePortalUserCommand(Guid ClientProjectId) : ICommand<PortalInviteDto>;
+public sealed record RegisterPortalReceiptCommand(
+    Guid ProjectId,
+    Guid? MilestoneId,
+    decimal Amount,
+    string? Reference,
+    string? Link,
+    string? FileName,
+    string? ContentType,
+    byte[]? Content) : ICommand<ReceiptDto>;
 
 public sealed record PortalMeDto(string Name, string Email, IReadOnlyList<PortalProjectDto> Projects);
+
+public sealed record PortalMilestoneDto(Guid Id, string Concept, decimal Percentage, decimal Amount, string Status, DateTimeOffset? DueAt, DateTimeOffset? PaidAt);
 
 public sealed record PortalProjectDto(
     Guid Id,
@@ -19,7 +31,8 @@ public sealed record PortalProjectDto(
     string? NpsToken,
     decimal? QuoteTotal,
     string? QuoteStatus,
-    string? NpsStatus);
+    string? NpsStatus,
+    IReadOnlyList<PortalMilestoneDto> Milestones);
 
 public sealed record PortalInviteDto(string Email, bool UserCreated);
 
@@ -43,6 +56,7 @@ public static class ClientPortalRole
 public static class PortalError
 {
     public static readonly Error Unauthorized = new("unauthorized", "Authentication is required.");
+    public static readonly Error ProjectNotFound = new("client_project_not_found", "The client project was not found.");
     public static readonly Error LeadEmailRequired = new("lead_email_required", "The lead has no email address for the portal.");
     public static readonly Error UserCreateFailed = new("portal_user_create_failed", "The client user could not be created.");
 }

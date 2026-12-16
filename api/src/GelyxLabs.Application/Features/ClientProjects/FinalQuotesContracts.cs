@@ -110,6 +110,7 @@ public static class FinalQuotesError
     public static readonly Error MilestoneNotFound = new("payment_milestone_not_found", "The payment milestone was not found.");
     public static readonly Error InvalidPlan = new("payment_plan_invalid", "The payment plan is not valid.");
     public static readonly Error PlanLocked = new("payment_plan_locked", "The payment plan already has receipts and cannot be regenerated.");
+    public static readonly Error NotSigned = new("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt.");
 }
 
 public static class FinalQuoteStatuses

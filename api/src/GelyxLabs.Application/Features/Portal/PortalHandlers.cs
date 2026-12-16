@@ -10,7 +10,7 @@ using GelyxLabs.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 
-public sealed class GetPortalMeHandler(IPortalRepository repository, ICurrentUserService currentUser)
+public sealed class GetPortalMeHandler(IPortalRepository repository, IFinalQuotesRepository finalQuotes, ICurrentUserService currentUser)
     : IQueryHandler<GetPortalMeQuery, PortalMeDto>
 {
     public async Task<Result<PortalMeDto>> Handle(GetPortalMeQuery query, CancellationToken cancellationToken)
@@ -27,9 +27,13 @@ public sealed class GetPortalMeHandler(IPortalRepository repository, ICurrentUse
             var intake = await repository.FindIntakeAsync(project.Id, cancellationToken);
             var quote = await repository.FindLatestFinalQuoteAsync(project.Id, cancellationToken);
             var nps = await repository.FindNpsAsync(project.Id, cancellationToken);
+            var milestones = await finalQuotes.GetMilestonesAsync(project.Id, cancellationToken);
             items.Add(new PortalProjectDto(
                 project.Id, project.Name, project.Folio, project.Status, project.CreatedAt,
-                intake?.Token, quote?.Token, nps?.Token, quote?.Total, quote?.Status, nps?.Status));
+                intake?.Token, quote?.Token, nps?.Token, quote?.Total, quote?.Status, nps?.Status,
+                milestones.Select(milestone => new PortalMilestoneDto(
+                    milestone.Id, milestone.Concept, milestone.Percentage, milestone.Amount,
+                    milestone.Status, milestone.DueAt, milestone.PaidAt)).ToArray()));
         }
 
         return Result.Success(new PortalMeDto(user.Name, user.Email, items));
@@ -96,5 +100,89 @@ public sealed class InvitePortalUserHandler(
             new Dictionary<string, object?> { ["email"] = lead.Email, ["created"] = created }, cancellationToken);
 
         return Result.Success(new PortalInviteDto(lead.Email, created));
+    }
+}
+
+public sealed class RegisterPortalReceiptHandler(
+    IPortalRepository portalRepository,
+    IFinalQuotesRepository quotes,
+    IFileStorage storage,
+    IEmailQueue emailQueue,
+    IConfiguration configuration,
+    IAuditLogger auditLogger,
+    ICurrentUserService currentUser) : ICommandHandler<RegisterPortalReceiptCommand, ReceiptDto>
+{
+    public async Task<Result<ReceiptDto>> Handle(RegisterPortalReceiptCommand command, CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } userId) return Result.Failure<ReceiptDto>(PortalError.Unauthorized);
+        var user = await portalRepository.FindUserAsync(userId, cancellationToken);
+        if (user is null) return Result.Failure<ReceiptDto>(PortalError.Unauthorized);
+
+        var projects = await portalRepository.GetProjectsForEmailAsync(user.Email, cancellationToken);
+        if (projects.All(project => project.Id != command.ProjectId))
+            return Result.Failure<ReceiptDto>(PortalError.ProjectNotFound);
+
+        if (command.Amount <= 0) return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidAmount);
+
+        var quote = await portalRepository.FindLatestFinalQuoteAsync(command.ProjectId, cancellationToken);
+        if (quote is null) return Result.Failure<ReceiptDto>(FinalQuotesError.QuoteNotFound);
+        if (quote.Status != FinalQuoteStatuses.SignedBoth)
+            return Result.Failure<ReceiptDto>(FinalQuotesError.NotSigned);
+
+        PaymentMilestone? milestone = null;
+        if (command.MilestoneId is not null)
+        {
+            milestone = await quotes.FindMilestoneAsync(command.MilestoneId.Value, cancellationToken);
+            if (milestone is null || milestone.ClientProjectId != command.ProjectId ||
+                (milestone.FinalQuoteId is not null && milestone.FinalQuoteId != quote.Id))
+                return Result.Failure<ReceiptDto>(FinalQuotesError.MilestoneNotFound);
+            if (milestone.Status is "paid" or "waived")
+                return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidStatus);
+            milestone.Status = "submitted";
+        }
+
+        var link = command.Link?.Trim();
+        StoredFile? file = null;
+        if (command.Content is not null)
+        {
+            if (!FileUploadRules.IsAllowed(command.ContentType ?? "", command.Content.LongLength))
+                return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidAmount);
+            file = await storage.SaveAsync(command.Content, command.FileName ?? "comprobante", command.ContentType ?? "application/octet-stream", "receipt", quote.Token, cancellationToken);
+            await storage.SaveChangesAsync(cancellationToken);
+            link = $"/api/public/files/{file.Id}?token={Uri.EscapeDataString(quote.Token)}";
+        }
+
+        var receipt = new PaymentReceipt
+        {
+            ClientProjectId = command.ProjectId,
+            FinalQuoteId = quote.Id,
+            MilestoneId = milestone?.Id,
+            Amount = Math.Round(command.Amount, 2),
+            Reference = command.Reference?.Trim(),
+            Link = link
+        };
+        await quotes.AddReceiptAsync(receipt, cancellationToken);
+        await quotes.SaveChangesAsync(cancellationToken);
+
+        var notifyTo = configuration["Leads:NotifyEmail"];
+        if (!string.IsNullOrWhiteSpace(notifyTo))
+        {
+            var html = EmailLayout.Wrap(
+                "Comprobante de pago recibido",
+                $"""
+                <p><strong>Cliente:</strong> {System.Net.WebUtility.HtmlEncode(user.Name)} ({System.Net.WebUtility.HtmlEncode(user.Email)})</p>
+                <p><strong>Monto:</strong> ${receipt.Amount:N2} MXN</p>
+                <p><strong>Hito:</strong> {System.Net.WebUtility.HtmlEncode(milestone?.Concept ?? "-")}</p>
+                <p><strong>Referencia:</strong> {System.Net.WebUtility.HtmlEncode(receipt.Reference ?? "-")}</p>
+                <p><strong>Archivo:</strong> {System.Net.WebUtility.HtmlEncode(file?.FileName ?? "-")}</p>
+                """);
+            await emailQueue.EnqueueAsync(new EmailMessage(notifyTo, "Comprobante de pago recibido - GELYX Labs", html, "es"), cancellationToken);
+        }
+
+        await auditLogger.LogAsync("portal.receipt_registered", "payment_receipt", receipt.Id.ToString(),
+            new Dictionary<string, object?> { ["projectId"] = command.ProjectId, ["milestoneId"] = milestone?.Id, ["amount"] = receipt.Amount }, cancellationToken);
+
+        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.MilestoneId,
+            receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
     }
 }

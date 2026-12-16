@@ -3098,6 +3098,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v{version}/portal/projects/{projectId}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        file?: components["schemas"]["IFormFile"];
+                    } & {
+                        /** Format: double */
+                        amount: number | string;
+                    } & {
+                        reference?: string;
+                    } & {
+                        link?: string;
+                    } & {
+                        /** Format: uuid */
+                        milestoneId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v{version}/profile/me": {
         parameters: {
             query?: never;

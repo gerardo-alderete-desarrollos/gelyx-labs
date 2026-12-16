@@ -24,8 +24,9 @@ function isRefreshEndpoint(path: string): boolean {
 }
 
 export function fetchBff(path: string, init: ClientRequestOptions = {}): Promise<Response> {
-  const key = requestKey(path, init);
-  const existing = inFlight.get(key);
+  // Multipart bodies cannot be deduplicated: each form carries its own boundary.
+  const key = init.body instanceof FormData ? null : requestKey(path, init);
+  const existing = key ? inFlight.get(key) : undefined;
   if (existing) return existing;
 
   const headers = new Headers(init.headers);
@@ -34,7 +35,7 @@ export function fetchBff(path: string, init: ClientRequestOptions = {}): Promise
     correlationHeader,
     isSafeCorrelationId(incomingCorrelationId) ? incomingCorrelationId : createCorrelationId(),
   );
-  if (init.body && !headers.has("Content-Type")) {
+  if (typeof init.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -69,9 +70,9 @@ export function fetchBff(path: string, init: ClientRequestOptions = {}): Promise
       window.clearTimeout(timeout);
       init.signal?.removeEventListener("abort", abort);
       if (requestId) loadingStore.end(requestId);
-      inFlight.delete(key);
+      if (key) inFlight.delete(key);
     });
 
-  inFlight.set(key, request);
+  if (key) inFlight.set(key, request);
   return request;
 }
