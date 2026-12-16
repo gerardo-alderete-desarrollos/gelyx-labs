@@ -76,6 +76,7 @@
       "quoteClientSigned": "El cliente firmó la cotización: {project}",
       "receiptRegistered": "Comprobante de pago recibido: ${amount}",
       "milestoneOverdue": "Hito de pago vencido: {concept} (${amount}) · {project}",
+      "paymentApproved": "Pago aprobado: {concept} (${amount})",
       "meetingCancelled": "Reunión cancelada: {name}",
       "meetingRescheduled": "Reunión reprogramada: {name}"
     }

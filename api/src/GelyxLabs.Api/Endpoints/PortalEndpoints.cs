@@ -3,6 +3,7 @@ namespace GelyxLabs.Api.Endpoints;
 using GelyxLabs.Api.Authorization;
 using GelyxLabs.Api.Common;
 using GelyxLabs.Application.Abstractions.Dispatching;
+using GelyxLabs.Application.Features.ClientProjects;
 using GelyxLabs.Application.Features.Portal;
 using GelyxLabs.Domain.Errors;
 using Microsoft.AspNetCore.Mvc;
@@ -20,6 +21,8 @@ public sealed class PortalEndpoints : IEndpointGroup
         group.MapPost("projects/{projectId:guid}/receipts", RegisterReceiptAsync)
             .RequirePermission("client-portal.access")
             .DisableAntiforgery();
+        group.MapPost("projects/{projectId:guid}/milestones/{milestoneId:guid}/payment", CreatePaymentLinkAsync)
+            .RequirePermission("client-portal.access");
     }
 
     private static async Task<IResult> GetMeAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -31,6 +34,12 @@ public sealed class PortalEndpoints : IEndpointGroup
     private static async Task<IResult> InviteAsync(Guid projectId, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new InvitePortalUserCommand(projectId), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> CreatePaymentLinkAsync(Guid projectId, Guid milestoneId, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CreatePortalMilestonePaymentCommand(projectId, milestoneId), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
