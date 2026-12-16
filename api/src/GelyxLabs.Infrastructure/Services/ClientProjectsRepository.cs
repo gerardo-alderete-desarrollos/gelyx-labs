@@ -65,6 +65,7 @@ public sealed class ClientProjectsRepository : IClientProjectsRepository
         await _context.ClientProjects
             .Where(p => p.Status == "done" ||
                 (p.Status == "support" && (p.SupportPlanName == null || p.SupportPlanName == "") && p.CompletedAt != null && p.CompletedAt <= supportCutoff))
+            .OrderBy(p => p.CompletedAt)
             .Take(200)
             .ToListAsync(cancellationToken);
 
