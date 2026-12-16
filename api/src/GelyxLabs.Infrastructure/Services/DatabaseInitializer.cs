@@ -66,7 +66,8 @@ public class DatabaseInitializer : IDatabaseInitializer
         {
             ("app.name", System.Text.Json.JsonSerializer.Serialize(_configuration["App:Name"] ?? "GelyxLabs"), SettingsCatalog.StringType),
             ("auth.allowSelfRegistration", System.Text.Json.JsonSerializer.Serialize(_configuration.GetValue("Auth:AllowSelfRegistration", false)), SettingsCatalog.BooleanType),
-            ("app.defaultLocale", System.Text.Json.JsonSerializer.Serialize(_configuration["App:DefaultLocale"] ?? "es"), SettingsCatalog.StringType)
+            ("app.defaultLocale", System.Text.Json.JsonSerializer.Serialize(_configuration["App:DefaultLocale"] ?? "es"), SettingsCatalog.StringType),
+            ("payments.planTemplate", System.Text.Json.JsonSerializer.Serialize(GelyxLabs.Application.Features.ClientProjects.PaymentPlanDefaults.TemplateJson), SettingsCatalog.StringType)
         };
 
         foreach (var flag in _configuration.GetSection("FeatureFlags").GetChildren())

@@ -101,6 +101,25 @@ public class PaymentReceiptConfiguration : IEntityTypeConfiguration<PaymentRecei
         builder.Property(r => r.Link).HasMaxLength(500);
         builder.Property(r => r.Status).HasMaxLength(20).IsRequired();
         builder.HasIndex(r => r.ClientProjectId);
+        builder.HasIndex(r => r.MilestoneId);
+    }
+}
+
+public class PaymentMilestoneConfiguration : IEntityTypeConfiguration<PaymentMilestone>
+{
+    public void Configure(EntityTypeBuilder<PaymentMilestone> builder)
+    {
+        builder.ToTable("payment_milestones");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Concept).HasMaxLength(200).IsRequired();
+        builder.Property(m => m.Percentage).HasPrecision(8, 4);
+        builder.Property(m => m.Amount).HasPrecision(12, 2);
+        builder.Property(m => m.TriggerType).HasMaxLength(20).IsRequired();
+        builder.Property(m => m.TriggerStatus).HasMaxLength(50);
+        builder.Property(m => m.Status).HasMaxLength(20).IsRequired();
+        builder.Property(m => m.WaivedReason).HasMaxLength(500);
+        builder.HasIndex(m => m.ClientProjectId);
+        builder.HasIndex(m => m.FinalQuoteId);
     }
 }
 

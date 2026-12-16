@@ -24,6 +24,8 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         group.MapPost("final-quotes/{quoteId:guid}/send", SendFinalQuoteAsync).RequirePermission("client-projects.update");
         group.MapPost("final-quotes/{quoteId:guid}/sign", SignFinalQuoteAsync).RequirePermission("client-projects.sign");
         group.MapGet("{id:guid}/receipts", GetReceiptsAsync).RequirePermission("client-projects.read");
+        group.MapGet("{id:guid}/milestones", GetMilestonesAsync).RequirePermission("client-projects.read");
+        group.MapPut("milestones/{id:guid}/status", UpdateMilestoneStatusAsync).RequirePermission("client-projects.update");
         group.MapPut("payment-receipts/{id:guid}/status", VerifyReceiptAsync).RequirePermission("client-projects.update");
         group.MapGet("quote-signatures/{id:guid}/document", GetSignatureDocumentAsync).RequirePermission("client-projects.read");
         group.MapPost("{id:guid}/nps", SendNpsAsync).RequirePermission("client-projects.update");
@@ -108,7 +110,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
 
     private static async Task<IResult> SaveFinalQuoteAsync(Guid id, [FromBody] SaveFinalQuoteRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new SaveFinalQuoteCommand(id, request.Items, request.TaxRate, request.DepositAmount, request.Conditions), cancellationToken);
+        var result = await dispatcher.Send(new SaveFinalQuoteCommand(id, request.Items, request.TaxRate, request.DepositAmount, request.Conditions, request.Plan), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -138,6 +140,18 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return Results.Ok(result.Value);
     }
 
+    private static async Task<IResult> GetMilestonesAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetMilestonesQuery(id), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> UpdateMilestoneStatusAsync(Guid id, [FromBody] UpdateMilestoneStatusRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new UpdateMilestoneStatusCommand(id, request.Status, request.Reason), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static async Task<IResult> VerifyReceiptAsync(Guid id, [FromBody] VerifyReceiptRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new VerifyReceiptCommand(id, request.Status), cancellationToken);
@@ -161,7 +175,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
 
     private static async Task<IResult> RegisterReceiptAsync(string token, [FromBody] RegisterReceiptRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new RegisterReceiptCommand(token, request.Amount, request.Reference, request.Link), cancellationToken);
+        var result = await dispatcher.Send(new RegisterReceiptCommand(token, request.Amount, request.Reference, request.Link, request.MilestoneId), cancellationToken);
         return result.IsSuccess ? Results.Created("/api/v1/public/quotes", result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -179,11 +193,11 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
-    private static async Task<IResult> UploadReceiptFileAsync(string token, IFormFile file, [FromForm] decimal amount, [FromForm] string? reference, IDispatcher dispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> UploadReceiptFileAsync(string token, IFormFile file, [FromForm] decimal amount, [FromForm] string? reference, [FromForm] Guid? milestoneId, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         using var memory = new MemoryStream();
         await file.CopyToAsync(memory, cancellationToken);
-        var result = await dispatcher.Send(new UploadReceiptFileCommand(token, amount, reference, file.FileName, file.ContentType, memory.ToArray()), cancellationToken);
+        var result = await dispatcher.Send(new UploadReceiptFileCommand(token, amount, reference, file.FileName, file.ContentType, memory.ToArray(), milestoneId), cancellationToken);
         return result.IsSuccess ? Results.Created("/api/v1/public/files", result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -255,9 +269,10 @@ public sealed record UpdateClientProjectStatusRequest(string Status);
 public sealed record ReviewIntakeRequest(bool Approve);
 public sealed record UpdateIntakeItemRequest(string Status);
 public sealed record SaveIntakeItemRequest(string? Value);
-public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions);
+public sealed record SaveFinalQuoteRequest(IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions, IReadOnlyList<PaymentPlanItemDto>? Plan = null);
 public sealed record SignClientQuoteRequest(string Name, string Rfc, string? Email, string? Position, string? Code);
-public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link);
+public sealed record RegisterReceiptRequest(decimal Amount, string? Reference, string? Link, Guid? MilestoneId = null);
+public sealed record UpdateMilestoneStatusRequest(string Status, string? Reason = null);
 public sealed record VerifyReceiptRequest(string Status);
 public sealed record RejectQuoteRequest(string Reason);
 public sealed record SubmitNpsRequest(int Score, string? Comment);

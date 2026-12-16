@@ -26,7 +26,8 @@ public static class SettingsCatalog
         ["quote.paymentTerms"] = StringType,
         ["quote.validityDays"] = StringType,
         ["quote.preliminaryNotice"] = StringType,
-        ["quote.meetingHint"] = StringType
+        ["quote.meetingHint"] = StringType,
+        ["payments.planTemplate"] = StringType
     };
 
     public static readonly IReadOnlySet<string> PublicKeys =

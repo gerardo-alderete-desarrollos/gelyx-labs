@@ -7,7 +7,7 @@ using GelyxLabs.Domain.Entities;
 using GelyxLabs.Domain.Errors;
 
 public sealed record UploadIntakeFileCommand(string Token, Guid ItemId, string FileName, string ContentType, byte[] Content) : ICommand<IntakeItemDto>;
-public sealed record UploadReceiptFileCommand(string Token, decimal Amount, string? Reference, string FileName, string ContentType, byte[] Content) : ICommand<ReceiptDto>;
+public sealed record UploadReceiptFileCommand(string Token, decimal Amount, string? Reference, string FileName, string ContentType, byte[] Content, Guid? MilestoneId = null) : ICommand<ReceiptDto>;
 public sealed record GetPublicFileQuery(Guid Id, string Token) : IQuery<FileContentDto>;
 
 public sealed record FileContentDto(byte[] Content, string FileName, string ContentType);
@@ -92,12 +92,25 @@ public sealed class UploadReceiptFileHandler : ICommandHandler<UploadReceiptFile
         if (quote.Status != FinalQuoteStatuses.SignedBoth)
             return Result.Failure<ReceiptDto>(new Error("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt."));
 
+        PaymentMilestone? milestone = null;
+        if (command.MilestoneId is not null)
+        {
+            milestone = await _quotes.FindMilestoneAsync(command.MilestoneId.Value, cancellationToken);
+            if (milestone is null || milestone.ClientProjectId != quote.ClientProjectId ||
+                (milestone.FinalQuoteId is not null && milestone.FinalQuoteId != quote.Id))
+                return Result.Failure<ReceiptDto>(FinalQuotesError.MilestoneNotFound);
+            if (milestone.Status is "paid" or "waived")
+                return Result.Failure<ReceiptDto>(FinalQuotesError.InvalidStatus);
+            milestone.Status = "submitted";
+        }
+
         var file = await _storage.SaveAsync(command.Content, command.FileName, command.ContentType, "receipt", command.Token, cancellationToken);
         await _storage.SaveChangesAsync(cancellationToken);
         var receipt = new PaymentReceipt
         {
             ClientProjectId = quote.ClientProjectId,
             FinalQuoteId = quote.Id,
+            MilestoneId = milestone?.Id,
             Amount = Math.Round(command.Amount, 2),
             Reference = command.Reference?.Trim(),
             Link = $"/api/public/files/{file.Id}?token={Uri.EscapeDataString(command.Token)}"
@@ -118,7 +131,7 @@ public sealed class UploadReceiptFileHandler : ICommandHandler<UploadReceiptFile
             await _emailQueue.EnqueueAsync(new EmailMessage(notifyTo, "Comprobante de pago recibido - GELYX Labs", html, "es"), cancellationToken);
         }
 
-        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
+        return Result.Success(new ReceiptDto(receipt.Id, receipt.ClientProjectId, receipt.FinalQuoteId, receipt.MilestoneId, receipt.Amount, receipt.Reference, receipt.Link, receipt.Status, receipt.ReceivedAt, receipt.VerifiedAt));
     }
 }
 

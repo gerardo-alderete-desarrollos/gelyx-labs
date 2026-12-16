@@ -132,12 +132,14 @@ public sealed class GetClientProjectHandler : IQueryHandler<GetClientProjectQuer
 public sealed class UpdateClientProjectStatusHandler : ICommandHandler<UpdateClientProjectStatusCommand, ClientProjectDto>
 {
     private readonly IClientProjectsRepository _repository;
+    private readonly IFinalQuotesRepository _finalQuotes;
     private readonly IAuditLogger _auditLogger;
     private readonly IConfiguration _configuration;
 
-    public UpdateClientProjectStatusHandler(IClientProjectsRepository repository, IAuditLogger auditLogger, IConfiguration configuration)
+    public UpdateClientProjectStatusHandler(IClientProjectsRepository repository, IFinalQuotesRepository finalQuotes, IAuditLogger auditLogger, IConfiguration configuration)
     {
         _repository = repository;
+        _finalQuotes = finalQuotes;
         _auditLogger = auditLogger;
         _configuration = configuration;
     }
@@ -152,6 +154,24 @@ public sealed class UpdateClientProjectStatusHandler : ICommandHandler<UpdateCli
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("client_project.updated", "client_project", project.Id.ToString(),
             new Dictionary<string, object?> { ["projectId"] = project.Id, ["status"] = project.Status }, cancellationToken);
+
+        // A project status change makes the milestones triggered by it due.
+        var milestones = await _finalQuotes.GetMilestonesForUpdateAsync(project.Id, cancellationToken);
+        var triggered = milestones
+            .Where(m => m.TriggerType == "status" && m.TriggerStatus == command.Status && m.Status == "pending")
+            .ToArray();
+        if (triggered.Length > 0)
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var milestone in triggered)
+            {
+                milestone.Status = "due";
+                milestone.DueAt ??= now;
+            }
+            await _finalQuotes.SaveChangesAsync(cancellationToken);
+            await _auditLogger.LogAsync("payment_milestone.triggered", "client_project", project.Id.ToString(),
+                new Dictionary<string, object?> { ["projectId"] = project.Id, ["status"] = command.Status, ["milestones"] = triggered.Length }, cancellationToken);
+        }
 
         var intake = await _repository.FindIntakeByProjectAsync(project.Id, cancellationToken);
         IntakeDto? intakeDto = null;
