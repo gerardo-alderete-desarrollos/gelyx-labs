@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { dispatchNotification } from "@/features/notifications/live-events";
 import { notificationMessage } from "@/features/notifications/message";
 import { notificationsService } from "@/features/notifications/services/notifications.service";
 import type { InternalNotification } from "@/features/notifications/types/notification.types";
@@ -32,6 +33,7 @@ export function useNotificationStream() {
       try {
         const notification = JSON.parse(event.data) as InternalNotification;
         void queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
+        dispatchNotification(notification);
         notify.info(notificationMessage(notification, t));
       } catch {
         // Ignore malformed events; the next one will retry.

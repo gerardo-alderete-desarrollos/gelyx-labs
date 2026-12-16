@@ -25,6 +25,9 @@ public class FinalQuote
 
     public string? Conditions { get; set; }
 
+    /// <summary>Estimated delivery date agreed with the client; shown in the contract.</summary>
+    public DateTimeOffset? EstimatedDeliveryAt { get; set; }
+
     /// <summary>draft | sent | signed_by_client | signed_both | superseded</summary>
     public string Status { get; set; } = "draft";
 

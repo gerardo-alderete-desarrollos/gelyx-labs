@@ -7,11 +7,12 @@ using GelyxLabs.Domain.Errors;
 public sealed record FinalQuoteItemDto(string Concept, int Quantity, decimal UnitPrice);
 public sealed record PaymentMilestoneDto(Guid Id, string Concept, decimal Percentage, decimal Amount, string TriggerType, string? TriggerStatus, DateTimeOffset? DueAt, string Status, DateTimeOffset? PaidAt, int SortOrder);
 
-public sealed record SaveFinalQuoteCommand(Guid ClientProjectId, IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions, IReadOnlyList<PaymentPlanItemDto>? Plan = null) : ICommand<FinalQuoteDto>;
+public sealed record SaveFinalQuoteCommand(Guid ClientProjectId, IReadOnlyList<FinalQuoteItemDto> Items, decimal TaxRate, decimal DepositAmount, string? Conditions, IReadOnlyList<PaymentPlanItemDto>? Plan = null, DateTimeOffset? EstimatedDeliveryAt = null) : ICommand<FinalQuoteDto>;
 public sealed record SendFinalQuoteCommand(Guid QuoteId) : ICommand<FinalQuoteDto>;
 public sealed record SignFinalQuoteCommand(Guid QuoteId, string? Ip = null, string? UserAgent = null) : ICommand<FinalQuoteDto>;
 public sealed record GetFinalQuotesQuery(Guid ClientProjectId) : IQuery<IReadOnlyList<FinalQuoteDto>>;
 public sealed record GetPublicQuoteQuery(string Token) : IQuery<PublicQuoteDto>;
+public sealed record GetPublicContractQuery(string Token) : IQuery<PublicContractDto>;
 public sealed record SignClientQuoteCommand(string Token, string Name, string Rfc, string? Email, string? Position, string? Ip, string? UserAgent, string? Code = null) : ICommand<PublicQuoteDto>;
 public sealed record SendQuoteOtpCommand(string Token) : ICommand<bool>;
 public sealed record RegisterReceiptCommand(string Token, decimal Amount, string? Reference, string? Link, Guid? MilestoneId = null) : ICommand<ReceiptDto>;
@@ -36,11 +37,14 @@ public sealed record FinalQuoteDto(
     DateTimeOffset? SentAt,
     IReadOnlyList<QuoteSignatureDto> Signatures,
     IReadOnlyList<PaymentMilestoneDto> Milestones,
-    string? Folio = null);
+    string? Folio = null,
+    DateTimeOffset? EstimatedDeliveryAt = null);
 
 public sealed record QuoteSignatureDto(Guid Id, string SignerType, string SignerName, string? SignerRfc, DateTimeOffset SignedAt, string DocumentHash);
 public sealed record GetQuoteSignatureDocumentQuery(Guid Id) : IQuery<string>;
 public sealed record RejectFinalQuoteCommand(string Token, string Reason) : ICommand<PublicQuoteDto>;
+
+public sealed record PublicContractDto(string Html);
 
 public sealed record PublicQuoteDto(
     string ProjectName,

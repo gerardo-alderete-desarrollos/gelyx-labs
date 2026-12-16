@@ -7,7 +7,7 @@ import { notify } from "@/lib/notify";
 
 type Signature = { id: string; signerType: string; signerName: string; signerRfc: string | null; signedAt: string; documentHash: string };
 type Milestone = { id: string; concept: string; percentage: number; amount: number; triggerType: string; triggerStatus: string | null; dueAt: string | null; status: string; paidAt: string | null; sortOrder: number };
-type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; createdAt: string; signatures: Signature[]; milestones?: Milestone[]; folio?: string | null };
+type FinalQuote = { id: string; version: number; status: string; itemsJson: string; subtotal: number; tax: number; total: number; depositAmount: number; conditions: string | null; sentAt: string | null; createdAt: string; signatures: Signature[]; milestones?: Milestone[]; folio?: string | null; estimatedDeliveryAt?: string | null };
 type Receipt = { id: string; amount: number; reference: string | null; link: string | null; status: string; receivedAt: string; verifiedAt: string | null; milestoneId?: string | null };
 type QuoteItem = { concept: string; quantity: number; unitPrice: number };
 type PlanItem = { concept: string; percentage: number; triggerType: string; triggerStatus: string | null; dueAt: string | null };
@@ -38,6 +38,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
   const [taxRate, setTaxRate] = useState("16");
   const [deposit, setDeposit] = useState("");
   const [conditions, setConditions] = useState("");
+  const [estimatedDelivery, setEstimatedDelivery] = useState("");
   const [plan, setPlan] = useState<PlanItem[]>(defaultPlan);
   const [bank, setBank] = useState<BankSettings>(emptyBank);
   const [bankOpen, setBankOpen] = useState(false);
@@ -60,6 +61,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         } catch { /* keep current items */ }
         setDeposit(String(current.depositAmount));
         setConditions(current.conditions ?? "");
+        setEstimatedDelivery(current.estimatedDeliveryAt ? current.estimatedDeliveryAt.slice(0, 10) : "");
         if (current.milestones && current.milestones.length > 0) {
           setPlan(current.milestones.map((m) => ({ concept: m.concept, percentage: m.percentage, triggerType: m.triggerType, triggerStatus: m.triggerStatus, dueAt: m.dueAt })));
         }
@@ -141,7 +143,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
     const res = await fetch(`/api/client-projects/${projectId}/final-quotes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount: Number(deposit) || 0, conditions: conditions || null, plan: cleanPlan }),
+      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount: Number(deposit) || 0, conditions: conditions || null, plan: cleanPlan, estimatedDeliveryAt: estimatedDelivery || null }),
     });
     setBusy(false);
     if (res.ok) {
@@ -211,6 +213,11 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
       </div>
       <textarea aria-label="Condiciones" className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" rows={3} placeholder="Condiciones (opcional)" value={conditions} onChange={(e) => setConditions(e.target.value)} />
 
+      <label className="text-sm">
+        <span className="mb-1 block text-muted-foreground">Fecha estimada de entrega (opcional)</span>
+        <Input type="date" value={estimatedDelivery} onChange={(e) => setEstimatedDelivery(e.target.value)} />
+      </label>
+
       <div className="space-y-2 rounded-xl border border-border/60 p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -268,7 +275,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         {quotes.map((quote) => (
           <div key={quote.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2 text-sm">
             <span>
-              {quote.folio ? `${quote.folio} · ` : ""}v{quote.version} · {quoteStatus[quote.status] ?? quote.status} · {money(quote.total)}
+              {quote.folio ? `${quote.folio} · ` : ""}v{quote.version} · {quoteStatus[quote.status] ?? quote.status} · {money(quote.total)}{quote.estimatedDeliveryAt ? ` · entrega est. ${new Date(quote.estimatedDeliveryAt).toLocaleDateString("es-MX")}` : ""}
               {quote.signatures.length > 0 && (
                 <span className="block text-xs text-muted-foreground">
                   {quote.signatures.map((s) => `${s.signerType === "client" ? "Cliente" : "GELYX"}: ${s.signerName}`).join(" · ")}

@@ -36,6 +36,7 @@ const fallbackCatalog: PublicCatalog = {
     { id: "dominio-com", name: "Dominio .com (primer año)", price: 230 },
     { id: "dominio-commx", name: "Dominio .com.mx (primer año)", price: 345 },
     { id: "logo", name: "Diseño de logo (opcional)", price: 5000 },
+    { id: "ai-agents", name: "Integración de agentes de IA", price: 4900 },
   ],
   supportPlans: [
     { id: "esencial", name: "Esencial", price: 490 },
@@ -58,7 +59,8 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
 
   const supportPlans = source.supportPlans;
   const [pkgId, setPkgId] = useState(packages[0]?.id ?? "");
-  const [supportPlanId, setSupportPlanId] = useState(supportPlans[0]?.id ?? "");
+  // The support plan is optional: empty means the client does not want support.
+  const [supportPlanId, setSupportPlanId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
 
   const pkg = packages.find((entry) => entry.id === pkgId) ?? packages[0];
@@ -161,6 +163,14 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
               <div>
                 <p className="mb-3 text-sm font-medium">Plan de soporte (opcional)</p>
                 <div className="grid gap-3 sm:grid-cols-3">
+                  <button type="button" onClick={() => setSupportPlanId("")}
+                    className={`rounded-xl border p-4 text-left transition ${supportPlanId === "" ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-heading font-semibold">Sin soporte</span>
+                      <span className="text-xs text-muted-foreground">$0</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">No requiero soporte ni mantenimiento</p>
+                  </button>
                   {supportPlans.map((plan) => (
                     <button key={plan.id} type="button" onClick={() => setSupportPlanId(plan.id)}
                       className={`rounded-xl border p-4 text-left transition ${supportPlanId === plan.id ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>

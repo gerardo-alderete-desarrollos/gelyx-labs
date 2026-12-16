@@ -9,6 +9,8 @@ import { LanguageToggle, usePublicLang, type PublicLang } from "@/features/publi
 
 type Invitation = {
   leadName: string;
+  leadEmail: string | null;
+  leadPhone: string | null;
   meetingTypeKey: string;
   meetingTypeName: string;
   durationMinutes: number;
@@ -41,11 +43,13 @@ const T: Record<PublicLang, Record<string, string>> = {
     extend: "Extender {min} min más (sujeto a disponibilidad)",
     booking: "Agendando…",
     book: "Confirmar reunión",
-    privacy: "He leído y acepto el aviso de privacidad.",
+    privacyPrefix: "He leído y acepto el ",
+    privacySuffix: ".",
     notFound: "Este enlace de agendamiento no existe o fue eliminado.",
     expired: "Este enlace de agendamiento ya expiró. Pide uno nuevo a GELYX Labs.",
     used: "Esta reunión ya fue agendada con este enlace.",
     slotUnavailable: "Ese horario ya no está disponible. Elige otro.",
+    genericError: "No se pudo completar la solicitud. Intenta de nuevo.",
   },
   en: {
     title: "Schedule your meeting",
@@ -66,11 +70,13 @@ const T: Record<PublicLang, Record<string, string>> = {
     extend: "Extend {min} min more (subject to availability)",
     booking: "Booking…",
     book: "Confirm meeting",
-    privacy: "I have read and accept the privacy notice.",
+    privacyPrefix: "I have read and accept the ",
+    privacySuffix: ".",
     notFound: "This scheduling link does not exist or was removed.",
     expired: "This scheduling link has expired. Ask GELYX Labs for a new one.",
     used: "This meeting was already booked with this link.",
     slotUnavailable: "That time is no longer available. Pick another one.",
+    genericError: "The request could not be completed. Please try again.",
   },
 };
 
@@ -107,7 +113,12 @@ export default function AgendarPage() {
         setError(body?.code ?? "request_failed");
         return;
       }
-      setInvitation((await res.json()) as Invitation);
+      const data = (await res.json()) as Invitation;
+      setInvitation(data);
+      // Prefill the confirmation form with the lead data; every field stays editable.
+      setName(data.leadName ?? "");
+      setEmail(data.leadEmail ?? "");
+      setPhone(data.leadPhone ?? "");
     })();
     return () => { cancelled = true; };
   }, [token]);
@@ -137,7 +148,7 @@ export default function AgendarPage() {
     : error === "meeting_invitation_expired" ? t.expired
     : error === "meeting_invitation_used" ? t.used
     : error === "meeting_slot_unavailable" ? t.slotUnavailable
-    : error;
+    : t.genericError;
 
   return (
     <main lang={lang} className="mx-auto min-h-screen max-w-4xl px-6 py-16">
@@ -175,6 +186,7 @@ export default function AgendarPage() {
 
             <BookingCalendar
               days={invitation.days}
+              lang={lang}
               selectedDate={selectedDate}
               selectedSlot={selectedSlot}
               onSelectDay={(date) => { setSelectedDate(date); setSelectedSlot(null); }}
@@ -197,10 +209,11 @@ export default function AgendarPage() {
                 <label className="flex items-start gap-2 text-sm text-muted-foreground">
                   <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-input" />
                   <span>
-                    {t.privacy.replace(" aviso de privacidad", "")}{" "}
+                    {t.privacyPrefix}
                     <a href="/privacidad" className="text-[var(--brand-cyan)] underline" target="_blank" rel="noreferrer">
                       {lang === "en" ? "privacy notice" : "aviso de privacidad"}
-                    </a>.
+                    </a>
+                    {t.privacySuffix}
                   </span>
                 </label>
                 <Button onClick={book} disabled={sending || !name.trim() || !email.trim() || !privacy}>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { notificationTopic, onNotification } from "@/features/notifications/live-events";
 import { notify } from "@/lib/notify";
 import { MeetingsCalendar } from "./meetings-calendar";
 
@@ -50,6 +51,12 @@ export function MeetingsPage() {
   async function loadMeetings() { setMeetings((await getJson<Meeting[]>("/api/meetings")) ?? []); }
   async function loadHolidays() { setHolidays((await getJson<Holiday[]>(`/api/meetings/holidays?year=${year}`)) ?? []); }
   async function loadAdvisors() { setAdvisors((await getJson<Advisor[]>("/api/meetings/advisors")) ?? []); }
+
+  // Live updates: a client booking (or cancelling) refreshes the calendar without reloading.
+  useEffect(() => onNotification((notification) => {
+    if (notificationTopic(notification.type) !== "meetings") return;
+    void getJson<Meeting[]>("/api/meetings").then((items) => setMeetings(items ?? []));
+  }), []);
 
   useEffect(() => {
     let cancelled = false;

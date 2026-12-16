@@ -57,7 +57,8 @@ public sealed class MeetingRemindersTests
 
         var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>(),
             Substitute.For<GelyxLabs.Application.Abstractions.Email.IEmailQueue>(),
-            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            Substitute.For<GelyxLabs.Application.Features.Notifications.INotificationService>());
         var result = await handler.Handle(new CancelPublicMeetingCommand("tok"), CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -84,7 +85,8 @@ public sealed class MeetingRemindersTests
         var handler = new CancelPublicMeetingHandler(repository, Substitute.For<IGoogleCalendar>(), emailQueue,
             new Microsoft.Extensions.Configuration.ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
-                .Build());
+                .Build(),
+            Substitute.For<GelyxLabs.Application.Features.Notifications.INotificationService>());
         var result = await handler.Handle(new CancelPublicMeetingCommand("tok"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
