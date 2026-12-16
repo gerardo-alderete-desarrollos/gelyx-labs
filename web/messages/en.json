@@ -75,6 +75,7 @@
       "meetingBooked": "New meeting booked: {name}",
       "quoteClientSigned": "The client signed the quote: {project}",
       "receiptRegistered": "Payment receipt received: ${amount}",
+      "milestoneOverdue": "Overdue payment milestone: {concept} (${amount}) · {project}",
       "meetingCancelled": "Meeting cancelled: {name}",
       "meetingRescheduled": "Meeting rescheduled: {name}"
     }

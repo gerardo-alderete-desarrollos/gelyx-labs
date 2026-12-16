@@ -2,6 +2,7 @@ namespace GelyxLabs.Api.Services.ClientProjects;
 
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.ClientProjects;
+using GelyxLabs.Application.Features.Notifications;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
@@ -131,6 +132,7 @@ public sealed class IntakeReminderService : BackgroundService
     private async Task ProcessMilestoneRemindersAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
         var quotes = services.GetRequiredService<IFinalQuotesRepository>();
+        var notifications = services.GetRequiredService<INotificationService>();
         var emailQueue = services.GetRequiredService<IEmailQueue>();
         var configuration = services.GetRequiredService<IConfiguration>();
         var now = DateTimeOffset.UtcNow;
@@ -139,10 +141,27 @@ public sealed class IntakeReminderService : BackgroundService
         var milestones = await quotes.GetMilestonesDueAsync(now, cancellationToken);
         foreach (var milestone in milestones)
         {
-            if (MilestoneReminders.IsOverdue(milestone, now)) milestone.Status = "overdue";
-            if (!MilestoneReminders.ShouldRemind(milestone, now)) continue;
+            var becameOverdue = MilestoneReminders.IsOverdue(milestone, now);
+            if (becameOverdue) milestone.Status = "overdue";
+            var shouldRemind = MilestoneReminders.ShouldRemind(milestone, now);
+            if (!becameOverdue && !shouldRemind) continue;
 
             var project = await quotes.FindProjectAsync(milestone.ClientProjectId, cancellationToken);
+            if (becameOverdue)
+            {
+                await notifications.NotifyAsync(new NotificationRequest(
+                    "milestone.overdue",
+                    new Dictionary<string, object?>
+                    {
+                        ["project"] = project?.Name ?? "Proyecto",
+                        ["concept"] = milestone.Concept,
+                        ["amount"] = milestone.Amount.ToString("N2")
+                    },
+                    "/dashboard/client-projects",
+                    "client-projects.read"), cancellationToken);
+            }
+
+            if (!shouldRemind) continue;
             var lead = project?.LeadId is null ? null : await quotes.FindLeadAsync(project.LeadId.Value, cancellationToken);
             if (lead is null || string.IsNullOrWhiteSpace(lead.Email)) continue;
 

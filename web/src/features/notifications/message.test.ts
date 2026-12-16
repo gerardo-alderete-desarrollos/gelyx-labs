@@ -15,6 +15,17 @@ describe("notificationMessage", () => {
     }, t)).toBe('types.leadCreated:{"name":"Ana","ignored":"true"}');
   });
 
+  it("maps overdue payment milestones", () => {
+    expect(notificationMessage({
+      id: "113218ad-f5de-47fc-86c8-3b73bf193bb4",
+      type: "milestone.overdue",
+      data: { project: "Acme", concept: "Anticipo", amount: "1,500.00" },
+      link: "/dashboard/client-projects",
+      createdAt: "2026-12-15T18:00:00+00:00",
+      isRead: false,
+    }, t)).toBe('types.milestoneOverdue:{"project":"Acme","concept":"Anticipo","amount":"1,500.00"}');
+  });
+
   it("falls back to the raw type for unknown notifications", () => {
     expect(notificationMessage({
       id: "113218ad-f5de-47fc-86c8-3b73bf193bb4",

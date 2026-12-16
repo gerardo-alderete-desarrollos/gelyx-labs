@@ -7,6 +7,7 @@ const typeKeys: Record<string, string> = {
   "meeting.booked": "types.meetingBooked",
   "quote.client-signed": "types.quoteClientSigned",
   "receipt.registered": "types.receiptRegistered",
+  "milestone.overdue": "types.milestoneOverdue",
   "meeting.cancelled": "types.meetingCancelled",
   "meeting.rescheduled": "types.meetingRescheduled",
 };
