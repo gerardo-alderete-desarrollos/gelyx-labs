@@ -6,7 +6,7 @@ test("allows showing a password and preloads the remembered email", async ({ pag
   });
   await page.goto("/login");
 
-  const password = page.getByLabel("Contraseña");
+  const password = page.getByLabel("Contraseña", { exact: true });
   await expect(password).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Mostrar contraseña" }).click();
   await expect(password).toHaveAttribute("type", "text");
