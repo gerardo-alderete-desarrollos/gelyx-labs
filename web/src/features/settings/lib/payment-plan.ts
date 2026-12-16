@@ -1,9 +1,9 @@
 export type PaymentPlanItem = { concept: string; percentage: number; triggerType: string; triggerStatus: string | null };
 
 export const fallbackPaymentPlan: PaymentPlanItem[] = [
-  { concept: "Anticipo al iniciar", percentage: 50, triggerType: "status", triggerStatus: "accepted" },
-  { concept: "Avance en primera revisión", percentage: 30, triggerType: "status", triggerStatus: "first_review" },
-  { concept: "Entrega final", percentage: 20, triggerType: "status", triggerStatus: "delivery" },
+  { concept: "Anticipo al iniciar", percentage: 50, triggerType: "status", triggerStatus: "intake" },
+  { concept: "Avance en desarrollo", percentage: 30, triggerType: "status", triggerStatus: "in_development" },
+  { concept: "Entrega final", percentage: 20, triggerType: "status", triggerStatus: "first_review" },
 ];
 
 export const paymentPlanProjectStatuses = ["quoted", "accepted", "intake", "in_development", "first_review", "delivery", "done", "support"];

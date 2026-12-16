@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { apiFetch } from "@/lib/api/client";
 import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/cookies";
 import { PortalPaymentPlan, type PortalMilestone } from "@/features/portal/components/portal-payment-plan";
+import { ProjectStatusStepper } from "@/features/client-projects/components/project-status-stepper";
 
 type PortalProject = {
   id: string;
@@ -24,7 +25,7 @@ type PortalMe = { name: string; email: string; projects: PortalProject[] };
 
 const projectStatuses: Record<string, string> = {
   quoted: "Cotizado", accepted: "Aceptado", intake: "Insumos", in_development: "En desarrollo",
-  first_review: "Primera revisión", delivery: "Entrega", done: "Terminado", support: "Soporte",
+  first_review: "Primera revisión", delivery: "Entrega", done: "Terminado", support: "Soporte", no_support: "Sin soporte",
 };
 
 const money = (value: number) => value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
@@ -71,6 +72,10 @@ export default async function PortalPage() {
                 <p className="font-heading text-xl font-bold">{money(project.quoteTotal)}</p>
               </div>
             )}
+          </div>
+
+          <div className="mt-4">
+            <ProjectStatusStepper status={project.status} compact />
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2 text-sm">

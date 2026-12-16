@@ -64,6 +64,7 @@ public interface IClientProjectsRepository
     Task<IReadOnlyList<ProjectIntakeItem>> GetIntakeItemsAsync(Guid intakeId, CancellationToken cancellationToken);
     Task<ProjectIntakeItem?> FindIntakeItemAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProjectIntake>> GetPendingIntakesAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<ClientProject>> GetProjectsForLifecycleAsync(DateTimeOffset supportCutoff, CancellationToken cancellationToken);
     Task<string> NextProjectFolioAsync(CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
@@ -82,7 +83,7 @@ public static class ClientProjectsError
 
 public static class ClientProjectStatuses
 {
-    public static readonly string[] All = ["quoted", "accepted", "intake", "in_development", "first_review", "delivery", "done", "support"];
+    public static readonly string[] All = ["quoted", "accepted", "intake", "in_development", "first_review", "delivery", "done", "support", "no_support"];
     public static bool IsValid(string status) => All.Contains(status);
 }
 

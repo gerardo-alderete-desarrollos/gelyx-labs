@@ -16,6 +16,30 @@ Diseño acordado (2026-12-15). Implementado por fases.
   credenciales viven en variables de entorno (`MercadoPago__AccessToken`,
   `MercadoPago__WebhookSecret`), nunca en el repo ni en la base de datos.
 - **Fase 3 pendiente** (CFDI/facturación y recargos).
+- **Automatización del estado del proyecto (2026-12-16)**: el estado avanza solo con los eventos
+  del proyecto (firma, insumos, pagos), el soporte expira a los 90 días de garantía y el admin y el
+  portal muestran el avance como stepper.
+
+## Automatización del estado del proyecto
+
+Orden canónico: `quoted < accepted < intake < in_development < first_review < delivery < done < support < no_support`.
+La automatización solo avanza; retroceder es override manual.
+
+| Evento | Transición |
+|---|---|
+| Cotización final firmada por ambas partes | `quoted/accepted → intake` |
+| Insumos aprobados **y** primer pago recibido | `accepted/intake → in_development` |
+| Último hito pagado | `in_development/first_review → delivery` |
+| Admin marca terminado | `→ done` (inicia la garantía de 90 días) |
+| Garantía en curso | `done → support` |
+| 90 días cumplidos sin plan de soporte | `support → no_support` |
+
+- La tabla de pagos por defecto se ajustó a: 50% al entrar a `intake`, 30% en `in_development`,
+  20% en `first_review` (así el último pago ocurre antes de la entrega).
+- Cada transición automática se audita (`client_project.status_automated`) y dispara los hitos
+  configurados para el nuevo estado.
+- `first_review` y `done` siguen siendo acciones humanas asistidas desde la UI ("Enviar a
+  revisión", "Marcar entrega", "Marcar terminado").
 
 ## Decisiones
 
@@ -40,7 +64,7 @@ Settings: payments.planTemplate (jsonb), payments.* bancarios (ya existen)
 ## Disparadores (recomendación)
 
 Ambos, con `TriggerType` por hito:
-- `status`: se marca `due` al llegar el proyecto a un estado (p. ej. 50% al aceptar/iniciar, 30% en `first_review`, 20% en `delivery`/`done`). Es el caso normal.
+- `status`: se marca `due` al llegar el proyecto a un estado (50% en `intake`, 30% en `in_development`, 20% en `first_review` en la plantilla por defecto). Es el caso normal.
 - `date`: fecha de vencimiento acordada, útil en planes personalizados.
 - `manual`: el admin lo activa.
 

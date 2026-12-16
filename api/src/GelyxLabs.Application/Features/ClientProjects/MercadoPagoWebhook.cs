@@ -42,6 +42,7 @@ public sealed record ProcessMercadoPagoPaymentCommand(string PaymentId) : IComma
 public sealed class ProcessMercadoPagoPaymentHandler(
     IPaymentProvider provider,
     IFinalQuotesRepository repository,
+    IProjectStatusAutomation automation,
     INotificationService notifications,
     IAuditLogger auditLogger) : ICommandHandler<ProcessMercadoPagoPaymentCommand, bool>
 {
@@ -81,6 +82,7 @@ public sealed class ProcessMercadoPagoPaymentHandler(
             "client-projects.read"), cancellationToken);
         await auditLogger.LogAsync("payment.approved", "payment_milestone", milestone.Id.ToString(),
             new Dictionary<string, object?> { ["milestoneId"] = milestone.Id, ["paymentId"] = payment.Id, ["amount"] = payment.Amount }, cancellationToken);
+        await automation.AdvanceAsync(milestone.ClientProjectId, "mercado_pago_approved", cancellationToken);
 
         return Result.Success(true);
     }

@@ -61,6 +61,13 @@ public sealed class ClientProjectsRepository : IClientProjectsRepository
             .Take(100)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ClientProject>> GetProjectsForLifecycleAsync(DateTimeOffset supportCutoff, CancellationToken cancellationToken) =>
+        await _context.ClientProjects
+            .Where(p => p.Status == "done" ||
+                (p.Status == "support" && (p.SupportPlanName == null || p.SupportPlanName == "") && p.CompletedAt != null && p.CompletedAt <= supportCutoff))
+            .Take(200)
+            .ToListAsync(cancellationToken);
+
     public async Task<string> NextProjectFolioAsync(CancellationToken cancellationToken)
     {
         var number = await _context.Database

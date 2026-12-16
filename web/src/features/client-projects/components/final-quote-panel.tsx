@@ -17,9 +17,9 @@ const quoteStatus: Record<string, string> = { draft: "Borrador", sent: "Enviada 
 const receiptStatus: Record<string, string> = { pending: "Pendiente", verified: "Verificado", rejected: "Rechazado" };
 const milestoneStatus: Record<string, string> = { pending: "Pendiente", due: "Por cobrar", submitted: "Comprobante enviado", paid: "Pagado", waived: "Condonado", overdue: "Vencido" };
 const defaultPlan: PlanItem[] = [
-  { concept: "Anticipo al iniciar", percentage: 50, triggerType: "status", triggerStatus: "accepted", dueAt: null },
-  { concept: "Avance en primera revisión", percentage: 30, triggerType: "status", triggerStatus: "first_review", dueAt: null },
-  { concept: "Entrega final", percentage: 20, triggerType: "status", triggerStatus: "delivery", dueAt: null },
+  { concept: "Anticipo al iniciar", percentage: 50, triggerType: "status", triggerStatus: "intake", dueAt: null },
+  { concept: "Avance en desarrollo", percentage: 30, triggerType: "status", triggerStatus: "in_development", dueAt: null },
+  { concept: "Entrega final", percentage: 20, triggerType: "status", triggerStatus: "first_review", dueAt: null },
 ];
 
 const bankKeys: (keyof BankSettings)[] = ["bankName", "accountHolder", "rfc", "accountNumber", "clabe", "referencePrefix"];
@@ -231,7 +231,9 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
             {item.triggerType === "status" ? (
               <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={item.triggerStatus ?? ""} onChange={(e) => updatePlan(index, { triggerStatus: e.target.value || null })}>
                 <option value="">Estado...</option>
+                <option value="quoted">Cotizado</option>
                 <option value="accepted">Aceptado</option>
+                <option value="intake">Insumos</option>
                 <option value="in_development">En desarrollo</option>
                 <option value="first_review">Primera revisión</option>
                 <option value="delivery">Entrega</option>
@@ -306,6 +308,9 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-sm font-semibold">Hitos de pago</h4>
           <p className="text-xs text-muted-foreground">Cobrado {money(paidTotal)} / {money(quotedTotal)} · Pendiente {money(Math.max(quotedTotal - paidTotal, 0))}</p>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={quotedTotal > 0 ? Math.round((paidTotal / quotedTotal) * 100) : 0}>
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${quotedTotal > 0 ? Math.min((paidTotal / quotedTotal) * 100, 100) : 0}%` }} />
         </div>
         <ul className="space-y-1 text-sm">
           {milestones.map((m) => (

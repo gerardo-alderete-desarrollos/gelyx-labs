@@ -109,7 +109,7 @@ public sealed class FinalQuotesTests
         var currentUser = Substitute.For<ICurrentUserService>();
         currentUser.UserName.Returns("admin@gelyx.com");
 
-        var handler = new SignFinalQuoteHandler(repository, currentUser, Substitute.For<IEmailQueue>(), Substitute.For<IAppSettingsService>(), Substitute.For<IAuditLogger>(), Configuration);
+        var handler = new SignFinalQuoteHandler(repository, currentUser, Substitute.For<IEmailQueue>(), Substitute.For<IAppSettingsService>(), Substitute.For<IAuditLogger>(), Configuration, Substitute.For<IProjectStatusAutomation>());
         var result = await handler.Handle(new SignFinalQuoteCommand(quote.Id), CancellationToken.None);
 
         Assert.True(result.IsFailure);
@@ -117,21 +117,22 @@ public sealed class FinalQuotesTests
     }
 
     [Fact]
-    public async Task VerifyReceipt_MovesProjectToDevelopment()
+    public async Task VerifyReceipt_RequestsProjectAutomation()
     {
         var repository = Substitute.For<IFinalQuotesRepository>();
+        var automation = Substitute.For<IProjectStatusAutomation>();
         var receipt = new PaymentReceipt { Amount = 3000 };
         var project = new ClientProject { Status = "accepted" };
         receipt.ClientProjectId = project.Id;
         repository.FindReceiptAsync(receipt.Id, Arg.Any<CancellationToken>()).Returns(receipt);
         repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
 
-        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>(), Substitute.For<IEmailQueue>());
+        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>(), Substitute.For<IEmailQueue>(), automation);
         var result = await handler.Handle(new VerifyReceiptCommand(receipt.Id, "verified"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("verified", receipt.Status);
-        Assert.Equal("in_development", project.Status);
+        await automation.Received(1).AdvanceAsync(project.Id, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -146,7 +147,7 @@ public sealed class FinalQuotesTests
         repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
         repository.FindMilestoneAsync(milestone.Id, Arg.Any<CancellationToken>()).Returns(milestone);
 
-        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>(), Substitute.For<IEmailQueue>());
+        var handler = new VerifyReceiptHandler(repository, Substitute.For<IAuditLogger>(), Substitute.For<IEmailQueue>(), Substitute.For<IProjectStatusAutomation>());
         var result = await handler.Handle(new VerifyReceiptCommand(receipt.Id, "verified"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -205,7 +206,7 @@ public sealed class FinalQuotesTests
         var repository = Substitute.For<IFinalQuotesRepository>();
         var milestone = new PaymentMilestone { Status = "due" };
         repository.FindMilestoneAsync(milestone.Id, Arg.Any<CancellationToken>()).Returns(milestone);
-        var handler = new UpdateMilestoneStatusHandler(repository, Substitute.For<IAuditLogger>());
+        var handler = new UpdateMilestoneStatusHandler(repository, Substitute.For<IProjectStatusAutomation>(), Substitute.For<IAuditLogger>());
 
         var invalid = await handler.Handle(new UpdateMilestoneStatusCommand(milestone.Id, "bogus"), CancellationToken.None);
         Assert.True(invalid.IsFailure);

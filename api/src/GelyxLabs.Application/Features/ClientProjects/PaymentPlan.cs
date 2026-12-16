@@ -9,9 +9,9 @@ public static class PaymentPlanDefaults
 {
     public static readonly IReadOnlyList<PaymentPlanItemDto> Template =
     [
-        new("Anticipo al iniciar", 50m, "status", "accepted", null),
-        new("Avance en primera revisión", 30m, "status", "first_review", null),
-        new("Entrega final", 20m, "status", "delivery", null)
+        new("Anticipo al iniciar", 50m, "status", "intake", null),
+        new("Avance en desarrollo", 30m, "status", "in_development", null),
+        new("Entrega final", 20m, "status", "first_review", null)
     ];
 
     public static string TemplateJson => JsonSerializer.Serialize(Template, JsonOptions);
