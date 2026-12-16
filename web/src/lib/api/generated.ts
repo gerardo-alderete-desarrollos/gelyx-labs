@@ -843,6 +843,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v{version}/client-projects/{id}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v{version}/client-projects/milestones/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateMilestoneStatusRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v{version}/client-projects/payment-receipts/{id}/status": {
         parameters: {
             query?: never;
@@ -1351,6 +1425,9 @@ export interface paths {
                         amount: number | string;
                     } & {
                         reference?: string;
+                    } & {
+                        /** Format: uuid */
+                        milestoneId?: string;
                     };
                 };
             };
@@ -3974,6 +4051,15 @@ export interface components {
             name: string;
             description: null | string;
         };
+        PaymentPlanItemDto: {
+            concept: string;
+            /** Format: double */
+            percentage: number | string;
+            triggerType: string;
+            triggerStatus: null | string;
+            /** Format: date-time */
+            dueAt: null | string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -4009,6 +4095,8 @@ export interface components {
             amount: number | string;
             reference: null | string;
             link: null | string;
+            /** Format: uuid */
+            milestoneId?: null | string;
         };
         RegisterResponse: {
             /** Format: uuid */
@@ -4050,6 +4138,7 @@ export interface components {
             /** Format: double */
             depositAmount: number | string;
             conditions: null | string;
+            plan?: null | components["schemas"]["PaymentPlanItemDto"][];
         };
         SaveIntakeItemRequest: {
             value: null | string;
@@ -4101,6 +4190,10 @@ export interface components {
             meetingStatus?: null | string;
             /** Format: date-time */
             meetingAt?: null | string;
+        };
+        UpdateMilestoneStatusRequest: {
+            status: string;
+            reason?: null | string;
         };
         UpdateModuleRequest: {
             translations: null | {

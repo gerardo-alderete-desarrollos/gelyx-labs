@@ -27,10 +27,12 @@ export async function GET(_request: Request, context: RouteContext) {
 export async function POST(request: Request, context: RouteContext) {
   const { path } = await context.params;
   if (!validPath(path)) return Response.json({ code: "invalid_path" }, { status: 400 });
-  const body = await request.text();
+  const contentType = request.headers.get("content-type") ?? "application/json";
+  // Multipart bodies (receipt files) carry binary data: forward them untouched with their boundary.
+  const body = contentType.startsWith("multipart/form-data") ? await request.arrayBuffer() : await request.text();
   return passthrough(await apiFetch(target(path), undefined, {
     method: "POST",
     body,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": contentType },
   }));
 }

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CatalogSection } from "@/features/catalog/components/catalog-section";
+import { PaymentPlanTemplateEditor } from "@/features/settings/components/payment-plan-template-editor";
 import { useSettings, settingsQueryKey } from "@/features/settings/hooks/use-settings";
 import { settingValues, settingsService } from "@/features/settings/services/settings.service";
 import type { SettingValue } from "@/features/settings/types/settings.types";
@@ -45,6 +46,11 @@ export function SettingsPage() {
       <label className="block space-y-2"><span className="text-sm font-medium">{t("quoteValidityDays")}</span><div className="flex gap-2"><Input defaultValue={typeof values["quote.validityDays"] === "string" ? values["quote.validityDays"] : ""} /><Button type="button" disabled={mutation.isPending} onClick={(event) => { const input = event.currentTarget.previousElementSibling as HTMLInputElement; save("quote.validityDays", input.value); }}>{common("save")}</Button></div></label>
       <label className="block space-y-2"><span className="text-sm font-medium">{t("quotePreliminaryNotice")}</span><div className="flex gap-2"><textarea rows={3} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" defaultValue={typeof values["quote.preliminaryNotice"] === "string" ? values["quote.preliminaryNotice"] : ""} /><Button type="button" disabled={mutation.isPending} onClick={(event) => { const input = event.currentTarget.previousElementSibling as HTMLTextAreaElement; save("quote.preliminaryNotice", input.value); }}>{common("save")}</Button></div></label>
       <label className="block space-y-2"><span className="text-sm font-medium">{t("quoteMeetingHint")}</span><div className="flex gap-2"><textarea rows={2} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" defaultValue={typeof values["quote.meetingHint"] === "string" ? values["quote.meetingHint"] : ""} /><Button type="button" disabled={mutation.isPending} onClick={(event) => { const input = event.currentTarget.previousElementSibling as HTMLTextAreaElement; save("quote.meetingHint", input.value); }}>{common("save")}</Button></div></label>
+    </section>
+    <section className="space-y-4 rounded-2xl border bg-card p-6">
+      <h2 className="text-lg font-semibold">{t("paymentsSection")}</h2>
+      <p className="text-sm text-muted-foreground">{t("paymentsSectionHint")}</p>
+      <PaymentPlanTemplateEditor key={String(values["payments.planTemplate"] ?? "default")} value={values["payments.planTemplate"]} disabled={mutation.isPending} onSave={(json) => save("payments.planTemplate", json)} />
     </section>
     <CatalogSection />
   </div>;

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 
 type Signature = { signerType: string; signerName: string; signerRfc: string | null; signedAt: string };
 type QuoteItem = { concept: string; quantity: number; unitPrice: number };
+type Milestone = { id: string; concept: string; percentage: number; amount: number; triggerType: string; triggerStatus: string | null; dueAt: string | null; status: string; paidAt: string | null; sortOrder: number };
 type PublicQuote = {
   projectName: string;
   status: string;
@@ -21,9 +22,12 @@ type PublicQuote = {
   canClientSign: boolean;
   canRegisterReceipt: boolean;
   bankLines: string[];
+  milestones: Milestone[];
   canClientReject: boolean;
   rejectionReason: string | null;
 };
+
+const milestoneStatus: Record<string, string> = { pending: "Pendiente", due: "Por pagar", submitted: "Comprobante enviado", paid: "Pagado", waived: "Condonado", overdue: "Vencido" };
 
 const money = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 
@@ -49,6 +53,7 @@ export default function FirmaPage() {
   const [receiptAmount, setReceiptAmount] = useState("");
   const [receiptReference, setReceiptReference] = useState("");
   const [receiptLink, setReceiptLink] = useState("");
+  const [receiptMilestoneId, setReceiptMilestoneId] = useState("");
   const [receiptSent, setReceiptSent] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -129,26 +134,40 @@ export default function FirmaPage() {
     }
   }
 
+  const selectedMilestone = quote?.milestones.find((milestone) => milestone.id === receiptMilestoneId) ?? null;
+  const receiptValue = receiptAmount || (selectedMilestone ? String(selectedMilestone.amount) : "");
+  const paidTotal = quote?.milestones.filter((milestone) => milestone.status === "paid").reduce((sum, milestone) => sum + milestone.amount, 0) ?? 0;
+  const pendingTotal = quote?.milestones.filter((milestone) => milestone.status !== "paid" && milestone.status !== "waived").reduce((sum, milestone) => sum + milestone.amount, 0) ?? 0;
+
+  async function reloadQuote() {
+    const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}`);
+    if (res.ok) setQuote((await res.json()) as PublicQuote);
+  }
+
   async function registerReceipt() {
     setSending(true);
     try {
+      const amount = Number(receiptValue) || quote?.depositAmount || 0;
       if (receiptFile) {
         const form = new FormData();
         form.append("file", receiptFile);
-        form.append("amount", receiptAmount || String(quote?.depositAmount ?? 0));
+        form.append("amount", String(amount));
         if (receiptReference) form.append("reference", receiptReference);
+        if (receiptMilestoneId) form.append("milestoneId", receiptMilestoneId);
         const fileRes = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/receipt/file`, { method: "POST", body: form });
         if (!fileRes.ok) throw new Error("No se pudo subir el comprobante");
         setReceiptSent(true);
+        await reloadQuote();
         return;
       }
       const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/receipt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: Number(receiptAmount) || quote?.depositAmount || 0, reference: receiptReference || null, link: receiptLink || null }),
+        body: JSON.stringify({ amount, reference: receiptReference || null, link: receiptLink || null, milestoneId: receiptMilestoneId || null }),
       });
       if (!res.ok) throw new Error("No se pudo registrar el comprobante");
       setReceiptSent(true);
+      await reloadQuote();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -200,6 +219,26 @@ export default function FirmaPage() {
             {quote.conditions && <p className="mt-4 whitespace-pre-wrap text-sm text-muted-foreground">{quote.conditions}</p>}
             {quote.documentHash && <p className="mt-4 break-all text-xs text-muted-foreground">Huella del documento (SHA-256): {quote.documentHash}</p>}
           </div>
+
+          {quote.milestones.length > 0 && (
+            <div className="rounded-2xl border border-border p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-heading text-lg font-semibold">Plan de pagos</h2>
+                <p className="text-xs text-muted-foreground">Pagado {money(paidTotal)} · Pendiente {money(pendingTotal)}</p>
+              </div>
+              <ul className="mt-3 space-y-2 text-sm">
+                {quote.milestones.map((milestone) => (
+                  <li key={milestone.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
+                    <span>{milestone.concept} · {milestone.percentage}%</span>
+                    <span className="font-medium">
+                      {money(milestone.amount)}
+                      <span className="ml-2 font-normal text-muted-foreground">{milestoneStatus[milestone.status] ?? milestone.status}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-border p-6">
             <h2 className="font-heading text-lg font-semibold">Firmas</h2>
@@ -272,7 +311,26 @@ export default function FirmaPage() {
                 <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">¡Gracias! Recibimos tu comprobante y lo revisaremos.</p>
               ) : (
                 <>
-                  <Input placeholder="Monto transferido" value={receiptAmount} onChange={(e) => setReceiptAmount(e.target.value)} />
+                  {quote.milestones.length > 0 && (
+                    <label className="block text-sm">
+                      <span className="text-muted-foreground">¿Qué hito pagas?</span>
+                      <select
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={receiptMilestoneId}
+                        onChange={(e) => {
+                          setReceiptMilestoneId(e.target.value);
+                          const milestone = quote.milestones.find((item) => item.id === e.target.value);
+                          setReceiptAmount(milestone ? String(milestone.amount) : "");
+                        }}
+                      >
+                        <option value="">Anticipo / pago general</option>
+                        {quote.milestones.filter((milestone) => milestone.status !== "paid" && milestone.status !== "waived").map((milestone) => (
+                          <option key={milestone.id} value={milestone.id}>{milestone.concept} · {money(milestone.amount)} · {milestoneStatus[milestone.status] ?? milestone.status}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <Input placeholder="Monto transferido" value={receiptValue} onChange={(e) => setReceiptAmount(e.target.value)} />
                   <Input placeholder="Referencia o folio" value={receiptReference} onChange={(e) => setReceiptReference(e.target.value)} />
                   <Input placeholder="Link de tu comprobante (Drive, etc.)" value={receiptLink} onChange={(e) => setReceiptLink(e.target.value)} />
                   <label className="block text-sm text-muted-foreground">
