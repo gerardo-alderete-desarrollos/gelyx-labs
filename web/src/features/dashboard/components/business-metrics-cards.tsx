@@ -16,6 +16,10 @@ export function BusinessMetricsCards({ metrics }: { metrics: BusinessMetrics }) 
     { label: t("signedQuotes"), value: String(metrics.signedQuotes), hint: money(metrics.signedQuotesTotal) },
     { label: t("pendingReceipts"), value: String(metrics.pendingReceipts) },
     { label: t("pendingIntakes"), value: String(metrics.pendingIntakes) },
+    { label: t("invoicedTotal"), value: money(metrics.invoicedTotal ?? 0) },
+    { label: t("collectedTotal"), value: money(metrics.collectedTotal ?? 0) },
+    { label: t("pendingTotal"), value: money(metrics.pendingTotal ?? 0) },
+    { label: t("overdueTotal"), value: money(metrics.overdueTotal ?? 0) },
   ];
 
   const funnel = [

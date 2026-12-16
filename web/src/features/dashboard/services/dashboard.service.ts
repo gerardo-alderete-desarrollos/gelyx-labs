@@ -41,6 +41,10 @@ const businessMetricsSchema = z.object({
   signedQuotesTotal: z.coerce.number().nonnegative(),
   pendingReceipts: z.coerce.number().int().nonnegative(),
   pendingIntakes: z.coerce.number().int().nonnegative(),
+  invoicedTotal: z.coerce.number().nonnegative().optional(),
+  collectedTotal: z.coerce.number().nonnegative().optional(),
+  pendingTotal: z.coerce.number().nonnegative().optional(),
+  overdueTotal: z.coerce.number().nonnegative().optional(),
 });
 
 export async function getBusinessMetrics(): Promise<{ metrics: BusinessMetrics | null; error: boolean }> {

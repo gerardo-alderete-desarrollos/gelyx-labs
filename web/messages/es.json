@@ -232,7 +232,11 @@
         "activeProjects": "Proyectos activos",
         "signedQuotes": "Cotizaciones firmadas",
         "pendingReceipts": "Comprobantes por verificar",
-        "pendingIntakes": "Insumos pendientes"
+        "pendingIntakes": "Insumos pendientes",
+        "invoicedTotal": "Facturado",
+        "collectedTotal": "Cobrado",
+        "pendingTotal": "Por cobrar",
+        "overdueTotal": "Vencido"
       },
       "metadata": "Panel",
       "summary": "Resumen",

@@ -232,7 +232,11 @@
         "activeProjects": "Active projects",
         "signedQuotes": "Signed quotes",
         "pendingReceipts": "Receipts to review",
-        "pendingIntakes": "Pending intakes"
+        "pendingIntakes": "Pending intakes",
+        "invoicedTotal": "Invoiced",
+        "collectedTotal": "Collected",
+        "pendingTotal": "Outstanding",
+        "overdueTotal": "Overdue"
       },
       "metadata": "Dashboard",
       "summary": "Overview",

@@ -18,7 +18,11 @@ public sealed record DashboardMetricsDto(
     IReadOnlyList<MonthlyLeadsDto>? LeadsByMonth = null,
     int QuotesSent = 0,
     int ReceiptsVerified = 0,
-    int ProjectsStarted = 0);
+    int ProjectsStarted = 0,
+    decimal InvoicedTotal = 0,
+    decimal CollectedTotal = 0,
+    decimal PendingTotal = 0,
+    decimal OverdueTotal = 0);
 
 public sealed record SearchQuery(string Term) : IQuery<SearchResultsDto>;
 
