@@ -75,6 +75,7 @@
       "meetingBooked": "Nueva reunión agendada: {name}",
       "quoteClientSigned": "El cliente firmó la cotización: {project}",
       "receiptRegistered": "Comprobante de pago recibido: ${amount}",
+      "milestoneOverdue": "Hito de pago vencido: {concept} (${amount}) · {project}",
       "meetingCancelled": "Reunión cancelada: {name}",
       "meetingRescheduled": "Reunión reprogramada: {name}"
     }
