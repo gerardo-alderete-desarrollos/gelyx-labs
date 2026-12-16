@@ -40,7 +40,7 @@ export function NotificationBell() {
           {unread > 0 && (
             <button
               type="button"
-              className="text-xs text-primary hover:underline"
+              className="min-h-6 py-1 text-xs text-primary hover:underline"
               disabled={markAllRead.isPending}
               onClick={() => markAllRead.mutate()}
             >

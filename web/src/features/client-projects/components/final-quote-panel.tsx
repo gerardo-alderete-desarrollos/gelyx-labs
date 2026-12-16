@@ -209,7 +209,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         <label className="text-sm"><span className="mb-1 block text-muted-foreground">Anticipo (MXN)</span><Input type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></label>
         <div className="text-sm"><span className="mb-1 block text-muted-foreground">Totales</span><p>Subtotal {money(subtotal)} · IVA {money(tax)} · <strong>Total {money(total)}</strong></p></div>
       </div>
-      <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" rows={3} placeholder="Condiciones (opcional)" value={conditions} onChange={(e) => setConditions(e.target.value)} />
+      <textarea aria-label="Condiciones" className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" rows={3} placeholder="Condiciones (opcional)" value={conditions} onChange={(e) => setConditions(e.target.value)} />
 
       <div className="space-y-2 rounded-xl border border-border/60 p-3">
         <div className="flex items-center justify-between gap-2">
@@ -317,9 +317,9 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
             <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5">
               <span>{m.concept} · {m.percentage}% · {money(m.amount)} · <span className="text-muted-foreground">{milestoneStatus[m.status] ?? m.status}</span>{m.dueAt ? ` · vence ${new Date(m.dueAt).toLocaleDateString("es-MX")}` : ""}</span>
               <span className="flex gap-2">
-                {m.status !== "paid" && m.status !== "waived" && <button type="button" className="text-xs text-[var(--brand-cyan,#0ea5e9)] hover:underline" onClick={() => payMilestone(m.id)}>Link de pago</button>}
-                {m.status !== "paid" && <button type="button" className="text-xs text-emerald-700 hover:underline" onClick={() => fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"paid"})}).then(r=>{ if(r.ok){notify.success("Hito marcado como pagado"); load();} else notify.error("No se pudo actualizar"); })}>Marcar pagado</button>}
-                {m.status !== "waived" && m.status !== "paid" && <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => { const reason = window.prompt("Motivo de condonación (opcional):") ?? undefined; fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"waived", reason})}).then(r=>{ if(r.ok){notify.success("Hito condonado"); load();} else notify.error("No se pudo actualizar"); }); }}>Condonar</button>}
+                {m.status !== "paid" && m.status !== "waived" && <button type="button" className="min-h-6 py-1 text-xs text-sky-700 hover:underline" onClick={() => payMilestone(m.id)}>Link de pago</button>}
+                {m.status !== "paid" && <button type="button" className="min-h-6 py-1 text-xs text-emerald-700 hover:underline" onClick={() => fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"paid"})}).then(r=>{ if(r.ok){notify.success("Hito marcado como pagado"); load();} else notify.error("No se pudo actualizar"); })}>Marcar pagado</button>}
+                {m.status !== "waived" && m.status !== "paid" && <button type="button" className="min-h-6 py-1 text-xs text-muted-foreground hover:underline" onClick={() => { const reason = window.prompt("Motivo de condonación (opcional):") ?? undefined; fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"waived", reason})}).then(r=>{ if(r.ok){notify.success("Hito condonado"); load();} else notify.error("No se pudo actualizar"); }); }}>Condonar</button>}
               </span>
             </li>
           ))}

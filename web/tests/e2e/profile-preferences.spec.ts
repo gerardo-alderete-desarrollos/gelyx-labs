@@ -8,17 +8,25 @@ test("El idioma del perfil se conserva después de recargar", async ({ page }) =
 
   await page.goto("/login");
   await page.getByLabel("Correo electrónico").fill(adminEmail!);
-  await page.getByLabel("Contraseña").fill(adminPassword!);
+  await page.getByLabel("Contraseña", { exact: true }).fill(adminPassword!);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await expect(page).toHaveURL(/\/(?:change-password|dashboard)(?:$|\/)/);
   await page.goto("/dashboard/profile");
-  await page.getByRole("tab", { name: "Preferencias" }).click();
-  await page.getByLabel("Idioma").selectOption("en");
-  await page.getByRole("button", { name: "Guardar preferencias" }).click();
-  await expect(page.getByRole("tab", { name: "Preferences" })).toBeVisible();
+
+  // The saved preference may already be in either language: normalize to English first.
+  // Scope to the tab panel: the app header also has a language selector labelled "Idioma".
+  const panel = () => page.getByRole("tabpanel", { name: /Preferencias|Preferences/ });
+  await page.getByRole("tab", { name: /Preferencias|Preferences/ }).click();
+  await panel().getByLabel(/Idioma|Language/).selectOption("en");
+  await panel().getByRole("button", { name: /Guardar preferencias|Save preferences/ }).click();
+  // Changing the locale requires a router refresh, which can take a few seconds in dev mode.
+  await expect(page.getByRole("tab", { name: "Preferences" })).toBeVisible({ timeout: 15_000 });
 
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Preferences" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Preferences" })).toBeVisible({ timeout: 15_000 });
 
-  await page.getByLabel("Language").selectOption("es");
-  await page.getByRole("button", { name: "Save preferences" }).click();
+  await page.getByRole("tab", { name: "Preferences" }).click();
+  await panel().getByLabel("Language").selectOption("es");
+  await panel().getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByRole("tab", { name: "Preferencias" })).toBeVisible({ timeout: 15_000 });
 });

@@ -27,6 +27,9 @@ export function RoleFormDialog({
   const common = useTranslations("common");
   const errors = useTranslations("errors");
   const validation = useTranslations("auth.validation");
+  // Server messages are already translated: only catalog keys go through `validation`.
+  const validationMessage = (message: string | undefined, fallback: string) =>
+    message && !validation.has(message) ? message : validation(message ?? fallback);
   const form = useForm<RoleFormInput, undefined, RoleFormValues>({
     resolver: zodResolver(roleFormSchema),
     defaultValues: {
@@ -63,12 +66,12 @@ export function RoleFormDialog({
             <span>{t("name")}</span>
             <input autoFocus aria-label={t("name")} disabled={role?.isSystem} className="h-10 w-full rounded-lg border border-input bg-background px-3 disabled:opacity-60" {...form.register("name")} />
             {role?.isSystem && <span className="block text-xs text-muted-foreground">{t("baseName")}</span>}
-            {form.formState.errors.name && <span role="alert" className="text-destructive">{validation(form.formState.errors.name.message ?? "requiredName")}</span>}
+            {form.formState.errors.name && <span role="alert" className="text-destructive">{validationMessage(form.formState.errors.name.message, "requiredName")}</span>}
           </label>
           <label className="block space-y-1.5 text-sm">
             <span>{t("descriptionColumn")}</span>
             <textarea aria-label={t("descriptionColumn")} rows={3} className="w-full rounded-lg border border-input bg-background px-3 py-2" {...form.register("description")} />
-            {form.formState.errors.description && <span role="alert" className="text-destructive">{validation(form.formState.errors.description.message ?? "roleDescriptionTooLong")}</span>}
+            {form.formState.errors.description && <span role="alert" className="text-destructive">{validationMessage(form.formState.errors.description.message, "roleDescriptionTooLong")}</span>}
           </label>
           {!role && <label className="block space-y-1.5 text-sm">
             <span>{t("copyPermissions")}</span>
@@ -76,7 +79,7 @@ export function RoleFormDialog({
               <option value="">{t("noCopy")}</option>
               {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-            {form.formState.errors.copyPermissionsFromRoleId && <span role="alert" className="text-destructive">{validation(form.formState.errors.copyPermissionsFromRoleId.message ?? "invalidRole")}</span>}
+            {form.formState.errors.copyPermissionsFromRoleId && <span role="alert" className="text-destructive">{validationMessage(form.formState.errors.copyPermissionsFromRoleId.message, "invalidRole")}</span>}
           </label>}
           {form.formState.errors.root?.server?.message && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.server.message}</p>}
           <div className="flex justify-end gap-2 pt-2">
