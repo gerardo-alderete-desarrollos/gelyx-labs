@@ -1,6 +1,15 @@
 # Plan de pagos por proyecto
 
-Diseño acordado (2026-12-15). Pendiente de implementación por fases.
+Diseño acordado (2026-12-15). Implementado por fases.
+
+## Estado
+
+- **Fase 1 implementada (2026-12-15)**: hitos por proyecto generados desde la cotización final
+  (plantilla de settings o plan personalizado), recibos ligados a hitos, progreso cobrado/pendiente,
+  disparo de hitos al cambiar el estado del proyecto, vencidos y recordatorios por correo, y
+  plantilla por defecto editable en Settings. El panel de la cotización final administra el plan;
+  la página pública de firma muestra el plan y permite registrar el comprobante por hito.
+- **Fase 2 y 3 pendientes** (Mercado Pago, CFDI/facturación).
 
 ## Decisiones
 
