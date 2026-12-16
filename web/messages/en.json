@@ -438,6 +438,9 @@
     "created": "User created.",
     "updated": "User updated.",
     "statusUpdated": "Status updated.",
+    "export": "Export CSV",
+    "exporting": "Exporting…",
+    "exportError": "The users could not be exported.",
     "rolesUpdated": "Roles updated.",
     "deletedSuccess": "User deleted.",
     "restored": "User restored.",
@@ -618,10 +621,7 @@
     "activeDescription": "To disable it, confirm your password and a current or recovery code.",
     "currentPassword": "Current password",
     "disable": "Disable two-factor authentication",
-    "loading": {
-      "processing": "Processing…",
-      "cancel": "Cancel"
-    }
+    "loading": "Loading two-factor authentication…"
   },
   "meetings": {
     "metadata": "Meetings"

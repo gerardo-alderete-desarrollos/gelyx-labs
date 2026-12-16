@@ -438,6 +438,9 @@
     "created": "Usuario creado.",
     "updated": "Usuario actualizado.",
     "statusUpdated": "Estado actualizado.",
+    "export": "Exportar CSV",
+    "exporting": "Exportando…",
+    "exportError": "No se pudieron exportar los usuarios.",
     "rolesUpdated": "Roles actualizados.",
     "deletedSuccess": "Usuario eliminado.",
     "restored": "Usuario restaurado.",
@@ -618,10 +621,7 @@
     "activeDescription": "Para desactivarla, confirma tu contraseña y un código actual o de recuperación.",
     "currentPassword": "Contraseña actual",
     "disable": "Desactivar autenticación de dos factores",
-    "loading": {
-      "processing": "Procesando…",
-      "cancel": "Cancelar"
-    }
+    "loading": "Cargando autenticación de dos factores…"
   },
   "meetings": {
     "metadata": "Reuniones"
