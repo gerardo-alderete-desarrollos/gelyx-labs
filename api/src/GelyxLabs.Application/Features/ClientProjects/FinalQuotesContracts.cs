@@ -111,6 +111,7 @@ public static class FinalQuotesError
     public static readonly Error InvalidPlan = new("payment_plan_invalid", "The payment plan is not valid.");
     public static readonly Error PlanLocked = new("payment_plan_locked", "The payment plan already has receipts and cannot be regenerated.");
     public static readonly Error NotSigned = new("final_quote_not_signed", "The quote must be signed by both parties before registering a receipt.");
+    public static readonly Error PaymentProviderUnavailable = new("payment_provider_unavailable", "The payment provider is not available right now.");
 }
 
 public static class FinalQuoteStatuses

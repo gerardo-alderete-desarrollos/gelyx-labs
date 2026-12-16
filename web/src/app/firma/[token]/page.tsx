@@ -54,6 +54,7 @@ export default function FirmaPage() {
   const [receiptReference, setReceiptReference] = useState("");
   const [receiptLink, setReceiptLink] = useState("");
   const [receiptMilestoneId, setReceiptMilestoneId] = useState("");
+  const [payingMilestoneId, setPayingMilestoneId] = useState<string | null>(null);
   const [receiptSent, setReceiptSent] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -144,6 +145,20 @@ export default function FirmaPage() {
     if (res.ok) setQuote((await res.json()) as PublicQuote);
   }
 
+  async function payMilestone(milestoneId: string) {
+    setPayingMilestoneId(milestoneId);
+    try {
+      const res = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/milestones/${milestoneId}/payment`, { method: "POST" });
+      if (!res.ok) throw new Error("No se pudo generar el link de pago");
+      const body = (await res.json()) as { initPoint?: string };
+      if (!body.initPoint) throw new Error("No se pudo generar el link de pago");
+      window.location.assign(body.initPoint);
+    } catch (err) {
+      setError((err as Error).message);
+      setPayingMilestoneId(null);
+    }
+  }
+
   async function registerReceipt() {
     setSending(true);
     try {
@@ -230,9 +245,14 @@ export default function FirmaPage() {
                 {quote.milestones.map((milestone) => (
                   <li key={milestone.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
                     <span>{milestone.concept} · {milestone.percentage}%</span>
-                    <span className="font-medium">
+                    <span className="flex flex-wrap items-center gap-3 font-medium">
                       {money(milestone.amount)}
-                      <span className="ml-2 font-normal text-muted-foreground">{milestoneStatus[milestone.status] ?? milestone.status}</span>
+                      <span className="font-normal text-muted-foreground">{milestoneStatus[milestone.status] ?? milestone.status}</span>
+                      {quote.canRegisterReceipt && milestone.status !== "paid" && milestone.status !== "waived" && (
+                        <button type="button" className="text-xs font-normal underline" disabled={payingMilestoneId === milestone.id} onClick={() => payMilestone(milestone.id)}>
+                          {payingMilestoneId === milestone.id ? "Abriendo…" : "Pagar en línea"}
+                        </button>
+                      )}
                     </span>
                   </li>
                 ))}

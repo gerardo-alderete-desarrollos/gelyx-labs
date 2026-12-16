@@ -6,6 +6,7 @@ using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Application.Abstractions.Audit;
 using GelyxLabs.Application.Abstractions.Settings;
 using GelyxLabs.Application.Abstractions.Modules;
+using GelyxLabs.Application.Abstractions.Payments;
 using GelyxLabs.Application.Features.Audit;
 using GelyxLabs.Application.Features.Permissions;
 using GelyxLabs.Application.Features.Users;
@@ -91,6 +92,8 @@ public static class DependencyInjection
         services.AddScoped<INpsRepository, NpsRepository>();
         services.AddScoped<IPortalRepository, PortalRepository>();
         services.AddSingleton<INotificationStream, NotificationStream>();
+        services.AddHttpClient<IPaymentProvider, MercadoPagoPaymentProvider>(client =>
+            client.BaseAddress = new Uri("https://api.mercadopago.com/"));
         services.AddHostedService<StartupInitializer>();
 
         return services;

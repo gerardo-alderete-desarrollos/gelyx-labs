@@ -35,10 +35,25 @@ export function PortalPaymentPlan({ projectId, milestones, canPay }: { projectId
   const [reference, setReference] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const [payingMilestoneId, setPayingMilestoneId] = useState<string | null>(null);
 
   const paidTotal = milestones.filter((milestone) => milestone.status === "paid").reduce((sum, milestone) => sum + milestone.amount, 0);
   const pendingTotal = milestones.filter((milestone) => milestone.status !== "paid" && milestone.status !== "waived").reduce((sum, milestone) => sum + milestone.amount, 0);
   const openMilestones = milestones.filter((milestone) => milestone.status !== "paid" && milestone.status !== "waived");
+
+  async function payMilestone(milestoneId: string) {
+    setPayingMilestoneId(milestoneId);
+    try {
+      const response = await fetchBff(`/api/portal/projects/${projectId}/milestones/${milestoneId}/payment`, { method: "POST" });
+      if (!response.ok) throw new Error("No se pudo generar el link de pago");
+      const body = (await response.json()) as { initPoint?: string };
+      if (!body.initPoint) throw new Error("No se pudo generar el link de pago");
+      window.location.assign(body.initPoint);
+    } catch (error) {
+      notify.error(error);
+      setPayingMilestoneId(null);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -74,10 +89,15 @@ export function PortalPaymentPlan({ projectId, milestones, canPay }: { projectId
         {milestones.map((milestone) => (
           <li key={milestone.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-1.5">
             <span>{milestone.concept} · {milestone.percentage}%</span>
-            <span>
+            <span className="flex flex-wrap items-center gap-2">
               {money(milestone.amount)}
-              <span className="text-muted-foreground"> · {milestoneStatus[milestone.status] ?? milestone.status}</span>
-              {milestone.dueAt && <span className="text-muted-foreground"> · vence {new Date(milestone.dueAt).toLocaleDateString("es-MX")}</span>}
+              <span className="text-muted-foreground">· {milestoneStatus[milestone.status] ?? milestone.status}</span>
+              {milestone.dueAt && <span className="text-muted-foreground">· vence {new Date(milestone.dueAt).toLocaleDateString("es-MX")}</span>}
+              {canPay && milestone.status !== "paid" && milestone.status !== "waived" && (
+                <button type="button" className="text-xs underline" disabled={payingMilestoneId === milestone.id} onClick={() => payMilestone(milestone.id)}>
+                  {payingMilestoneId === milestone.id ? "Abriendo…" : "Pagar en línea"}
+                </button>
+              )}
             </span>
           </li>
         ))}

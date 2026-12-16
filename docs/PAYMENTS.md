@@ -11,7 +11,11 @@ Diseño acordado (2026-12-15). Implementado por fases.
   la página pública de firma y el portal del cliente muestran el plan y permiten registrar el
   comprobante por hito. El dashboard muestra facturado, cobrado, por cobrar y vencido, y al vencer
   un hito se envía recordatorio al cliente y notificación interna.
-- **Fase 2 y 3 pendientes** (Mercado Pago, CFDI/facturación).
+- **Fase 2 implementada (2026-12-16)**: link de pago por hito con Checkout Pro de Mercado Pago y
+  webhook público de conciliación (valida firma, marca el hito pagado y registra el recibo). Las
+  credenciales viven en variables de entorno (`MercadoPago__AccessToken`,
+  `MercadoPago__WebhookSecret`), nunca en el repo ni en la base de datos.
+- **Fase 3 pendiente** (CFDI/facturación y recargos).
 
 ## Decisiones
 
@@ -55,10 +59,11 @@ Al vencer sin pago: `overdue`, recordatorio al cliente y notificación interna.
 ## Mercado Pago (fase 2)
 
 - Interfaz `IPaymentProvider` en Application para no quedar amarrados al PSP.
-- `MercadoPagoPaymentProvider` en Infrastructure: crea preferencia por hito (monto, referencia `GLX-...`, `external_reference = milestoneId`, back URLs).
-- Webhook público `POST /public/payments/mercadopago` con validación de firma; concilia hito + recibo automáticamente.
-- Credenciales en settings (no en el repo): `payments.mercadoPagoAccessToken`, `payments.mercadoPagoWebhookSecret` (tipo string, ocultas del endpoint público).
-- Requiere del usuario: cuenta de Mercado Pago, access token y URL pública del webhook.
+- `MercadoPagoPaymentProvider` en Infrastructure: crea preferencia por hito (monto, `external_reference = milestoneId`, back URLs, `notification_url`).
+- Webhook público `POST /api/v1/public/payments/mercadopago` con validación de firma; concilia hito + recibo automáticamente.
+- Credenciales en variables de entorno (no en el repo): `MercadoPago__AccessToken` y `MercadoPago__WebhookSecret`.
+- Link de pago disponible en la firma pública, el portal del cliente y el panel admin (permiso `client-projects.update`).
+- Con credenciales de prueba se usa `sandbox_init_point`; con producción, `init_point`.
 
 ## Fases
 

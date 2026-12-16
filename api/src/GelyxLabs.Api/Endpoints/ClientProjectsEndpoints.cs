@@ -7,6 +7,8 @@ using GelyxLabs.Application.Features.ClientProjects;
 using GelyxLabs.Application.Features.Nps;
 using GelyxLabs.Domain.Errors;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using System.Text.Json;
 
 public sealed class ClientProjectsEndpoints : IEndpointGroup
 {
@@ -26,6 +28,7 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         group.MapGet("{id:guid}/receipts", GetReceiptsAsync).RequirePermission("client-projects.read");
         group.MapGet("{id:guid}/milestones", GetMilestonesAsync).RequirePermission("client-projects.read");
         group.MapPut("milestones/{id:guid}/status", UpdateMilestoneStatusAsync).RequirePermission("client-projects.update");
+        group.MapPost("milestones/{id:guid}/payment", CreateMilestonePaymentLinkAsync).RequirePermission("client-projects.update");
         group.MapPut("payment-receipts/{id:guid}/status", VerifyReceiptAsync).RequirePermission("client-projects.update");
         group.MapGet("quote-signatures/{id:guid}/document", GetSignatureDocumentAsync).RequirePermission("client-projects.read");
         group.MapPost("{id:guid}/nps", SendNpsAsync).RequirePermission("client-projects.update");
@@ -44,6 +47,10 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         quotesGroup.MapPost("{token}/reject", RejectQuoteAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/otp", SendOtpAsync).AllowAnonymous().RequireRateLimiting("public");
         quotesGroup.MapPost("{token}/receipt/file", UploadReceiptFileAsync).AllowAnonymous().RequireRateLimiting("public").DisableAntiforgery();
+        quotesGroup.MapPost("{token}/milestones/{milestoneId:guid}/payment", CreatePublicPaymentLinkAsync).AllowAnonymous().RequireRateLimiting("public");
+
+        var paymentsGroup = app.MapGroup("public/payments").WithTags("Public payments");
+        paymentsGroup.MapPost("mercadopago", MercadoPagoWebhookAsync).AllowAnonymous().RequireRateLimiting("public");
 
         var filesGroup = app.MapGroup("public/files").WithTags("Public files");
         filesGroup.MapGet("{id:guid}", GetFileAsync).AllowAnonymous();
@@ -152,6 +159,50 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> CreateMilestonePaymentLinkAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CreateAdminMilestonePaymentCommand(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> CreatePublicPaymentLinkAsync(string token, Guid milestoneId, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CreateQuoteMilestonePaymentCommand(token, milestoneId), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> MercadoPagoWebhookAsync(HttpRequest request, IDispatcher dispatcher, IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var type = request.Query["type"].ToString();
+        var dataId = request.Query["data.id"].ToString();
+        if (string.IsNullOrEmpty(type) || string.IsNullOrEmpty(dataId))
+        {
+            try
+            {
+                using var document = await JsonDocument.ParseAsync(request.Body, cancellationToken: cancellationToken);
+                var root = document.RootElement;
+                if (string.IsNullOrEmpty(type) && root.TryGetProperty("type", out var typeElement)) type = typeElement.GetString();
+                if (string.IsNullOrEmpty(dataId) && root.TryGetProperty("data", out var data) && data.TryGetProperty("id", out var idElement))
+                    dataId = idElement.ValueKind == JsonValueKind.Number ? idElement.GetRawText() : idElement.GetString();
+            }
+            catch (JsonException)
+            {
+                return Results.Ok(new { received = true });
+            }
+        }
+
+        if (!string.Equals(type, "payment", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(dataId))
+            return Results.Ok(new { received = true });
+
+        var signature = request.Headers["x-signature"].ToString();
+        var requestId = request.Headers["x-request-id"].ToString();
+        if (!MercadoPagoSignature.IsValid(configuration["MercadoPago:WebhookSecret"], dataId, requestId, signature))
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid Mercado Pago signature");
+
+        await dispatcher.Send(new ProcessMercadoPagoPaymentCommand(dataId), cancellationToken);
+        return Results.Ok(new { received = true });
+    }
+
     private static async Task<IResult> VerifyReceiptAsync(Guid id, [FromBody] VerifyReceiptRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new VerifyReceiptCommand(id, request.Status), cancellationToken);
@@ -249,7 +300,8 @@ public sealed class ClientProjectsEndpoints : IEndpointGroup
     {
         var statusCode = error.Code switch
         {
-            "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" or "file_not_found" => StatusCodes.Status404NotFound,
+            "client_project_not_found" or "intake_not_found" or "intake_item_not_found" or "lead_not_found" or "final_quote_not_found" or "payment_receipt_not_found" or "payment_milestone_not_found" or "file_not_found" => StatusCodes.Status404NotFound,
+            "payment_provider_unavailable" => StatusCodes.Status502BadGateway,
             "intake_closed" or "intake_required_pending" or "final_quote_not_sent" or "final_quote_client_signed" or "final_quote_gelyx_signed"
                 or "final_quote_client_signature_required" or "final_quote_not_signed" or "final_quote_not_rejectable" => StatusCodes.Status409Conflict,
             "final_quote_token_expired" or "intake_token_expired" => StatusCodes.Status410Gone,

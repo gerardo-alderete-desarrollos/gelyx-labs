@@ -122,6 +122,14 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
     setPlan((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   }
 
+  async function payMilestone(id: string) {
+    const res = await fetch(`/api/client-projects/milestones/${id}/payment`, { method: "POST" });
+    if (!res.ok) { notify.error("No se pudo generar el link de pago"); return; }
+    const body = (await res.json()) as { initPoint?: string };
+    if (!body.initPoint) { notify.error("No se pudo generar el link de pago"); return; }
+    window.open(body.initPoint, "_blank", "noopener,noreferrer");
+  }
+
   async function saveQuote() {
     const clean = items.filter((i) => i.concept.trim() && i.quantity > 0);
     if (clean.length === 0) { notify.error("Agrega al menos una partida"); return; }
@@ -304,6 +312,7 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
             <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5">
               <span>{m.concept} · {m.percentage}% · {money(m.amount)} · <span className="text-muted-foreground">{milestoneStatus[m.status] ?? m.status}</span>{m.dueAt ? ` · vence ${new Date(m.dueAt).toLocaleDateString("es-MX")}` : ""}</span>
               <span className="flex gap-2">
+                {m.status !== "paid" && m.status !== "waived" && <button type="button" className="text-xs text-[var(--brand-cyan,#0ea5e9)] hover:underline" onClick={() => payMilestone(m.id)}>Link de pago</button>}
                 {m.status !== "paid" && <button type="button" className="text-xs text-emerald-700 hover:underline" onClick={() => fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"paid"})}).then(r=>{ if(r.ok){notify.success("Hito marcado como pagado"); load();} else notify.error("No se pudo actualizar"); })}>Marcar pagado</button>}
                 {m.status !== "waived" && m.status !== "paid" && <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => { const reason = window.prompt("Motivo de condonación (opcional):") ?? undefined; fetch(`/api/client-projects/milestones/${m.id}/status`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:"waived", reason})}).then(r=>{ if(r.ok){notify.success("Hito condonado"); load();} else notify.error("No se pudo actualizar"); }); }}>Condonar</button>}
               </span>
