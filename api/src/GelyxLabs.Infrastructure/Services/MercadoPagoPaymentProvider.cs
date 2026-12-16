@@ -24,6 +24,9 @@ public sealed class MercadoPagoPaymentProvider : IPaymentProvider
     public async Task<PaymentPreferenceDto> CreatePreferenceAsync(PaymentPreferenceRequest request, CancellationToken cancellationToken)
     {
         var token = AccessToken;
+        // Test checkouts must be paid by a Mercado Pago test user: pre-filling a real payer
+        // email locks the field and the payment is rejected.
+        var isTest = token.StartsWith("TEST-", StringComparison.Ordinal);
         using var message = new HttpRequestMessage(HttpMethod.Post, "checkout/preferences");
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         message.Content = JsonContent.Create(new
@@ -41,7 +44,7 @@ public sealed class MercadoPagoPaymentProvider : IPaymentProvider
                 failure = request.FailureUrl
             },
             auto_return = "approved",
-            payer = string.IsNullOrWhiteSpace(request.PayerEmail) ? null : new { email = request.PayerEmail },
+            payer = isTest || string.IsNullOrWhiteSpace(request.PayerEmail) ? null : new { email = request.PayerEmail },
             metadata = new { milestone_id = request.MilestoneId }
         });
 
@@ -53,7 +56,7 @@ public sealed class MercadoPagoPaymentProvider : IPaymentProvider
         var initPoint = root.TryGetProperty("init_point", out var init) ? init.GetString() : null;
         var sandboxPoint = root.TryGetProperty("sandbox_init_point", out var sandbox) ? sandbox.GetString() : null;
         // Test credentials must use the sandbox checkout so test users can pay.
-        var point = token.StartsWith("TEST-", StringComparison.Ordinal) ? sandboxPoint ?? initPoint : initPoint;
+        var point = isTest ? sandboxPoint ?? initPoint : initPoint;
         return new PaymentPreferenceDto(preferenceId, point ?? throw new InvalidOperationException("Mercado Pago did not return an init point."));
     }
 
