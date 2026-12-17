@@ -1,0 +1,31 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import InsumosPage from "./page";
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ token: "intake-token" }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const intake = {
+  projectName: "Proyecto",
+  status: "open",
+  isSubmitted: false,
+  items: [
+    { id: "item-1", category: "identity", key: "k1", label: "Nombre", value: null, status: "pending", isRequired: true, sortOrder: 0 },
+    { id: "item-2", category: "identity", key: "k2", label: "Correo", value: "ana@example.com", status: "pending", isRequired: true, sortOrder: 1 },
+  ],
+};
+
+describe("InsumosPage", () => {
+  it("shows a missing-required message under the incomplete required item and a visible select file button", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(intake), { status: 200 })));
+    render(<InsumosPage />);
+
+    expect(await screen.findByText("Nombre")).toBeInTheDocument();
+    expect(screen.getByText("Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.")).toBeInTheDocument();
+    expect(screen.getAllByText(/Este insumo obligatorio está vacío/).length).toBe(1);
+    expect(screen.getAllByRole("button", { name: "Seleccionar archivo" }).length).toBe(2);
+    vi.unstubAllGlobals();
+  });
+});
