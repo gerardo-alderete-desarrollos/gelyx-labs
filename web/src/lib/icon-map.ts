@@ -12,6 +12,7 @@ import {
   Shield,
   ShieldCheck,
   Settings,
+  Sparkles,
   UserRound,
   UsersRound,
   type LucideIcon,
@@ -34,6 +35,7 @@ export const iconMap: Record<string, LucideIcon> = {
   role: Shield,
   shield: Shield,
   settings: Settings,
+  sparkles: Sparkles,
   user: UserRound,
   users: UsersRound,
 };

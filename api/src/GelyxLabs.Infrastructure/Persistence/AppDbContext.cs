@@ -49,6 +49,16 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
     public DbSet<CalendarSyncState> CalendarSyncStates => Set<CalendarSyncState>();
     public DbSet<NpsSurvey> NpsSurveys => Set<NpsSurvey>();
+    public DbSet<Workspace> Workspaces => Set<Workspace>();
+    public DbSet<AgentConfig> AgentConfigs => Set<AgentConfig>();
+    public DbSet<AgentVersion> AgentVersions => Set<AgentVersion>();
+    public DbSet<AgentTool> AgentTools => Set<AgentTool>();
+    public DbSet<Conversation> AiConversations => Set<Conversation>();
+    public DbSet<Message> AiMessages => Set<Message>();
+    public DbSet<AiUsageRecord> AiUsageRecords => Set<AiUsageRecord>();
+    public DbSet<ToolExecution> AiToolExecutions => Set<ToolExecution>();
+    public DbSet<KnowledgeDocument> AiKnowledgeDocuments => Set<KnowledgeDocument>();
+    public DbSet<KnowledgeChunk> AiKnowledgeChunks => Set<KnowledgeChunk>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -91,6 +101,16 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new NotificationReadConfiguration());
         builder.ApplyConfiguration(new CalendarSyncStateConfiguration());
         builder.ApplyConfiguration(new NpsSurveyConfiguration());
+        builder.ApplyConfiguration(new WorkspaceConfiguration());
+        builder.ApplyConfiguration(new AgentConfigConfiguration());
+        builder.ApplyConfiguration(new AgentVersionConfiguration());
+        builder.ApplyConfiguration(new AgentToolConfiguration());
+        builder.ApplyConfiguration(new ConversationConfiguration());
+        builder.ApplyConfiguration(new MessageConfiguration());
+        builder.ApplyConfiguration(new AiUsageRecordConfiguration());
+        builder.ApplyConfiguration(new ToolExecutionConfiguration());
+        builder.ApplyConfiguration(new KnowledgeDocumentConfiguration());
+        builder.ApplyConfiguration(new KnowledgeChunkConfiguration());
 
         builder.HasDefaultSchema("public");
     }

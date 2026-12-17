@@ -28,6 +28,9 @@ public static class DependencyInjection
             .As<IModuleDefinition>()
             .WithTransientLifetime());
         services.AddScoped<Features.ClientProjects.IProjectStatusAutomation, Features.ClientProjects.ProjectStatusAutomation>();
+        services.AddScoped<Features.GelyxAi.IAgentOrchestrator, Features.GelyxAi.AgentOrchestrator>();
+        services.AddScoped<Features.GelyxAi.IAiToolRegistry, Features.GelyxAi.AiToolRegistry>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetServiceCatalogTool>();
         return services;
     }
 }

@@ -79,6 +79,208 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AgentConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("key");
+
+                    b.Property<int>("MaxToolIterations")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_tool_iterations");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("SystemPrompt")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("system_prompt");
+
+                    b.Property<decimal?>("Temperature")
+                        .HasPrecision(3, 2)
+                        .HasColumnType("numeric(3,2)")
+                        .HasColumnName("temperature");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_configs");
+
+                    b.HasIndex("WorkspaceId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_configs_workspace_id_key");
+
+                    b.ToTable("agent_configs", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AgentTool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AgentConfigId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_config_id");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<int>("MaxCallsPerConversation")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_calls_per_conversation");
+
+                    b.Property<bool>("RequiresConfirmation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_confirmation");
+
+                    b.Property<string>("ToolKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tool_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_tools");
+
+                    b.HasIndex("AgentConfigId", "ToolKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_tools_agent_config_id_tool_key");
+
+                    b.ToTable("agent_tools", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AgentVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AgentConfigId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_config_id");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by_user_id");
+
+                    b.Property<string>("SystemPrompt")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("system_prompt");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_versions");
+
+                    b.HasIndex("AgentConfigId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_versions_agent_config_id_version");
+
+                    b.ToTable("agent_versions", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AiUsageRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AgentConfigId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_config_id");
+
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<decimal>("EstimatedCostUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("estimated_cost_usd");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_usage_records");
+
+                    b.HasIndex("WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_ai_usage_records_workspace_id_created_at");
+
+                    b.ToTable("ai_usage_records", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.AppModule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -539,6 +741,81 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("client_projects", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AgentConfigId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_config_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("ExternalContactId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("external_contact_id");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<DateTimeOffset>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_message_at");
+
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_conversations");
+
+                    b.HasIndex("AgentConfigId")
+                        .HasDatabaseName("ix_ai_conversations_agent_config_id");
+
+                    b.HasIndex("ExternalContactId")
+                        .HasDatabaseName("ix_ai_conversations_external_contact_id");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_ai_conversations_lead_id");
+
+                    b.HasIndex("WorkspaceId", "LastMessageAt")
+                        .HasDatabaseName("ix_ai_conversations_workspace_id_last_message_at");
+
+                    b.ToTable("ai_conversations", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.FinalQuote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -800,6 +1077,103 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                             IsBridge = false,
                             Name = "Navidad"
                         });
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.KnowledgeChunk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ChunkIndex")
+                        .HasColumnType("integer")
+                        .HasColumnName("chunk_index");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("KnowledgeDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("knowledge_document_id");
+
+                    b.Property<int?>("TokenCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("token_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_knowledge_chunks");
+
+                    b.HasIndex("KnowledgeDocumentId", "ChunkIndex")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ai_knowledge_chunks_knowledge_document_id_chunk_index");
+
+                    b.ToTable("ai_knowledge_chunks", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.KnowledgeDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("MimeType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("mime_type");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("StoredFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stored_file_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_knowledge_documents");
+
+                    b.HasIndex("WorkspaceId", "Status")
+                        .HasDatabaseName("ix_ai_knowledge_documents_workspace_id_status");
+
+                    b.ToTable("ai_knowledge_documents", "public");
                 });
 
             modelBuilder.Entity("GelyxLabs.Domain.Entities.Lead", b =>
@@ -1240,6 +1614,68 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                             RequiresSupportPlan = true,
                             SortOrder = 40
                         });
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_message_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("ToolName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tool_name");
+
+                    b.Property<string>("ToolPayloadJson")
+                        .HasColumnType("text")
+                        .HasColumnName("tool_payload_json");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_messages");
+
+                    b.HasIndex("ProviderMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ai_messages_provider_message_id")
+                        .HasFilter("provider_message_id IS NOT NULL");
+
+                    b.HasIndex("ConversationId", "CreatedAt")
+                        .HasDatabaseName("ix_ai_messages_conversation_id_created_at");
+
+                    b.ToTable("ai_messages", "public");
                 });
 
             modelBuilder.Entity("GelyxLabs.Domain.Entities.Notification", b =>
@@ -1961,6 +2397,60 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("stored_files", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.ToolExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArgumentsJson")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("arguments_json");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ResultJson")
+                        .HasColumnType("text")
+                        .HasColumnName("result_json");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("ToolKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tool_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_tool_executions");
+
+                    b.HasIndex("ConversationId", "CreatedAt")
+                        .HasDatabaseName("ix_ai_tool_executions_conversation_id_created_at");
+
+                    b.ToTable("ai_tool_executions", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.TwoFactorRecoveryCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1993,6 +2483,43 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_two_factor_recovery_codes_user_id_used_at");
 
                     b.ToTable("two_factor_recovery_codes", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Workspace", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("slug");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workspaces");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workspaces_slug");
+
+                    b.ToTable("workspaces", "public");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -2123,6 +2650,83 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasName("pk_asp_net_user_tokens");
 
                     b.ToTable("AspNetUserTokens", "public");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AgentConfig", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_configs_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AgentTool", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.AgentConfig", null)
+                        .WithMany()
+                        .HasForeignKey("AgentConfigId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_tools_agent_configs_agent_config_id");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.AgentVersion", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.AgentConfig", null)
+                        .WithMany()
+                        .HasForeignKey("AgentConfigId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_agent_versions_agent_configs_agent_config_id");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Conversation", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.AgentConfig", null)
+                        .WithMany()
+                        .HasForeignKey("AgentConfigId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_conversations_agent_configs_agent_config_id");
+
+                    b.HasOne("GelyxLabs.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_conversations_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.KnowledgeChunk", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.KnowledgeDocument", null)
+                        .WithMany()
+                        .HasForeignKey("KnowledgeDocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_knowledge_chunks_ai_knowledge_documents_knowledge_docume");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.KnowledgeDocument", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_knowledge_documents_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.Message", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ai_messages_ai_conversations_conversation_id");
                 });
 
             modelBuilder.Entity("GelyxLabs.Domain.Entities.NotificationRead", b =>

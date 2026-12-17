@@ -1,0 +1,97 @@
+namespace GelyxLabs.Api.Endpoints;
+
+using GelyxLabs.Api.Authorization;
+using GelyxLabs.Api.Common;
+using GelyxLabs.Application.Abstractions.Dispatching;
+using GelyxLabs.Application.Features.GelyxAi;
+using GelyxLabs.Domain.Errors;
+using Microsoft.AspNetCore.Mvc;
+
+public sealed class GelyxAiEndpoints : IEndpointGroup
+{
+    public void MapEndpoints(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("gelyx-ai").WithTags("Gelyx AI");
+
+        group.MapGet("agents", GetAgentsAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+        group.MapPut("agents/{key}", UpdateAgentAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
+
+        group.MapPost("chat", ChatAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.use").RequireRateLimiting("ai-chat");
+        group.MapGet("conversations", GetConversationsAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+        group.MapGet("conversations/{id:guid}", GetConversationAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+
+        group.MapGet("knowledge", GetKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+        group.MapPost("knowledge", CreateKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
+        group.MapPost("knowledge/{id:guid}/archive", ArchiveKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
+    }
+
+    private static async Task<IResult> GetAgentsAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetAgentsQuery(), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> UpdateAgentAsync(string key, [FromBody] UpdateAgentRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new UpdateAgentCommand(key, request.SystemPrompt, request.Model, request.Temperature, request.MaxToolIterations, request.Tools), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> ChatAsync([FromBody] ChatRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SendChatMessageCommand(request.AgentKey, request.ConversationId, request.Message), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetConversationsAsync([FromQuery] int? page, [FromQuery] int? pageSize, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        // Nullable on purpose: minimal APIs reject missing non-nullable query values with a 400.
+        var result = await dispatcher.Send(new GetConversationsQuery(page is > 0 ? page.Value : 1, pageSize is > 0 ? pageSize.Value : 20), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetConversationAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetConversationQuery(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetKnowledgeAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetKnowledgeQuery(), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> CreateKnowledgeAsync([FromBody] CreateKnowledgeRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CreateKnowledgeCommand(request.Title, request.Content), cancellationToken);
+        return result.IsSuccess ? Results.Created($"/api/v1/gelyx-ai/knowledge/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> ArchiveKnowledgeAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new ArchiveKnowledgeCommand(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static IResult CreateProblemResult(Error error)
+    {
+        var statusCode = error.Code switch
+        {
+            "gelyx_ai_agent_not_found" or "gelyx_ai_conversation_not_found" or "gelyx_ai_knowledge_not_found" => StatusCodes.Status404NotFound,
+            "gelyx_ai_empty_message" or "gelyx_ai_knowledge_empty" => StatusCodes.Status422UnprocessableEntity,
+            "gelyx_ai_tool_not_allowed" or "gelyx_ai_tool_loop_limit" => StatusCodes.Status409Conflict,
+            "ai_provider_not_configured" => StatusCodes.Status503ServiceUnavailable,
+            "ai_provider_request_failed" or "ai_provider_invalid_response" => StatusCodes.Status502BadGateway,
+            _ => StatusCodes.Status400BadRequest
+        };
+        return Results.Problem(
+            statusCode: statusCode,
+            title: error.Description,
+            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+    }
+}
+
+public sealed record UpdateAgentRequest(string SystemPrompt, string? Model, decimal? Temperature, int MaxToolIterations, IReadOnlyList<string>? Tools = null);
+public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message);
+public sealed record CreateKnowledgeRequest(string Title, string Content);
