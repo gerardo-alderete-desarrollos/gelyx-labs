@@ -23,7 +23,7 @@ public static class GelyxAiDefaults
         "Los borradores de correo no se envían automáticamente.";
 
     public static readonly IReadOnlyList<string> CommercialTools = ["get_service_catalog", "recommend_service", "create_lead", "request_human_contact"];
-    public static readonly IReadOnlyList<string> AdminAssistantTools = ["get_service_catalog"];
+    public static readonly IReadOnlyList<string> AdminAssistantTools = ["get_service_catalog", "search_leads", "get_lead_details", "summarize_conversation", "get_pending_followups", "create_followup_task", "draft_followup_email", "get_sales_metrics"];
 }
 
 // ── Agents ────────────────────────────────────────────────────────────────────
@@ -137,6 +137,9 @@ public interface IGelyxAiRepository
     Task UpdateOutboundDeliveryStatusAsync(string externalId, string status, CancellationToken cancellationToken);
     Task<Conversation?> FindConversationByContactAsync(string channel, string externalContactId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ChannelConnection>> GetChannelsAsync(Guid workspaceId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<FollowUpTask>> GetFollowUpTasksAsync(Guid workspaceId, string? status, CancellationToken cancellationToken);
+    Task AddFollowUpTaskAsync(FollowUpTask task, CancellationToken cancellationToken);
+    Task<Conversation?> FindLatestConversationByLeadAsync(Guid workspaceId, Guid leadId, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
@@ -145,6 +148,7 @@ public static class GelyxAiError
     public static readonly Error AgentNotFound = new("gelyx_ai_agent_not_found", "The agent was not found.");
     public static readonly Error ConversationNotFound = new("gelyx_ai_conversation_not_found", "The conversation was not found.");
     public static readonly Error ToolNotAllowed = new("gelyx_ai_tool_not_allowed", "The tool is not enabled for this agent.");
+    public static readonly Error PermissionDenied = new("forbidden", "You do not have permission to run this action.");
     public static readonly Error ToolLoopLimit = new("gelyx_ai_tool_loop_limit", "The agent exceeded the allowed tool iterations.");
     public static readonly Error EmptyMessage = new("gelyx_ai_empty_message", "The message is empty.");
     public static readonly Error KnowledgeNotFound = new("gelyx_ai_knowledge_not_found", "The knowledge document was not found.");
@@ -153,4 +157,5 @@ public static class GelyxAiError
     public static readonly Error LeadConsentRequired = new("lead_consent_required", "The customer must accept the privacy notice before registering the contact.");
     public static readonly Error LeadInvalidEmail = new("lead_invalid_email", "The e-mail address is not valid.");
     public static readonly Error WhatsAppWindowClosed = new("whatsapp_window_closed", "The 24h customer service window is closed; an approved template is required.");
+    public static readonly Error HumanConfirmationRequired = new("human_confirmation_required", "The user must confirm this action before it runs.");
 }

@@ -1014,6 +1014,66 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                     b.ToTable("final_quotes", "public");
                 });
 
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.FollowUpTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_follow_up_tasks");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_follow_up_tasks_lead_id");
+
+                    b.HasIndex("WorkspaceId", "Status")
+                        .HasDatabaseName("ix_follow_up_tasks_workspace_id_status");
+
+                    b.ToTable("follow_up_tasks", "public");
+                });
+
             modelBuilder.Entity("GelyxLabs.Domain.Entities.Holiday", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2899,6 +2959,16 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_ai_conversations_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("GelyxLabs.Domain.Entities.FollowUpTask", b =>
+                {
+                    b.HasOne("GelyxLabs.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_follow_up_tasks_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("GelyxLabs.Domain.Entities.KnowledgeChunk", b =>

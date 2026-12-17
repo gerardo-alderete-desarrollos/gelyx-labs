@@ -58,7 +58,7 @@ public sealed class UpdateAgentHandler(IGelyxAiRepository repository, IWorkspace
     }
 }
 
-public sealed class SendChatMessageHandler(IGelyxAiRepository repository, IWorkspaceContext workspace, IAgentOrchestrator orchestrator, ICurrentUserService currentUser)
+public sealed class SendChatMessageHandler(IGelyxAiRepository repository, IWorkspaceContext workspace, IAgentOrchestrator orchestrator, ICurrentUserService currentUser, IPermissionService permissionService)
     : ICommandHandler<SendChatMessageCommand, AgentReplyDto>
 {
     public async Task<Result<AgentReplyDto>> Handle(SendChatMessageCommand command, CancellationToken cancellationToken)
@@ -83,8 +83,11 @@ public sealed class SendChatMessageHandler(IGelyxAiRepository repository, IWorks
             await repository.SaveChangesAsync(cancellationToken);
         }
 
+        var permissions = currentUser.UserId is { } userId
+            ? (await permissionService.GetPermissionsAsync(userId, cancellationToken)).ToHashSet(StringComparer.Ordinal)
+            : [];
         return await orchestrator.RunAsync(
-            new AgentRunRequest(workspaceId, command.AgentKey, conversation.Id, command.Message, currentUser.UserId),
+            new AgentRunRequest(workspaceId, command.AgentKey, conversation.Id, command.Message, currentUser.UserId, permissions),
             cancellationToken);
     }
 }

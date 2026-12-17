@@ -203,5 +203,21 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
             .OrderBy(connection => connection.Kind)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FollowUpTask>> GetFollowUpTasksAsync(Guid workspaceId, string? status, CancellationToken cancellationToken)
+    {
+        var query = context.FollowUpTasks.AsNoTracking().Where(task => task.WorkspaceId == workspaceId);
+        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(task => task.Status == status);
+        return await query.OrderBy(task => task.DueAt ?? DateTimeOffset.MaxValue).ThenByDescending(task => task.CreatedAt).ToListAsync(cancellationToken);
+    }
+
+    public async Task AddFollowUpTaskAsync(FollowUpTask task, CancellationToken cancellationToken) =>
+        await context.FollowUpTasks.AddAsync(task, cancellationToken);
+
+    public Task<Conversation?> FindLatestConversationByLeadAsync(Guid workspaceId, Guid leadId, CancellationToken cancellationToken) =>
+        context.AiConversations
+            .Where(conversation => conversation.WorkspaceId == workspaceId && conversation.LeadId == leadId)
+            .OrderByDescending(conversation => conversation.LastMessageAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 }

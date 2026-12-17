@@ -34,6 +34,13 @@ public static class DependencyInjection
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.RecommendServiceTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.CreateLeadTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.RequestHumanContactTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.SearchLeadsTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetLeadDetailsTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.SummarizeConversationTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetPendingFollowUpsTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.CreateFollowUpTaskTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.DraftFollowUpEmailTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetSalesMetricsTool>();
         return services;
     }
 }
