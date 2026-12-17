@@ -68,3 +68,39 @@ por ejemplo `flags.gelyx-ai=false` hasta la aprobación de cada fase.
 
 Fase 0 no despliega nada nuevo: solo documentación. Cualquier despliegue de producción
 requiere autorización explícita.
+
+## 8. Runbook de operación
+
+### Logs y salud
+- API: logs de Render (`render logs -r srv-dbvqpd3m8hqs738n7o10`). Buscar `Gelyx AI outbox batch failed`,
+  `Gelyx AI retention job failed` o errores de proveedor.
+- Salud: `GET /health` (valida la base de datos).
+
+### Alertas recomendadas
+- Errores 5xx o `ai_provider_*` sostenidos en la API.
+- Consumo de IA: revisar `GET /api/v1/gelyx-ai/metrics` (tokens y costo estimado) en el panel de Gelyx AI.
+- Outbox atascado: mensajes `pending`/`processing` > 15 min (consultar `outbox_messages`).
+- Límite de gasto de la cuenta del proveedor de IA configurado en su panel.
+
+### Rotación de secretos
+1. Generar la nueva clave en el panel del proveedor (OpenAI/OpenRouter, Meta).
+2. Actualizarla en Render (`Ai__OpenAi__ApiKey`, `WhatsApp__AccessToken`, `WhatsApp__AppSecret`,
+   `WhatsApp__VerifyToken`).
+3. Redesplegar (las variables de entorno se leen al iniciar).
+4. Revocar la anterior en el proveedor.
+
+### WhatsApp
+- Verificación del webhook: Meta llama `GET .../whatsapp/webhook?hub.mode=subscribe&hub.verify_token=...`;
+  el token debe coincidir con `WhatsApp__VerifyToken`.
+- Firma inválida (401): revisar `WhatsApp__AppSecret` contra el app secret de Meta.
+- Sin respuestas: revisar el outbox y la ventana de 24 h (`whatsapp_window_closed`).
+
+### Retención de datos
+- `Ai:RetentionDays` (default 365). El servicio diario archiva conversaciones vencidas,
+  blanquea mensajes y datos de contacto.
+
+### Rollback
+- API: `render deploys create <serviceId> --commit <commit-anterior>` o el dashboard.
+- Web: `vercel rollback` en el proyecto.
+- Base de datos: migraciones hacia adelante; respaldo Neon antes de cambios de esquema.
+

@@ -7,6 +7,8 @@ using GelyxLabs.Api;
 using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
+using GelyxLabs.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -217,6 +219,42 @@ public class GelyxAiIntegrationTests
 
         var again = await repository.ClaimOutboxAsync(50, CancellationToken.None);
         Assert.DoesNotContain(again, message => message.Id == mine.Id);
+    }
+
+    [Fact]
+    public async Task MetricsAndRetention_WorkAgainstTheDatabase()
+    {
+        using var factory = AiFactory();
+        using var scope = factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IGelyxAiRepository>();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var workspaceId = await scope.ServiceProvider.GetRequiredService<IWorkspaceContext>().GetWorkspaceIdAsync(CancellationToken.None);
+        var agent = (await repository.GetAgentsAsync(workspaceId, CancellationToken.None))[0];
+
+        var conversation = new Conversation
+        {
+            WorkspaceId = workspaceId,
+            AgentConfigId = agent.Id,
+            Channel = "admin",
+            LastMessageAt = DateTimeOffset.UtcNow.AddDays(-400)
+        };
+        context.AiConversations.Add(conversation);
+        context.AiMessages.Add(new Message { ConversationId = conversation.Id, Role = "user", Content = "dato personal del cliente" });
+        context.AiUsageRecords.Add(new AiUsageRecord { WorkspaceId = workspaceId, Provider = "test", Model = "test", InputTokens = 12, OutputTokens = 3 });
+        await context.SaveChangesAsync();
+
+        var metrics = await repository.GetAiMetricsAsync(workspaceId, DateTimeOffset.UtcNow.AddDays(-1), CancellationToken.None);
+        Assert.True(metrics.InputTokens >= 12);
+        Assert.True(metrics.OutputTokens >= 3);
+        Assert.NotEmpty(metrics.ByDay);
+
+        var purged = await repository.PurgeExpiredConversationsAsync(DateTimeOffset.UtcNow.AddDays(-365), CancellationToken.None);
+        Assert.True(purged >= 1);
+        var archived = await context.AiConversations.AsNoTracking().SingleAsync(item => item.Id == conversation.Id);
+        Assert.True(archived.IsArchived);
+        Assert.Equal("closed", archived.Status);
+        var message = await context.AiMessages.AsNoTracking().SingleAsync(item => item.ConversationId == conversation.Id);
+        Assert.DoesNotContain("dato personal", message.Content);
     }
 
     [Fact]

@@ -28,6 +28,10 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
         group.MapPost("knowledge/{id:guid}/archive", ArchiveKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
 
         group.MapGet("channels", GetChannelsAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+        group.MapGet("metrics", GetMetricsAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+        group.MapGet("follow-ups", GetFollowUpsAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+        group.MapPost("follow-ups", CreateFollowUpAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.use");
+        group.MapPut("follow-ups/{id:guid}/complete", CompleteFollowUpAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.use");
 
         var publicGroup = app.MapGroup("public/gelyx-ai").WithTags("Gelyx AI public");
         publicGroup.MapPost("chat", PublicChatAsync).AllowAnonymous().RequireRateLimiting("ai-chat");
@@ -53,6 +57,30 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
             return Results.Unauthorized();
         var result = await dispatcher.Send(new ReceiveWhatsAppWebhookCommand(payload), cancellationToken);
         return result.IsSuccess ? Results.Ok(new { queued = result.Value }) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetMetricsAsync([FromQuery] int? days, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetAiMetricsQuery(days is > 0 ? days.Value : 14), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetFollowUpsAsync([FromQuery] string? status, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetFollowUpTasksQuery(status ?? "open"), cancellationToken);
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> CreateFollowUpAsync([FromBody] CreateFollowUpRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CreateFollowUpTaskCommand(request.Title, request.Notes, request.LeadId, request.DueAt), cancellationToken);
+        return result.IsSuccess ? Results.Created($"/api/v1/gelyx-ai/follow-ups/{result.Value!.Id}", result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> CompleteFollowUpAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new CompleteFollowUpTaskCommand(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
     private static async Task<IResult> GetChannelsAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -120,7 +148,7 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 
     private static async Task<IResult> ChatAsync([FromBody] ChatRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new SendChatMessageCommand(request.AgentKey, request.ConversationId, request.Message), cancellationToken);
+        var result = await dispatcher.Send(new SendChatMessageCommand(request.AgentKey, request.ConversationId, request.Message, request.AllowWriteActions), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -165,9 +193,10 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
     {
         return error.Code switch
         {
-            "gelyx_ai_agent_not_found" or "gelyx_ai_conversation_not_found" or "gelyx_ai_knowledge_not_found" => StatusCodes.Status404NotFound,
+            "gelyx_ai_agent_not_found" or "gelyx_ai_conversation_not_found" or "gelyx_ai_knowledge_not_found" or "follow_up_task_not_found" or "lead_not_found" => StatusCodes.Status404NotFound,
             "gelyx_ai_empty_message" or "gelyx_ai_knowledge_empty" => StatusCodes.Status422UnprocessableEntity,
-            "gelyx_ai_tool_not_allowed" or "gelyx_ai_tool_loop_limit" => StatusCodes.Status409Conflict,
+            "gelyx_ai_tool_not_allowed" or "gelyx_ai_tool_loop_limit" or "human_confirmation_required" => StatusCodes.Status409Conflict,
+            "forbidden" => StatusCodes.Status403Forbidden,
             "ai_provider_not_configured" => StatusCodes.Status503ServiceUnavailable,
             "ai_provider_rate_limited" => StatusCodes.Status429TooManyRequests,
             "ai_provider_request_failed" or "ai_provider_invalid_response" => StatusCodes.Status502BadGateway,
@@ -177,6 +206,8 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 }
 
 public sealed record UpdateAgentRequest(string SystemPrompt, string? Model, decimal? Temperature, int MaxToolIterations, IReadOnlyList<string>? Tools = null);
-public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message);
+public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false);
 public sealed record CreateKnowledgeRequest(string Title, string Content);
 public sealed record PublicChatRequest(string? Token, string Message);
+public sealed record CreateFollowUpRequest(string Title, string? Notes, Guid? LeadId, DateTimeOffset? DueAt);
+

@@ -22,6 +22,7 @@ public sealed class GelyxAiTests
         repository.GetMessagesAsync(conversation.Id, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
         repository.GetEnabledToolKeysAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(["get_service_catalog"]);
         repository.GetToolLimitsAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(new Dictionary<string, int> { ["get_service_catalog"] = 10 });
+        repository.GetConfirmationRequiredToolsAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(new HashSet<string>());
         tools.GetDefinitions(Arg.Any<IReadOnlyCollection<string>>()).Returns([new AiToolDefinition("get_service_catalog", "desc", "{}")]);
         return (repository, provider, tools, agent, conversation);
     }
@@ -98,6 +99,47 @@ public sealed class GelyxAiTests
 
         Assert.True(result.IsFailure);
         Assert.Equal("ai_provider_request_failed", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Orchestrator_DeniesWriteToolsWithoutHumanConfirmation()
+    {
+        var (repository, provider, tools, agent, conversation) = Setup();
+        repository.GetConfirmationRequiredToolsAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "get_service_catalog" });
+        provider.CompleteAsync(Arg.Any<AiRequest>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Result.Success(new AiResponse(null, [new AiToolCall("call-1", "get_service_catalog", "{}")], AiUsage.Empty)),
+                Result.Success(new AiResponse("Necesito tu confirmación para continuar.", [], AiUsage.Empty)));
+
+        var result = await new AgentOrchestrator(repository, provider, tools)
+            .RunAsync(new AgentRunRequest(agent.WorkspaceId, agent.Key, conversation.Id, "Crea la tarea", null, AllowWriteActions: false), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Value!.ToolsUsed);
+        await tools.DidNotReceive().ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<AiToolContext>(), Arg.Any<CancellationToken>());
+        await repository.Received(1).AddToolExecutionAsync(
+            Arg.Is<ToolExecution>(execution => execution.Status == "denied" && execution.ErrorCode == "human_confirmation_required"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Orchestrator_RunsWriteToolsWhenTheUserAllowsIt()
+    {
+        var (repository, provider, tools, agent, conversation) = Setup();
+        repository.GetConfirmationRequiredToolsAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(new HashSet<string> { "get_service_catalog" });
+        provider.CompleteAsync(Arg.Any<AiRequest>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Result.Success(new AiResponse(null, [new AiToolCall("call-1", "get_service_catalog", "{}")], AiUsage.Empty)),
+                Result.Success(new AiResponse("Tarea creada.", [], AiUsage.Empty)));
+        tools.ExecuteAsync("get_service_catalog", "{}", Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<AiToolContext>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success("{\"status\":\"created\"}"));
+
+        var result = await new AgentOrchestrator(repository, provider, tools)
+            .RunAsync(new AgentRunRequest(agent.WorkspaceId, agent.Key, conversation.Id, "Crea la tarea", null, AllowWriteActions: true), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["get_service_catalog"], result.Value!.ToolsUsed);
+        await tools.Received(1).ExecuteAsync("get_service_catalog", "{}", Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<AiToolContext>(), Arg.Any<CancellationToken>());
     }
 
     private sealed class CatalogTool : IAiTool

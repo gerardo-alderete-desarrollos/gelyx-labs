@@ -9,7 +9,7 @@ using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
 
 /// <summary>Server-side context for a tool call; never built from model output.</summary>
-public sealed record AiToolContext(Guid WorkspaceId, Guid ConversationId, Guid? UserId, string Channel, IReadOnlySet<string>? Permissions = null);
+public sealed record AiToolContext(Guid WorkspaceId, Guid ConversationId, Guid? UserId, string Channel, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false);
 
 public interface IAiTool
 {

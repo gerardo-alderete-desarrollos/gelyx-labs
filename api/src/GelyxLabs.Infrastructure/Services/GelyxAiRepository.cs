@@ -23,6 +23,13 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
             .Select(tool => tool.ToolKey)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlySet<string>> GetConfirmationRequiredToolsAsync(Guid agentConfigId, CancellationToken cancellationToken) =>
+        (await context.AgentTools.AsNoTracking()
+            .Where(tool => tool.AgentConfigId == agentConfigId && tool.IsEnabled && tool.RequiresConfirmation)
+            .Select(tool => tool.ToolKey)
+            .ToListAsync(cancellationToken))
+        .ToHashSet(StringComparer.Ordinal);
+
     public async Task<IReadOnlyDictionary<string, int>> GetToolLimitsAsync(Guid agentConfigId, CancellationToken cancellationToken) =>
         await context.AgentTools.AsNoTracking()
             .Where(tool => tool.AgentConfigId == agentConfigId && tool.IsEnabled)
@@ -218,6 +225,60 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
             .Where(conversation => conversation.WorkspaceId == workspaceId && conversation.LeadId == leadId)
             .OrderByDescending(conversation => conversation.LastMessageAt)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<AiMetricsDto> GetAiMetricsAsync(Guid workspaceId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var usage = await context.AiUsageRecords.AsNoTracking()
+            .Where(record => record.WorkspaceId == workspaceId && record.CreatedAt >= since)
+            .GroupBy(record => record.CreatedAt.Date)
+            .Select(group => new AiUsageDayDto(
+                group.Key.ToString("yyyy-MM-dd"),
+                group.Count(),
+                group.Sum(record => record.InputTokens),
+                group.Sum(record => record.OutputTokens)))
+            .ToListAsync(cancellationToken);
+        var inputTokens = usage.Sum(day => day.InputTokens);
+        var outputTokens = usage.Sum(day => day.OutputTokens);
+        return new AiMetricsDto(
+            await context.AiConversations.AsNoTracking().CountAsync(conversation => conversation.WorkspaceId == workspaceId && conversation.LastMessageAt >= since, cancellationToken),
+            await context.AiMessages.AsNoTracking().CountAsync(message => message.CreatedAt >= since &&
+                context.AiConversations.Any(conversation => conversation.Id == message.ConversationId && conversation.WorkspaceId == workspaceId), cancellationToken),
+            await context.AiToolExecutions.AsNoTracking().CountAsync(execution => execution.CreatedAt >= since &&
+                context.AiConversations.Any(conversation => conversation.Id == execution.ConversationId && conversation.WorkspaceId == workspaceId), cancellationToken),
+            inputTokens,
+            outputTokens,
+            await context.AiUsageRecords.AsNoTracking()
+                .Where(record => record.WorkspaceId == workspaceId && record.CreatedAt >= since)
+                .SumAsync(record => record.EstimatedCostUsd, cancellationToken),
+            usage.OrderBy(day => day.Date).ToArray());
+    }
+
+    public Task<FollowUpTask?> FindFollowUpTaskAsync(Guid id, CancellationToken cancellationToken) =>
+        context.FollowUpTasks.SingleOrDefaultAsync(task => task.Id == id, cancellationToken);
+
+    /// <summary>Retention: archives old conversations and blanks their messages (12 months by default).</summary>
+    public async Task<int> PurgeExpiredConversationsAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        var ids = await context.AiConversations
+            .Where(conversation => !conversation.IsArchived && conversation.LastMessageAt < before)
+            .Select(conversation => conversation.Id)
+            .ToListAsync(cancellationToken);
+        if (ids.Count == 0) return 0;
+        const string RedactedContent = "[retirado por política de retención]";
+        await context.AiMessages
+            .Where(message => ids.Contains(message.ConversationId))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(message => message.Content, RedactedContent)
+                .SetProperty(message => message.ToolPayloadJson, (string?)null), cancellationToken);
+        await context.AiConversations
+            .Where(conversation => ids.Contains(conversation.Id))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(conversation => conversation.IsArchived, true)
+                .SetProperty(conversation => conversation.Status, "closed")
+                .SetProperty(conversation => conversation.Summary, (string?)null)
+                .SetProperty(conversation => conversation.ExternalContactId, (string?)null), cancellationToken);
+        return ids.Count;
+    }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 }
