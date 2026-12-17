@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 import { gelyxAiService } from "../services/gelyx-ai.service";
-import type { Agent, Channel, ConversationDetail, ConversationSummary, KnowledgeDocument } from "../types/gelyx-ai.types";
+import type { Agent, AiMetrics, Channel, ConversationDetail, ConversationSummary, FollowUpTask, KnowledgeDocument } from "../types/gelyx-ai.types";
 
 const KNOWN_TOOLS = ["get_service_catalog"];
-const TABS = ["agents", "conversations", "knowledge", "playground"] as const;
+const TABS = ["agents", "conversations", "knowledge", "followUps", "playground"] as const;
 type Tab = (typeof TABS)[number];
 type AgentDraft = { systemPrompt: string; model: string; temperature: string; maxToolIterations: string; tools: string[] };
 type PlaygroundMessage = { role: "user" | "assistant"; content: string; tools?: string[] };
@@ -24,6 +24,12 @@ export function GelyxAiPage() {
   const [selectedConversation, setSelectedConversation] = useState<ConversationDetail | null>(null);
   const [knowledge, setKnowledge] = useState<KnowledgeDocument[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [metrics, setMetrics] = useState<AiMetrics | null>(null);
+  const [followUps, setFollowUps] = useState<FollowUpTask[]>([]);
+  const [followUpTitle, setFollowUpTitle] = useState("");
+  const [followUpDue, setFollowUpDue] = useState("");
+  const [followUpBusy, setFollowUpBusy] = useState(false);
+  const [allowWriteActions, setAllowWriteActions] = useState(false);
   const [knowledgeTitle, setKnowledgeTitle] = useState("");
   const [knowledgeContent, setKnowledgeContent] = useState("");
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
@@ -47,11 +53,13 @@ export function GelyxAiPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [agentList, conversationList, knowledgeList, channelList] = await Promise.all([
+        const [agentList, conversationList, knowledgeList, channelList, metricsData, followUpList] = await Promise.all([
           gelyxAiService.getAgents(),
           gelyxAiService.getConversations(),
           gelyxAiService.getKnowledge(),
           gelyxAiService.getChannels(),
+          gelyxAiService.getMetrics(),
+          gelyxAiService.getFollowUps(),
         ]);
         if (cancelled) return;
         setAgents(agentList);
@@ -60,6 +68,8 @@ export function GelyxAiPage() {
         setConversations(conversationList.items);
         setKnowledge(knowledgeList);
         setChannels(channelList);
+        setMetrics(metricsData);
+        setFollowUps(followUpList);
       } catch {
         if (!cancelled) notify.error(t("loadError"));
       }
@@ -134,6 +144,38 @@ export function GelyxAiPage() {
     }
   }
 
+  async function addFollowUp() {
+    if (!followUpTitle.trim()) return;
+    setFollowUpBusy(true);
+    try {
+      const task = await gelyxAiService.createFollowUp({
+        title: followUpTitle,
+        notes: null,
+        leadId: null,
+        dueAt: followUpDue ? new Date(`${followUpDue}T12:00:00Z`).toISOString() : null,
+      });
+      setFollowUps((prev) => [task, ...prev]);
+      setFollowUpTitle("");
+      setFollowUpDue("");
+    } catch {
+      notify.error(t("saveError"));
+    } finally {
+      setFollowUpBusy(false);
+    }
+  }
+
+  async function completeFollowUp(task: FollowUpTask) {
+    setFollowUpBusy(true);
+    try {
+      await gelyxAiService.completeFollowUp(task.id);
+      setFollowUps((prev) => prev.filter((item) => item.id !== task.id));
+    } catch {
+      notify.error(t("saveError"));
+    } finally {
+      setFollowUpBusy(false);
+    }
+  }
+
   async function sendPlayground() {
     const message = playgroundInput.trim();
     if (!message || !playgroundAgent) return;
@@ -141,7 +183,7 @@ export function GelyxAiPage() {
     setPlaygroundMessages((prev) => [...prev, { role: "user", content: message }]);
     setPlaygroundInput("");
     try {
-      const reply = await gelyxAiService.chat({ agentKey: playgroundAgent, conversationId: playgroundConversation, message });
+      const reply = await gelyxAiService.chat({ agentKey: playgroundAgent, conversationId: playgroundConversation, message, allowWriteActions });
       setPlaygroundConversation(reply.conversationId);
       setPlaygroundMessages((prev) => [...prev, { role: "assistant", content: reply.reply, tools: reply.toolsUsed }]);
     } catch (error) {
@@ -170,6 +212,27 @@ export function GelyxAiPage() {
               </span>
             </span>
           ))}
+        </section>
+      )}
+
+      {metrics && (
+        <section aria-label={t("metricsTitle")} className="grid gap-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
+          {([
+            ["metricsConversations", metrics.conversations],
+            ["metricsMessages", metrics.messages],
+            ["metricsTools", metrics.toolExecutions],
+            ["metricsInputTokens", metrics.inputTokens],
+            ["metricsOutputTokens", metrics.outputTokens],
+          ] as const).map(([key, value]) => (
+            <div key={key} className="rounded-xl border border-border bg-card px-3 py-2">
+              <p className="text-xs text-muted-foreground">{t(key)}</p>
+              <p className="font-heading text-lg font-semibold">{value.toLocaleString("es-MX")}</p>
+            </div>
+          ))}
+          <div className="rounded-xl border border-border bg-card px-3 py-2">
+            <p className="text-xs text-muted-foreground">{t("metricsCost")}</p>
+            <p className="font-heading text-lg font-semibold">${metrics.estimatedCostUsd.toFixed(4)} USD</p>
+          </div>
         </section>
       )}
 
@@ -299,6 +362,37 @@ export function GelyxAiPage() {
         </div>
       )}
 
+      {tab === "followUps" && (
+        <section className="rounded-2xl border border-border bg-card p-4">
+          <h2 className="font-heading text-sm font-semibold">{t("followUpsTitle")}</h2>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="min-w-0 flex-1 text-sm">
+              <span className="mb-1 block text-muted-foreground">{t("followUpName")}</span>
+              <Input value={followUpTitle} onChange={(event) => setFollowUpTitle(event.target.value)} />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block text-muted-foreground">{t("followUpDue")}</span>
+              <Input type="date" value={followUpDue} onChange={(event) => setFollowUpDue(event.target.value)} />
+            </label>
+            <Button size="sm" onClick={addFollowUp} disabled={followUpBusy || !followUpTitle.trim()}>{followUpBusy ? t("saving") : t("add")}</Button>
+          </div>
+          <ul className="mt-4 divide-y divide-border text-sm">
+            {followUps.map((task) => (
+              <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{task.title}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {task.dueAt ? `${t("followUpDueLabel")}: ${new Date(task.dueAt).toLocaleDateString("es-MX")}` : t("followUpNoDue")}
+                  </span>
+                </span>
+                <Button size="sm" variant="outline" onClick={() => completeFollowUp(task)} disabled={followUpBusy}>{t("followUpComplete")}</Button>
+              </li>
+            ))}
+            {followUps.length === 0 && <li className="py-3 text-muted-foreground">{t("followUpsEmpty")}</li>}
+          </ul>
+        </section>
+      )}
+
       {tab === "playground" && (
         <section className="rounded-2xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -308,7 +402,13 @@ export function GelyxAiPage() {
                 {agents.map((agent) => <option key={agent.key} value={agent.key}>{agent.name}</option>)}
               </select>
             </label>
-            <Button size="sm" variant="outline" onClick={() => { setPlaygroundConversation(null); setPlaygroundMessages([]); }}>{t("newConversation")}</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t("allowWriteHint")}>
+                <input type="checkbox" className="h-4 w-4 rounded border-input" checked={allowWriteActions} onChange={(event) => setAllowWriteActions(event.target.checked)} />
+                {t("allowWrite")}
+              </label>
+              <Button size="sm" variant="outline" onClick={() => { setPlaygroundConversation(null); setPlaygroundMessages([]); }}>{t("newConversation")}</Button>
+            </div>
           </div>
           <ol className="mt-3 max-h-96 space-y-2 overflow-y-auto text-sm">
             {playgroundMessages.map((message, index) => (

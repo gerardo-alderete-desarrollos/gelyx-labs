@@ -7,7 +7,7 @@ using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Errors;
 using GelyxLabs.Domain.Entities;
 
-public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null);
+public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false);
 
 public abstract record AgentStreamEvent
 {
@@ -91,11 +91,12 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
 
         var enabledKeys = await repository.GetEnabledToolKeysAsync(agent.Id, cancellationToken);
         var toolLimits = await repository.GetToolLimitsAsync(agent.Id, cancellationToken);
+        var confirmationRequired = await repository.GetConfirmationRequiredToolsAsync(agent.Id, cancellationToken);
         var definitions = tools.GetDefinitions(enabledKeys);
         var working = history.Select(message => new AiMessage(message.Role, message.Content)).ToList();
         working.Add(new AiMessage("user", text));
 
-        var toolContext = new AiToolContext(request.WorkspaceId, conversation.Id, request.UserId, conversation.Channel, request.Permissions);
+        var toolContext = new AiToolContext(request.WorkspaceId, conversation.Id, request.UserId, conversation.Channel, request.Permissions, request.AllowWriteActions);
         var toolsUsed = new List<string>();
         var usage = AiUsage.Empty;
         var startedAt = Stopwatch.GetTimestamp();
@@ -177,6 +178,24 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
                     }, cancellationToken);
                     working.Add(new AiMessage("tool",
                         JsonSerializer.Serialize(new { error = "gelyx_ai_tool_limit" }, JsonOptions),
+                        ToolCallId: toolCall.Id, ToolName: toolCall.Name));
+                    continue;
+                }
+
+                if (confirmationRequired.Contains(toolCall.Name) && !request.AllowWriteActions)
+                {
+                    // The human must enable write actions in the request; the model cannot decide it.
+                    await repository.AddToolExecutionAsync(new ToolExecution
+                    {
+                        ConversationId = conversation.Id,
+                        ToolKey = toolCall.Name,
+                        ArgumentsJson = Truncate(toolCall.ArgumentsJson, MaxStoredToolResult),
+                        Status = "denied",
+                        ErrorCode = "human_confirmation_required",
+                        DurationMs = Milliseconds(toolStartedAt)
+                    }, cancellationToken);
+                    working.Add(new AiMessage("tool",
+                        JsonSerializer.Serialize(new { error = "human_confirmation_required" }, JsonOptions),
                         ToolCallId: toolCall.Id, ToolName: toolCall.Name));
                     continue;
                 }

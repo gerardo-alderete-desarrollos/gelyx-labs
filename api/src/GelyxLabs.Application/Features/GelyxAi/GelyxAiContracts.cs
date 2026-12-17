@@ -52,7 +52,7 @@ public sealed record UpdateAgentCommand(
 
 // ── Chat / conversations ─────────────────────────────────────────────────────
 
-public sealed record SendChatMessageCommand(string AgentKey, Guid? ConversationId, string Message) : ICommand<AgentReplyDto>;
+public sealed record SendChatMessageCommand(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false) : ICommand<AgentReplyDto>;
 
 public sealed record StartPublicChatCommand(string? Token, string Message) : ICommand<PublicChatStream>;
 
@@ -91,6 +91,28 @@ public sealed record KnowledgeDocumentDto(Guid Id, string Title, string Source, 
 
 public sealed record GetKnowledgeQuery : IQuery<IReadOnlyList<KnowledgeDocumentDto>>;
 
+// ── Metrics ──────────────────────────────────────────────────────────────────
+
+public sealed record GetAiMetricsQuery(int Days = 14) : IQuery<AiMetricsDto>;
+
+public sealed record AiUsageDayDto(string Date, int Requests, int InputTokens, int OutputTokens);
+
+public sealed record AiMetricsDto(
+    int Conversations,
+    int Messages,
+    int ToolExecutions,
+    int InputTokens,
+    int OutputTokens,
+    decimal EstimatedCostUsd,
+    IReadOnlyList<AiUsageDayDto> ByDay);
+
+// ── Follow-up tasks ─────────────────────────────────────────────────────────
+
+public sealed record GetFollowUpTasksQuery(string? Status = "open") : IQuery<IReadOnlyList<FollowUpTaskDto>>;
+public sealed record CreateFollowUpTaskCommand(string Title, string? Notes, Guid? LeadId, DateTimeOffset? DueAt) : ICommand<FollowUpTaskDto>;
+public sealed record CompleteFollowUpTaskCommand(Guid Id) : ICommand<FollowUpTaskDto>;
+public sealed record FollowUpTaskDto(Guid Id, string Title, string? Notes, Guid? LeadId, string Status, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+
 public sealed record CreateKnowledgeCommand(string Title, string Content) : ICommand<KnowledgeDocumentDto>;
 
 public sealed record ArchiveKnowledgeCommand(Guid Id) : ICommand<KnowledgeDocumentDto>;
@@ -108,6 +130,7 @@ public interface IGelyxAiRepository
     Task<AgentConfig?> FindAgentAsync(Guid workspaceId, string key, CancellationToken cancellationToken);
     Task<IReadOnlyList<AgentConfig>> GetAgentsAsync(Guid workspaceId, CancellationToken cancellationToken);
     Task<IReadOnlyList<string>> GetEnabledToolKeysAsync(Guid agentConfigId, CancellationToken cancellationToken);
+    Task<IReadOnlySet<string>> GetConfirmationRequiredToolsAsync(Guid agentConfigId, CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<string, int>> GetToolLimitsAsync(Guid agentConfigId, CancellationToken cancellationToken);
     Task<int> CountToolExecutionsAsync(Guid conversationId, string toolKey, CancellationToken cancellationToken);
     Task<int> NextAgentVersionAsync(Guid agentConfigId, CancellationToken cancellationToken);
@@ -140,6 +163,9 @@ public interface IGelyxAiRepository
     Task<IReadOnlyList<FollowUpTask>> GetFollowUpTasksAsync(Guid workspaceId, string? status, CancellationToken cancellationToken);
     Task AddFollowUpTaskAsync(FollowUpTask task, CancellationToken cancellationToken);
     Task<Conversation?> FindLatestConversationByLeadAsync(Guid workspaceId, Guid leadId, CancellationToken cancellationToken);
+    Task<AiMetricsDto> GetAiMetricsAsync(Guid workspaceId, DateTimeOffset since, CancellationToken cancellationToken);
+    Task<FollowUpTask?> FindFollowUpTaskAsync(Guid id, CancellationToken cancellationToken);
+    Task<int> PurgeExpiredConversationsAsync(DateTimeOffset before, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
@@ -158,4 +184,5 @@ public static class GelyxAiError
     public static readonly Error LeadInvalidEmail = new("lead_invalid_email", "The e-mail address is not valid.");
     public static readonly Error WhatsAppWindowClosed = new("whatsapp_window_closed", "The 24h customer service window is closed; an approved template is required.");
     public static readonly Error HumanConfirmationRequired = new("human_confirmation_required", "The user must confirm this action before it runs.");
+    public static readonly Error FollowUpTaskNotFound = new("follow_up_task_not_found", "The follow-up task was not found.");
 }

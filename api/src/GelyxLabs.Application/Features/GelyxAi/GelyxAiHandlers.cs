@@ -87,7 +87,7 @@ public sealed class SendChatMessageHandler(IGelyxAiRepository repository, IWorks
             ? (await permissionService.GetPermissionsAsync(userId, cancellationToken)).ToHashSet(StringComparer.Ordinal)
             : [];
         return await orchestrator.RunAsync(
-            new AgentRunRequest(workspaceId, command.AgentKey, conversation.Id, command.Message, currentUser.UserId, permissions),
+            new AgentRunRequest(workspaceId, command.AgentKey, conversation.Id, command.Message, currentUser.UserId, permissions, command.AllowWriteActions),
             cancellationToken);
     }
 }
@@ -219,6 +219,71 @@ public sealed class ArchiveKnowledgeHandler(IGelyxAiRepository repository, IWork
             new Dictionary<string, object?> { ["title"] = document.Title }, cancellationToken);
         return Result.Success(new KnowledgeDocumentDto(document.Id, document.Title, document.Source, document.Status, document.Version,
             await repository.CountChunksAsync(document.Id, cancellationToken), document.UpdatedAt));
+    }
+}
+
+public sealed class GetAiMetricsHandler(IGelyxAiRepository repository, IWorkspaceContext workspace)
+    : IQueryHandler<GetAiMetricsQuery, AiMetricsDto>
+{
+    public async Task<Result<AiMetricsDto>> Handle(GetAiMetricsQuery query, CancellationToken cancellationToken)
+    {
+        var workspaceId = await workspace.GetWorkspaceIdAsync(cancellationToken);
+        var days = Math.Clamp(query.Days, 1, 90);
+        return Result.Success(await repository.GetAiMetricsAsync(workspaceId, DateTimeOffset.UtcNow.AddDays(-days), cancellationToken));
+    }
+}
+
+public sealed class GetFollowUpTasksHandler(IGelyxAiRepository repository, IWorkspaceContext workspace)
+    : IQueryHandler<GetFollowUpTasksQuery, IReadOnlyList<FollowUpTaskDto>>
+{
+    public async Task<Result<IReadOnlyList<FollowUpTaskDto>>> Handle(GetFollowUpTasksQuery query, CancellationToken cancellationToken)
+    {
+        var workspaceId = await workspace.GetWorkspaceIdAsync(cancellationToken);
+        var tasks = await repository.GetFollowUpTasksAsync(workspaceId, query.Status, cancellationToken);
+        return Result.Success<IReadOnlyList<FollowUpTaskDto>>(tasks.Select(Map).ToArray());
+    }
+
+    internal static FollowUpTaskDto Map(FollowUpTask task) =>
+        new(task.Id, task.Title, task.Notes, task.LeadId, task.Status, task.DueAt, task.CreatedAt, task.CompletedAt);
+}
+
+public sealed class CreateFollowUpTaskHandler(IGelyxAiRepository repository, IWorkspaceContext workspace, ICurrentUserService currentUser, IAuditLogger auditLogger)
+    : ICommandHandler<CreateFollowUpTaskCommand, FollowUpTaskDto>
+{
+    public async Task<Result<FollowUpTaskDto>> Handle(CreateFollowUpTaskCommand command, CancellationToken cancellationToken)
+    {
+        var title = command.Title.Trim();
+        if (title.Length == 0) return Result.Failure<FollowUpTaskDto>(GelyxAiError.InvalidArguments);
+        var task = new FollowUpTask
+        {
+            WorkspaceId = await workspace.GetWorkspaceIdAsync(cancellationToken),
+            Title = title,
+            Notes = command.Notes?.Trim(),
+            LeadId = command.LeadId,
+            DueAt = command.DueAt,
+            CreatedByUserId = currentUser.UserId
+        };
+        await repository.AddFollowUpTaskAsync(task, cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
+        await auditLogger.LogAsync("gelyx_ai.followup_created", "follow_up_task", task.Id.ToString(),
+            new Dictionary<string, object?> { ["title"] = task.Title, ["leadId"] = task.LeadId }, cancellationToken);
+        return Result.Success(GetFollowUpTasksHandler.Map(task));
+    }
+}
+
+public sealed class CompleteFollowUpTaskHandler(IGelyxAiRepository repository, IAuditLogger auditLogger)
+    : ICommandHandler<CompleteFollowUpTaskCommand, FollowUpTaskDto>
+{
+    public async Task<Result<FollowUpTaskDto>> Handle(CompleteFollowUpTaskCommand command, CancellationToken cancellationToken)
+    {
+        var task = await repository.FindFollowUpTaskAsync(command.Id, cancellationToken);
+        if (task is null) return Result.Failure<FollowUpTaskDto>(GelyxAiError.FollowUpTaskNotFound);
+        task.Status = "done";
+        task.CompletedAt = DateTimeOffset.UtcNow;
+        await repository.SaveChangesAsync(cancellationToken);
+        await auditLogger.LogAsync("gelyx_ai.followup_completed", "follow_up_task", task.Id.ToString(),
+            new Dictionary<string, object?> { ["title"] = task.Title }, cancellationToken);
+        return Result.Success(GetFollowUpTasksHandler.Map(task));
     }
 }
 
