@@ -127,6 +127,16 @@ public interface IGelyxAiRepository
     Task<KnowledgeDocument?> FindKnowledgeAsync(Guid id, Guid workspaceId, CancellationToken cancellationToken);
     Task AddKnowledgeAsync(KnowledgeDocument document, IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken);
     Task<int> CountChunksAsync(Guid documentId, CancellationToken cancellationToken);
+    Task<bool> WebhookEventExistsAsync(string provider, string externalEventId, CancellationToken cancellationToken);
+    Task AddWebhookEventAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken);
+    Task MarkWebhookEventAsync(string provider, string externalEventId, string status, CancellationToken cancellationToken);
+    Task AddOutboxMessageAsync(OutboxMessage message, CancellationToken cancellationToken);
+    Task<OutboxMessage?> FindOutboxMessageAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboxMessage>> ClaimOutboxAsync(int take, CancellationToken cancellationToken);
+    Task SaveOutboxResultAsync(Guid id, string status, string? error, string? externalId, DateTimeOffset? availableAt, CancellationToken cancellationToken);
+    Task UpdateOutboundDeliveryStatusAsync(string externalId, string status, CancellationToken cancellationToken);
+    Task<Conversation?> FindConversationByContactAsync(string channel, string externalContactId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ChannelConnection>> GetChannelsAsync(Guid workspaceId, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
@@ -142,4 +152,5 @@ public static class GelyxAiError
     public static readonly Error InvalidArguments = new("gelyx_ai_invalid_arguments", "The tool arguments are not valid.");
     public static readonly Error LeadConsentRequired = new("lead_consent_required", "The customer must accept the privacy notice before registering the contact.");
     public static readonly Error LeadInvalidEmail = new("lead_invalid_email", "The e-mail address is not valid.");
+    public static readonly Error WhatsAppWindowClosed = new("whatsapp_window_closed", "The 24h customer service window is closed; an approved template is required.");
 }

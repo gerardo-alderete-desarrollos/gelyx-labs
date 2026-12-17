@@ -104,6 +104,9 @@ public class Conversation
 
     public DateTimeOffset LastMessageAt { get; set; } = DateTimeOffset.UtcNow;
 
+    /// <summary>Last message received from the customer; the WhatsApp 24h service window starts here.</summary>
+    public DateTimeOffset? LastInboundAt { get; set; }
+
     public DateTimeOffset? ClosedAt { get; set; }
 
     public bool IsArchived { get; set; }
@@ -227,4 +230,81 @@ public class KnowledgeChunk
     public int? TokenCount { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>External channel connected to a workspace (WhatsApp, web).</summary>
+public class ChannelConnection
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid WorkspaceId { get; set; }
+
+    /// <summary>whatsapp | web</summary>
+    public string Kind { get; set; } = "web";
+
+    public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>External identifier (e.g. WhatsApp phone number id). Never secrets.</summary>
+    public string? ExternalId { get; set; }
+
+    /// <summary>connected | disabled | error</summary>
+    public string Status { get; set; } = "disabled";
+
+    public string? SettingsJson { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>External webhook event, deduplicated by provider event id.</summary>
+public class WebhookEvent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>whatsapp</summary>
+    public string Provider { get; set; } = string.Empty;
+
+    public string ExternalEventId { get; set; } = string.Empty;
+
+    public string PayloadJson { get; set; } = "{}";
+
+    /// <summary>queued | processed | ignored | failed</summary>
+    public string Status { get; set; } = "queued";
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset ReceivedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? ProcessedAt { get; set; }
+}
+
+/// <summary>Transactional work queue processed by background services.</summary>
+public class OutboxMessage
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>whatsapp.inbound | whatsapp.outbound</summary>
+    public string Type { get; set; } = string.Empty;
+
+    public string PayloadJson { get; set; } = "{}";
+
+    /// <summary>pending | processing | done | failed</summary>
+    public string Status { get; set; } = "pending";
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset AvailableAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? LockedAt { get; set; }
+
+    public string? LastError { get; set; }
+
+    /// <summary>Provider message id once sent (WhatsApp wamid).</summary>
+    public string? ExternalId { get; set; }
+
+    /// <summary>Provider delivery status (sent, delivered, read, failed).</summary>
+    public string? DeliveryStatus { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? ProcessedAt { get; set; }
 }

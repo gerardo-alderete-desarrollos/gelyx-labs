@@ -4,6 +4,8 @@ using GelyxLabs.Api.Authorization;
 using GelyxLabs.Api.Common;
 using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.GelyxAi;
+using GelyxLabs.Api.Services.Messaging;
+using Microsoft.Extensions.Options;
 using GelyxLabs.Domain.Errors;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
@@ -25,8 +27,38 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
         group.MapPost("knowledge", CreateKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
         group.MapPost("knowledge/{id:guid}/archive", ArchiveKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
 
+        group.MapGet("channels", GetChannelsAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
+
         var publicGroup = app.MapGroup("public/gelyx-ai").WithTags("Gelyx AI public");
         publicGroup.MapPost("chat", PublicChatAsync).AllowAnonymous().RequireRateLimiting("ai-chat");
+        publicGroup.MapGet("whatsapp/webhook", VerifyWhatsAppWebhook).AllowAnonymous();
+        publicGroup.MapPost("whatsapp/webhook", ReceiveWhatsAppWebhookAsync).AllowAnonymous();
+    }
+
+    private static IResult VerifyWhatsAppWebhook(HttpContext context, IOptions<WhatsAppOptions> options)
+    {
+        var mode = context.Request.Query["hub.mode"].ToString();
+        var token = context.Request.Query["hub.verify_token"].ToString();
+        var challenge = context.Request.Query["hub.challenge"].ToString();
+        return mode == "subscribe" && !string.IsNullOrEmpty(options.Value.VerifyToken) && token == options.Value.VerifyToken
+            ? Results.Text(challenge, "text/plain")
+            : Results.Unauthorized();
+    }
+
+    private static async Task<IResult> ReceiveWhatsAppWebhookAsync(HttpContext context, IOptions<WhatsAppOptions> options, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(context.Request.Body);
+        var payload = await reader.ReadToEndAsync(cancellationToken);
+        if (!WhatsAppSignature.IsValid(options.Value.AppSecret, payload, context.Request.Headers["X-Hub-Signature-256"].FirstOrDefault()))
+            return Results.Unauthorized();
+        var result = await dispatcher.Send(new ReceiveWhatsAppWebhookCommand(payload), cancellationToken);
+        return result.IsSuccess ? Results.Ok(new { queued = result.Value }) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetChannelsAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetChannelsQuery(), cancellationToken);
+        return Results.Ok(result.Value);
     }
 
     private static readonly JsonSerializerOptions SseJsonOptions = new(JsonSerializerDefaults.Web);

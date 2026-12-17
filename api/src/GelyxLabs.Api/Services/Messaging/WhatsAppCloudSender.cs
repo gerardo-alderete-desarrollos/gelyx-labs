@@ -14,6 +14,12 @@ public sealed class WhatsAppOptions
 
     public string? AccessToken { get; set; }
 
+    /// <summary>Meta app secret used to validate X-Hub-Signature-256 on webhooks.</summary>
+    public string? AppSecret { get; set; }
+
+    /// <summary>Token echoed during the webhook verification handshake.</summary>
+    public string? VerifyToken { get; set; }
+
     public string ApiVersion { get; set; } = "v20.0";
 }
 
@@ -32,7 +38,7 @@ public sealed class WhatsAppCloudSender : IWhatsAppSender
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(_options.PhoneNumberId) && !string.IsNullOrWhiteSpace(_options.AccessToken);
 
-    public async Task SendTextAsync(string toPhone, string text, CancellationToken cancellationToken = default)
+    public async Task<string?> SendTextAsync(string toPhone, string text, CancellationToken cancellationToken = default)
     {
         if (!IsConfigured) throw new InvalidOperationException("WhatsApp Cloud API is not configured.");
         var to = WhatsAppPhone.Normalize(toPhone) ?? throw new ArgumentException("Invalid phone number.", nameof(toPhone));
@@ -55,5 +61,10 @@ public sealed class WhatsAppCloudSender : IWhatsAppSender
             var error = await response.Content.ReadAsStringAsync(cancellationToken);
             throw new InvalidOperationException($"WhatsApp Cloud API failed ({(int)response.StatusCode}): {error}");
         }
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return body.RootElement.TryGetProperty("messages", out var messages) && messages.ValueKind == JsonValueKind.Array && messages.GetArrayLength() > 0 &&
+               messages[0].TryGetProperty("id", out var id)
+            ? id.GetString()
+            : null;
     }
 }

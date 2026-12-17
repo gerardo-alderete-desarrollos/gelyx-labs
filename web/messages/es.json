@@ -654,7 +654,9 @@
       "metadata": "Gelyx AI",
       "title": "Gelyx AI",
       "description": "Agentes de IA, conversaciones y base de conocimiento.",
-      "tabs": {
+      "channelsTitle": "Canales",
+    "channelNotConfigured": "sin credenciales",
+    "tabs": {
         "agents": "Agentes",
         "conversations": "Conversaciones",
         "knowledge": "Conocimiento",

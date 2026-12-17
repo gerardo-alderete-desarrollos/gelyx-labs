@@ -59,6 +59,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<ToolExecution> AiToolExecutions => Set<ToolExecution>();
     public DbSet<KnowledgeDocument> AiKnowledgeDocuments => Set<KnowledgeDocument>();
     public DbSet<KnowledgeChunk> AiKnowledgeChunks => Set<KnowledgeChunk>();
+    public DbSet<ChannelConnection> ChannelConnections => Set<ChannelConnection>();
+    public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -111,6 +114,9 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new ToolExecutionConfiguration());
         builder.ApplyConfiguration(new KnowledgeDocumentConfiguration());
         builder.ApplyConfiguration(new KnowledgeChunkConfiguration());
+        builder.ApplyConfiguration(new ChannelConnectionConfiguration());
+        builder.ApplyConfiguration(new WebhookEventConfiguration());
+        builder.ApplyConfiguration(new OutboxMessageConfiguration());
 
         builder.HasDefaultSchema("public");
     }

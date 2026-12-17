@@ -117,5 +117,86 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
     public Task<int> CountChunksAsync(Guid documentId, CancellationToken cancellationToken) =>
         context.AiKnowledgeChunks.CountAsync(chunk => chunk.KnowledgeDocumentId == documentId, cancellationToken);
 
+    public Task<bool> WebhookEventExistsAsync(string provider, string externalEventId, CancellationToken cancellationToken) =>
+        context.WebhookEvents.AnyAsync(webhookEvent => webhookEvent.Provider == provider && webhookEvent.ExternalEventId == externalEventId, cancellationToken);
+
+    public async Task AddWebhookEventAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken) =>
+        await context.WebhookEvents.AddAsync(webhookEvent, cancellationToken);
+
+    public async Task MarkWebhookEventAsync(string provider, string externalEventId, string status, CancellationToken cancellationToken)
+    {
+        var webhookEvent = await context.WebhookEvents
+            .SingleOrDefaultAsync(item => item.Provider == provider && item.ExternalEventId == externalEventId, cancellationToken);
+        if (webhookEvent is null) return;
+        webhookEvent.Status = status;
+        webhookEvent.ProcessedAt = DateTimeOffset.UtcNow;
+        webhookEvent.Attempts += 1;
+    }
+
+    public async Task AddOutboxMessageAsync(OutboxMessage message, CancellationToken cancellationToken) =>
+        await context.OutboxMessages.AddAsync(message, cancellationToken);
+
+    public Task<OutboxMessage?> FindOutboxMessageAsync(Guid id, CancellationToken cancellationToken) =>
+        context.OutboxMessages.SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<OutboxMessage>> ClaimOutboxAsync(int take, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        // SKIP LOCKED keeps concurrent workers from claiming the same rows.
+        var ids = await context.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM outbox_messages
+            WHERE status = 'pending' AND available_at <= now()
+            ORDER BY created_at
+            LIMIT {take}
+            FOR UPDATE SKIP LOCKED
+            """).ToListAsync(cancellationToken);
+        if (ids.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return [];
+        }
+        var messages = await context.OutboxMessages.Where(message => ids.Contains(message.Id)).ToListAsync(cancellationToken);
+        foreach (var message in messages)
+        {
+            message.Status = "processing";
+            message.LockedAt = DateTimeOffset.UtcNow;
+            message.Attempts += 1;
+        }
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return messages;
+    }
+
+    public async Task SaveOutboxResultAsync(Guid id, string status, string? error, string? externalId, DateTimeOffset? availableAt, CancellationToken cancellationToken)
+    {
+        var message = await context.OutboxMessages.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (message is null) return;
+        message.Status = status;
+        message.LastError = error;
+        if (externalId is not null) message.ExternalId = externalId;
+        if (availableAt is { } nextAttempt) message.AvailableAt = nextAttempt;
+        if (status is "done" or "failed") message.ProcessedAt = DateTimeOffset.UtcNow;
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateOutboundDeliveryStatusAsync(string externalId, string status, CancellationToken cancellationToken)
+    {
+        var message = await context.OutboxMessages.FirstOrDefaultAsync(item => item.ExternalId == externalId, cancellationToken);
+        if (message is null) return;
+        message.DeliveryStatus = status;
+    }
+
+    public Task<Conversation?> FindConversationByContactAsync(string channel, string externalContactId, CancellationToken cancellationToken) =>
+        context.AiConversations
+            .Where(conversation => conversation.Channel == channel && conversation.ExternalContactId == externalContactId)
+            .OrderByDescending(conversation => conversation.LastMessageAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ChannelConnection>> GetChannelsAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        await context.ChannelConnections.AsNoTracking()
+            .Where(connection => connection.WorkspaceId == workspaceId)
+            .OrderBy(connection => connection.Kind)
+            .ToListAsync(cancellationToken);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
 }

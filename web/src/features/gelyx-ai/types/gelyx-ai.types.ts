@@ -46,3 +46,5 @@ export type KnowledgeDocument = {
 };
 
 export type Paged<T> = { items: T[]; total: number; page: number; pageSize: number; pageCount?: number };
+
+export type Channel = { kind: string; displayName: string; status: string; configured: boolean; externalId: string | null };

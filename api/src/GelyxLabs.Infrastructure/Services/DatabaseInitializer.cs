@@ -151,6 +151,19 @@ public class DatabaseInitializer : IDatabaseInitializer
             }
         }
 
+        if (!await context.ChannelConnections.AnyAsync(c => c.WorkspaceId == workspace.Id && c.Kind == "web", cancellationToken))
+            context.ChannelConnections.Add(new ChannelConnection { WorkspaceId = workspace.Id, Kind = "web", DisplayName = "Chat web", Status = "connected" });
+        if (!await context.ChannelConnections.AnyAsync(c => c.WorkspaceId == workspace.Id && c.Kind == "whatsapp", cancellationToken))
+            context.ChannelConnections.Add(new ChannelConnection
+            {
+                WorkspaceId = workspace.Id,
+                Kind = "whatsapp",
+                DisplayName = "WhatsApp GELYX Labs",
+                ExternalId = _configuration["WhatsApp:PhoneNumberId"],
+                // Credentials live in environment variables; the connection is enabled once they exist.
+                Status = string.IsNullOrWhiteSpace(_configuration["WhatsApp:AccessToken"]) ? "disabled" : "connected"
+            });
+
         await context.SaveChangesAsync(cancellationToken);
     }
 
