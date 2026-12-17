@@ -65,6 +65,8 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         builder.Property(conversation => conversation.Channel).HasMaxLength(20).IsRequired();
         builder.Property(conversation => conversation.Status).HasMaxLength(20).IsRequired();
         builder.Property(conversation => conversation.ExternalContactId).HasMaxLength(200);
+        builder.Property(conversation => conversation.PublicToken).HasMaxLength(100);
+        builder.HasIndex(conversation => conversation.PublicToken).IsUnique().HasFilter("public_token IS NOT NULL");
         builder.Property(conversation => conversation.Summary).HasMaxLength(4000);
         builder.HasIndex(conversation => new { conversation.WorkspaceId, conversation.LastMessageAt });
         builder.HasIndex(conversation => conversation.LeadId);

@@ -23,6 +23,15 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
             .Select(tool => tool.ToolKey)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<string, int>> GetToolLimitsAsync(Guid agentConfigId, CancellationToken cancellationToken) =>
+        await context.AgentTools.AsNoTracking()
+            .Where(tool => tool.AgentConfigId == agentConfigId && tool.IsEnabled)
+            .ToDictionaryAsync(tool => tool.ToolKey, tool => tool.MaxCallsPerConversation, cancellationToken);
+
+    public Task<int> CountToolExecutionsAsync(Guid conversationId, string toolKey, CancellationToken cancellationToken) =>
+        context.AiToolExecutions.CountAsync(execution =>
+            execution.ConversationId == conversationId && execution.ToolKey == toolKey && execution.Status == "success", cancellationToken);
+
     public async Task<int> NextAgentVersionAsync(Guid agentConfigId, CancellationToken cancellationToken)
     {
         var latest = await context.AgentVersions
@@ -48,6 +57,9 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
 
     public Task<Conversation?> FindConversationAsync(Guid id, Guid workspaceId, CancellationToken cancellationToken) =>
         context.AiConversations.SingleOrDefaultAsync(conversation => conversation.Id == id && conversation.WorkspaceId == workspaceId, cancellationToken);
+
+    public Task<Conversation?> FindConversationByPublicTokenAsync(string token, CancellationToken cancellationToken) =>
+        context.AiConversations.SingleOrDefaultAsync(conversation => conversation.PublicToken == token, cancellationToken);
 
     public async Task AddConversationAsync(Conversation conversation, CancellationToken cancellationToken) =>
         await context.AiConversations.AddAsync(conversation, cancellationToken);

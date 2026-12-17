@@ -692,6 +692,21 @@
       "send": "Enviar",
       "sending": "Enviando…",
       "chatError": "El agente no pudo responder. Revisa la configuración del proveedor de IA.",
-      "chatRateLimited": "El proveedor de IA gratuito alcanzó su límite de uso. Espera un momento e intenta de nuevo."
+      "chatRateLimited": "El proveedor de IA gratuito alcanzó su límite de uso. Espera un momento e intenta de nuevo.",
+    "widget": {
+      "title": "Gelyx AI",
+      "subtitle": "Asistente comercial",
+      "open": "Abrir el chat",
+      "close": "Cerrar el chat",
+      "welcome": "¡Hola! Soy Gelyx AI. Cuéntame qué necesitas y te ayudo con servicios, paquetes y precios.",
+      "placeholder": "Escribe tu mensaje…",
+      "send": "Enviar",
+      "typing": "Escribiendo…",
+      "privacyPrefix": "Al usar el chat aceptas el ",
+      "privacyLink": "aviso de privacidad",
+      "privacySuffix": ". Solo pedimos tus datos de contacto cuando tú lo autorizas.",
+      "error": "No pude responder en este momento. Intenta de nuevo.",
+      "rateLimited": "El asistente está saturado ahora mismo. Espera unos segundos e intenta de nuevo."
     }
+  }
 }

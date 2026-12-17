@@ -779,6 +779,11 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("lead_id");
 
+                    b.Property<string>("PublicToken")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("public_token");
+
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at");
@@ -809,6 +814,11 @@ namespace GelyxLabs.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LeadId")
                         .HasDatabaseName("ix_ai_conversations_lead_id");
+
+                    b.HasIndex("PublicToken")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ai_conversations_public_token")
+                        .HasFilter("public_token IS NOT NULL");
 
                     b.HasIndex("WorkspaceId", "LastMessageAt")
                         .HasDatabaseName("ix_ai_conversations_workspace_id_last_message_at");

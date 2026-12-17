@@ -1,8 +1,12 @@
 namespace GelyxLabs.Application.Features.GelyxAi;
 
 using System.Text.Json;
+using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.Catalog;
+using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
+using GelyxLabs.Domain.Entities;
 
 /// <summary>Server-side context for a tool call; never built from model output.</summary>
 public sealed record AiToolContext(Guid WorkspaceId, Guid ConversationId, Guid? UserId, string Channel);
@@ -62,5 +66,149 @@ public sealed class GetServiceCatalogTool(ICatalogRepository catalog) : IAiTool
         var items = await catalog.GetActiveAsync(cancellationToken);
         var payload = items.Select(item => new { kind = item.Kind, key = item.Key, name = item.Name, price = item.Price });
         return Result.Success(JsonSerializer.Serialize(payload, JsonOptions));
+    }
+}
+
+/// <summary>Recommends packages from the administrable catalog based on the customer need.</summary>
+public sealed class RecommendServiceTool(ICatalogRepository catalog) : IAiTool
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly char[] Separators = [' ', ',', '.', ';', ':', '!', '?', '¡', '¿', '\n', '\t', '(', ')', '/'];
+
+    public string Key => "recommend_service";
+
+    public string Description =>
+        "Recommends GELYX Labs packages for a customer need. Returns the best matching packages with their real prices from the catalog.";
+
+    public string ParametersJsonSchema =>
+        """{"type":"object","properties":{"need":{"type":"string","description":"What the customer needs, in their own words"}},"required":["need"],"additionalProperties":false}""";
+
+    public async Task<Result<string>> ExecuteAsync(string argumentsJson, AiToolContext context, CancellationToken cancellationToken)
+    {
+        var need = AiToolArguments.GetString(argumentsJson, "need");
+        if (string.IsNullOrWhiteSpace(need)) return Result.Failure<string>(GelyxAiError.InvalidArguments);
+
+        var packages = (await catalog.GetActiveAsync(cancellationToken))
+            .Where(item => item.Kind == CatalogKinds.Package)
+            .ToArray();
+        var words = need.ToLowerInvariant().Split(Separators, StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => word.Length > 2)
+            .Distinct()
+            .ToArray();
+        var ranked = packages
+            .Select(package => new
+            {
+                package,
+                score = words.Count(word => package.Name.ToLowerInvariant().Contains(word, StringComparison.Ordinal))
+            })
+            .OrderByDescending(entry => entry.score)
+            .ThenBy(entry => entry.package.Price)
+            .Take(3)
+            .Select(entry => new { key = entry.package.Key, name = entry.package.Name, price = entry.package.Price })
+            .ToArray();
+        return Result.Success(JsonSerializer.Serialize(new { need, recommendations = ranked }, JsonOptions));
+    }
+}
+
+/// <summary>Registers a prospect through the existing leads module (requires explicit consent).</summary>
+public sealed class CreateLeadTool(IDispatcher dispatcher) : IAiTool
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public string Key => "create_lead";
+
+    public string Description =>
+        "Registers the prospect's contact request. Only call it after the customer explicitly agreed to be contacted (consent=true).";
+
+    public string ParametersJsonSchema =>
+        """{"type":"object","properties":{"name":{"type":"string"},"email":{"type":"string"},"phone":{"type":"string"},"company":{"type":"string"},"message":{"type":"string","description":"Summary of what the customer needs"},"projectType":{"type":"string"},"consent":{"type":"boolean","description":"True only when the customer explicitly accepted to be contacted and the privacy notice"}},"required":["name","email","consent"],"additionalProperties":false}""";
+
+    public async Task<Result<string>> ExecuteAsync(string argumentsJson, AiToolContext context, CancellationToken cancellationToken)
+    {
+        var name = AiToolArguments.GetString(argumentsJson, "name")?.Trim();
+        var email = AiToolArguments.GetString(argumentsJson, "email")?.Trim();
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(email))
+            return Result.Failure<string>(GelyxAiError.InvalidArguments);
+        if (!IsEmail(email)) return Result.Failure<string>(GelyxAiError.LeadInvalidEmail);
+        if (!AiToolArguments.GetBoolean(argumentsJson, "consent"))
+            return Result.Failure<string>(GelyxAiError.LeadConsentRequired);
+
+        var created = await dispatcher.Send(new CreateLeadCommand(
+            Name: name,
+            Email: email,
+            Phone: AiToolArguments.GetString(argumentsJson, "phone"),
+            Company: AiToolArguments.GetString(argumentsJson, "company"),
+            Service: null,
+            Budget: null,
+            Message: AiToolArguments.GetString(argumentsJson, "message") ?? "Solicitud de contacto desde Gelyx AI",
+            ProjectType: AiToolArguments.GetString(argumentsJson, "projectType"),
+            Source: "gelyx-ai",
+            PrivacyAccepted: true), cancellationToken);
+        if (created.IsFailure) return Result.Failure<string>(created.Error);
+        return Result.Success(JsonSerializer.Serialize(new { status = "created", leadId = created.Value.Id }, JsonOptions));
+    }
+
+    private static bool IsEmail(string email) =>
+        email.Length <= 256 && email.Contains('@') && email.Split('@') is [var local, var domain] &&
+        local.Length > 0 && domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.');
+}
+
+/// <summary>Hands the conversation over to a human and notifies the team.</summary>
+public sealed class RequestHumanContactTool(IGelyxAiRepository repository, INotificationService notifications) : IAiTool
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public string Key => "request_human_contact";
+
+    public string Description =>
+        "Transfers the conversation to the GELYX Labs team when the request cannot be solved by the agent.";
+
+    public string ParametersJsonSchema =>
+        """{"type":"object","properties":{"reason":{"type":"string","description":"Why a human is needed"}},"additionalProperties":false}""";
+
+    public async Task<Result<string>> ExecuteAsync(string argumentsJson, AiToolContext context, CancellationToken cancellationToken)
+    {
+        var conversation = await repository.FindConversationAsync(context.ConversationId, context.WorkspaceId, cancellationToken);
+        if (conversation is null) return Result.Failure<string>(GelyxAiError.ConversationNotFound);
+        var reason = AiToolArguments.GetString(argumentsJson, "reason");
+        conversation.Status = "waiting_human";
+        await repository.SaveChangesAsync(cancellationToken);
+        await notifications.NotifyAsync(new NotificationRequest(
+            "ai.human_requested",
+            new Dictionary<string, object?> { ["reason"] = reason ?? "-", ["conversationId"] = conversation.Id.ToString() },
+            "/dashboard/gelyx-ai",
+            "gelyx-ai.read"), cancellationToken);
+        return Result.Success(JsonSerializer.Serialize(new { status = "waiting_human" }, JsonOptions));
+    }
+}
+
+/// <summary>Small, defensive JSON helpers for tool arguments.</summary>
+public static class AiToolArguments
+{
+    public static string? GetString(string argumentsJson, string property)
+    {
+        var root = Parse(argumentsJson);
+        return root is { } element && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    public static bool GetBoolean(string argumentsJson, string property)
+    {
+        var root = Parse(argumentsJson);
+        return root is { } element && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
+    private static JsonElement? Parse(string argumentsJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(argumentsJson);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }

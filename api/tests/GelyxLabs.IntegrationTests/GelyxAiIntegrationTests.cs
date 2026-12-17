@@ -28,6 +28,14 @@ public class GelyxAiIntegrationTests
         public string Name => "stub";
         public Task<Result<AiResponse>> CompleteAsync(AiRequest request, CancellationToken cancellationToken) =>
             Task.FromResult(Result.Success(new AiResponse("Respuesta de prueba del agente.", [], new AiUsage(7, 5))));
+
+        public async IAsyncEnumerable<AiStreamEvent> StreamAsync(AiRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield return new AiStreamEvent.TextDelta("Respuesta de prueba ");
+            yield return new AiStreamEvent.TextDelta("del agente.");
+            yield return new AiStreamEvent.Completed(new AiResponse("Respuesta de prueba del agente.", [], new AiUsage(7, 5)));
+        }
     }
 
     private WebApplicationFactory<Program> AiFactory() =>
@@ -105,6 +113,42 @@ public class GelyxAiIntegrationTests
         Assert.Equal(HttpStatusCode.Created, knowledge.StatusCode);
         var list = await JsonAsync(await admin.GetAsync("/api/v1/gelyx-ai/knowledge"));
         Assert.Contains(list.EnumerateArray(), document => document.GetProperty("title").GetString() == "FAQ de prueba" && document.GetProperty("chunks").GetInt32() > 0);
+    }
+
+    [Fact]
+    public async Task PublicChat_StreamsTheReplyAndKeepsTheConversation()
+    {
+        using var factory = AiFactory();
+        var visitor = factory.CreateClient();
+
+        var first = await visitor.PostAsJsonAsync("/api/v1/public/gelyx-ai/chat", new { token = (string?)null, message = "Hola, quiero una página web" });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal("text/event-stream", first.Content.Headers.ContentType?.MediaType);
+        var firstBody = await first.Content.ReadAsStringAsync();
+        Assert.Contains("event: conversation", firstBody);
+        Assert.Contains("event: delta", firstBody);
+        Assert.Contains("event: done", firstBody);
+        var token = JsonDocument.Parse(firstBody.Split("event: conversation\ndata: ")[1].Split("\n\n")[0])
+            .RootElement.GetProperty("token").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(token));
+
+        var admin = await AdminClientAsync(factory);
+        var latestWeb = async Task<JsonElement>() =>
+        {
+            var list = await JsonAsync(await admin.GetAsync("/api/v1/gelyx-ai/conversations?page=1&pageSize=20"));
+            var id = list.GetProperty("items").EnumerateArray()
+                .First(item => item.GetProperty("channel").GetString() == "web")
+                .GetProperty("id").GetString();
+            return await JsonAsync(await admin.GetAsync($"/api/v1/gelyx-ai/conversations/{id}"));
+        };
+        var afterFirst = await latestWeb();
+        Assert.Equal(2, afterFirst.GetProperty("messages").GetArrayLength());
+
+        var second = await visitor.PostAsJsonAsync("/api/v1/public/gelyx-ai/chat", new { token, message = "¿Y cuánto cuesta?" });
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var afterSecond = await latestWeb();
+        Assert.Equal(afterFirst.GetProperty("id").GetString(), afterSecond.GetProperty("id").GetString());
+        Assert.Equal(4, afterSecond.GetProperty("messages").GetArrayLength());
     }
 
     [Fact]
