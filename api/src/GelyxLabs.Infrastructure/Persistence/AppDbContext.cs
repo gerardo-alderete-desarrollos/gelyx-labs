@@ -63,6 +63,8 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<FollowUpTask> FollowUpTasks => Set<FollowUpTask>();
+    public DbSet<BillingProfile> BillingProfiles => Set<BillingProfile>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -119,6 +121,8 @@ public class AppDbContext : IdentityDbContext<AppUser, AppRole, Guid>
         builder.ApplyConfiguration(new WebhookEventConfiguration());
         builder.ApplyConfiguration(new OutboxMessageConfiguration());
         builder.ApplyConfiguration(new FollowUpTaskConfiguration());
+        builder.ApplyConfiguration(new BillingProfileConfiguration());
+        builder.ApplyConfiguration(new InvoiceConfiguration());
 
         builder.HasDefaultSchema("public");
     }

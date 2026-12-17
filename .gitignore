@@ -2,3 +2,7 @@ reports/
 .env
 .env.*
 !.env.example
+
+# Certificates, private keys and passwords must never be committed
+Insumos/RFC/
+*.key

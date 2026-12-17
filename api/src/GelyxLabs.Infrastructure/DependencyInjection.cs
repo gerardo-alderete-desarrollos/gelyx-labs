@@ -22,6 +22,7 @@ using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Application.Features.Nps;
 using GelyxLabs.Application.Features.Portal;
 using GelyxLabs.Application.Features.GelyxAi;
+using GelyxLabs.Application.Features.Billing;
 using GelyxLabs.Application.Features.Auth.Sessions;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Infrastructure.Persistence;
@@ -93,6 +94,9 @@ public static class DependencyInjection
         services.AddScoped<INpsRepository, NpsRepository>();
         services.AddScoped<IPortalRepository, PortalRepository>();
         services.AddScoped<IGelyxAiRepository, GelyxAiRepository>();
+        services.AddScoped<IBillingRepository, BillingRepository>();
+        // Sandbox until a PAC account exists; the real adapter replaces this registration.
+        services.AddScoped<IPacService, Services.Billing.SandboxPacService>();
         services.AddScoped<IWorkspaceContext, Services.Ai.WorkspaceContext>();
         services.Configure<Services.Ai.AiOptions>(configuration.GetSection(Services.Ai.AiOptions.SectionName));
         services.AddHttpClient<IAIProvider, Services.Ai.OpenAiCompatibleProvider>();

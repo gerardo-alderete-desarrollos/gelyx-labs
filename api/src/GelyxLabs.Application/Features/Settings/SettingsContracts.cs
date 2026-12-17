@@ -27,11 +27,17 @@ public static class SettingsCatalog
         ["quote.validityDays"] = StringType,
         ["quote.preliminaryNotice"] = StringType,
         ["quote.meetingHint"] = StringType,
-        ["payments.planTemplate"] = StringType
+        ["payments.planTemplate"] = StringType,
+        ["billing.rfc"] = StringType,
+        ["billing.legalName"] = StringType,
+        ["billing.taxRegime"] = StringType,
+        ["billing.postalCode"] = StringType,
+        ["billing.email"] = StringType,
+        ["billing.series"] = StringType
     };
 
     public static readonly IReadOnlySet<string> PublicKeys =
-        new HashSet<string>(KnownSettings.Keys.Where(key => !key.StartsWith("payments.", StringComparison.Ordinal) && !key.StartsWith("quote.", StringComparison.Ordinal)), StringComparer.Ordinal);
+        new HashSet<string>(KnownSettings.Keys.Where(key => !key.StartsWith("payments.", StringComparison.Ordinal) && !key.StartsWith("quote.", StringComparison.Ordinal) && !key.StartsWith("billing.", StringComparison.Ordinal)), StringComparer.Ordinal);
 
     public static bool TryGetType(string key, out string type)
     {

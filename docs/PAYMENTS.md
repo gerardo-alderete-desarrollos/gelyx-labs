@@ -15,7 +15,9 @@ Diseño acordado (2026-12-15). Implementado por fases.
   webhook público de conciliación (valida firma, marca el hito pagado y registra el recibo). Las
   credenciales viven en variables de entorno (`MercadoPago__AccessToken`,
   `MercadoPago__WebhookSecret`), nunca en el repo ni en la base de datos.
-- **Fase 3 pendiente** (CFDI/facturación y recargos).
+- **Fase 3 (facturación CFDI, 2026-12-17)**: módulo `billing` con emisión de facturas por pago verificado,
+  sandbox del PAC (sin cuenta todavía), retenciones automáticas para personas morales, cancelación con
+  motivos SAT y descarga de XML. Ver `docs/BILLING.md`. Los recargos por vencimiento siguen pendientes.
 - **Automatización del estado del proyecto (2026-12-16)**: el estado avanza solo con los eventos
   del proyecto (firma, insumos, pagos), el soporte expira a los 90 días de garantía y el admin y el
   portal muestran el avance como stepper.
@@ -48,7 +50,7 @@ La automatización solo avanza; retroceder es override manual.
 - Cada proyecto puede tener un plan **personalizado** si se acordó otro criterio; se captura manualmente en la cotización final.
 - PSP elegido para pago en línea: **Mercado Pago** (tarjeta, SPEI, OXXO).
 - La transferencia SPEI/depósito manual con comprobante se mantiene como método principal.
-- **Sin CFDI por ahora** (no hay razón social); prever el modelo para agregarlo después (campos de facturación y estado por hito/pago).
+- **CFDI**: módulo de facturación implementado (2026-12-17) con datos fiscales del emisor en settings y del receptor por cliente; el timbrado real se conecta al contratar el PAC (hoy sandbox).
 
 ## Modelo de datos
 

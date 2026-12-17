@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
+import { billingService } from "@/features/billing/services/billing.service";
+import type { Invoice } from "@/features/billing/types/billing.types";
 
 type Signature = { id: string; signerType: string; signerName: string; signerRfc: string | null; signedAt: string; documentHash: string };
 type Milestone = { id: string; concept: string; percentage: number; amount: number; triggerType: string; triggerStatus: string | null; dueAt: string | null; status: string; paidAt: string | null; sortOrder: number };
@@ -58,17 +60,29 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
   const [taxRate, setTaxRate] = useState("16");
   const [conditions, setConditions] = useState("");
   const [estimatedDelivery, setEstimatedDelivery] = useState("");
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [invoiceReceipt, setInvoiceReceipt] = useState<Receipt | null>(null);
+  const [leadId, setLeadId] = useState<string | null>(null);
+  const [receiver, setReceiver] = useState({ rfc: "", legalName: "", taxRegime: "", postalCode: "", cfdiUse: "G03", email: "" });
+  const [paymentForm, setPaymentForm] = useState("03");
+  const [retentionIsr, setRetentionIsr] = useState("");
+  const [retentionIva, setRetentionIva] = useState("");
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [plan, setPlan] = useState<PlanItem[]>(defaultPlan);
   const [bank, setBank] = useState<BankSettings>(emptyBank);
   const [bankOpen, setBankOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const [quotesRes, receiptsRes, milestonesRes] = await Promise.all([
+    const [quotesRes, receiptsRes, milestonesRes, invoicesRes, projectRes] = await Promise.all([
       fetch(`/api/client-projects/${projectId}/final-quotes`),
       fetch(`/api/client-projects/${projectId}/receipts`),
       fetch(`/api/client-projects/${projectId}/milestones`),
+      fetch(`/api/billing/invoices?projectId=${projectId}`),
+      fetch(`/api/client-projects/${projectId}`),
     ]);
+    const projectLeadId = projectRes.ok ? ((await projectRes.json()) as { leadId: string | null }).leadId : null;
+    setLeadId(projectLeadId);
     if (quotesRes.ok) {
       const list = (await quotesRes.json()) as FinalQuote[];
       setQuotes(list);
@@ -83,19 +97,16 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
         if (current.milestones && current.milestones.length > 0) {
           setPlan(current.milestones.map((m) => ({ concept: m.concept, percentage: m.percentage, triggerType: m.triggerType, triggerStatus: m.triggerStatus, dueAt: m.dueAt })));
         }
-      } else {
+      } else if (projectLeadId) {
         // No final quote yet: preload what the client requested (package + extras, with their prices).
-        const projectRes = await fetch(`/api/client-projects/${projectId}`);
-        const leadId = projectRes.ok ? ((await projectRes.json()) as { leadId: string | null }).leadId : null;
-        if (leadId) {
-          const leadRes = await fetch(`/api/leads/${leadId}`);
-          const suggestion = leadRes.ok ? suggestedQuoteItems(((await leadRes.json()) as { quoteJson: string | null }).quoteJson) : [];
-          if (suggestion.length > 0) setItems(suggestion);
-        }
+        const leadRes = await fetch(`/api/leads/${projectLeadId}`);
+        const suggestion = leadRes.ok ? suggestedQuoteItems(((await leadRes.json()) as { quoteJson: string | null }).quoteJson) : [];
+        if (suggestion.length > 0) setItems(suggestion);
       }
     }
     if (receiptsRes.ok) setReceipts((await receiptsRes.json()) as Receipt[]);
     if (milestonesRes.ok) setMilestones((await milestonesRes.json()) as Milestone[]);
+    if (invoicesRes.ok) setInvoices((await invoicesRes.json()) as Invoice[]);
   }
 
   async function loadBank() {
@@ -204,6 +215,53 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
     });
     if (res.ok) { notify.success(status === "verified" ? "Comprobante verificado" : "Comprobante rechazado"); load(); }
     else notify.error("No se pudo actualizar");
+  }
+
+  async function openInvoiceForm(receipt: Receipt) {
+    setInvoiceReceipt(receipt);
+    setPaymentForm("03");
+    setRetentionIsr("");
+    setRetentionIva("");
+    if (!leadId) return;
+    const res = await fetch(`/api/billing/profiles/${leadId}`);
+    if (!res.ok) return;
+    const profile = (await res.json()) as { rfc: string; legalName: string; taxRegime: string; postalCode: string; cfdiUse: string; email: string } | null;
+    if (profile) setReceiver(profile);
+  }
+
+  async function createInvoice() {
+    if (!invoiceReceipt) return;
+    setInvoiceBusy(true);
+    try {
+      await billingService.createInvoice({
+        receiptId: invoiceReceipt.id,
+        receiver,
+        paymentForm,
+        retentionIsr: retentionIsr.trim() === "" ? null : Number(retentionIsr),
+        retentionIva: retentionIva.trim() === "" ? null : Number(retentionIva),
+      });
+      notify.success("Factura timbrada");
+      setInvoiceReceipt(null);
+      await load();
+    } catch (error) {
+      notify.error(error instanceof Error && error.message === "billing_issuer_not_configured"
+        ? "Faltan los datos fiscales del emisor (Configuración → Facturación)"
+        : "No se pudo facturar");
+    } finally {
+      setInvoiceBusy(false);
+    }
+  }
+
+  async function cancelInvoice(invoice: Invoice) {
+    const reason = window.prompt("Motivo de cancelación SAT (01, 02, 03 o 04):", "02");
+    if (!reason) return;
+    try {
+      await billingService.cancelInvoice(invoice.id, reason);
+      notify.success("Factura cancelada");
+      await load();
+    } catch {
+      notify.error("No se pudo cancelar la factura");
+    }
   }
 
   async function saveBank() {
@@ -377,10 +435,87 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
                   <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => verifyReceipt(receipt.id, "rejected")}>Rechazar</button>
                 </span>
               )}
+              {receipt.status === "verified" && !invoices.some((invoice) => invoice.paymentReceiptId === receipt.id) && (
+                <button type="button" className="text-xs text-sky-700 hover:underline" onClick={() => openInvoiceForm(receipt)}>Facturar</button>
+              )}
             </li>
           ))}
           {receipts.length === 0 && <li className="text-muted-foreground">Sin comprobantes.</li>}
         </ul>
+
+        {invoiceReceipt && (
+          <div className="mt-3 space-y-2 rounded-xl border border-border/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h5 className="text-sm font-semibold">Facturar {money(invoiceReceipt.amount)}</h5>
+              <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setInvoiceReceipt(null)}>Cerrar</button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                ["rfc", "RFC"],
+                ["legalName", "Razón social"],
+                ["taxRegime", "Régimen fiscal (601, 612, 616…)"],
+                ["postalCode", "Código postal fiscal"],
+                ["cfdiUse", "Uso de CFDI (G03, S01…)"],
+                ["email", "Correo para la factura"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="text-sm">
+                  <span className="mb-1 block text-muted-foreground">{label}</span>
+                  <Input value={receiver[key]} onChange={(event) => setReceiver((prev) => ({ ...prev, [key]: event.target.value }))} />
+                </label>
+              ))}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Forma de pago</span>
+                <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={paymentForm} onChange={(event) => setPaymentForm(event.target.value)}>
+                  <option value="03">03 · Transferencia</option>
+                  <option value="04">04 · Tarjeta de crédito</option>
+                  <option value="28">28 · Tarjeta de débito</option>
+                  <option value="99">99 · Por definir</option>
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Retención ISR (auto si vacío)</span>
+                <Input type="number" value={retentionIsr} onChange={(event) => setRetentionIsr(event.target.value)} />
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Retención IVA (auto si vacío)</span>
+                <Input type="number" value={retentionIva} onChange={(event) => setRetentionIva(event.target.value)} />
+              </label>
+            </div>
+            <p className="text-xs text-muted-foreground">A las personas morales se les aplican retenciones de ISR e IVA por defecto; puedes ajustarlas.</p>
+            <div className="flex justify-end">
+              <Button size="sm" onClick={createInvoice} disabled={invoiceBusy || !receiver.rfc.trim() || !receiver.legalName.trim()}>
+                {invoiceBusy ? "Timbrando…" : "Timbrar factura"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {invoices.length > 0 && (
+          <div className="mt-4">
+            <h5 className="text-sm font-semibold">Facturas del proyecto</h5>
+            <ul className="mt-2 space-y-1 text-sm">
+              {invoices.map((invoice) => (
+                <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5">
+                  <span>
+                    {invoice.series}-{invoice.folio} · {invoice.receiverName} ({invoice.receiverRfc}) · {money(invoice.total)} ·{" "}
+                    <span className={invoice.status === "stamped" ? "text-emerald-700" : invoice.status === "cancelled" ? "text-red-600" : "text-amber-700"}>{invoice.status}</span>
+                    {invoice.uuid && <span className="block break-all text-xs text-muted-foreground">UUID: {invoice.uuid}</span>}
+                  </span>
+                  <span className="flex gap-2">
+                    {invoice.status === "stamped" && (
+                      <a className="text-xs text-sky-700 hover:underline" href={`/api/billing/invoices/${invoice.id}/xml`} target="_blank" rel="noreferrer">XML</a>
+                    )}
+                    {invoice.status === "stamped" && (
+                      <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => cancelInvoice(invoice)}>Cancelar</button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );
