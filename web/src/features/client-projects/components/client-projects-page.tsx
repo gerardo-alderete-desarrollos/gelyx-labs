@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useSession } from "@/features/auth/hooks/use-session";
 import { notify } from "@/lib/notify";
 import { FinalQuotePanel } from "./final-quote-panel";
 import { IntakePanel, intakeStatuses, type Intake } from "./intake-panel";
@@ -16,6 +17,8 @@ type Summary = { id: string; name: string; status: string; supportPlanName: stri
 const projectStatuses = projectStatusLabels;
 
 export function ClientProjectsPage() {
+  const { data: session } = useSession();
+  const canManage = session?.permissions.includes("client-projects.update") ?? false;
   const [leads, setLeads] = useState<Lead[]>([]);
   const [leadId, setLeadId] = useState("");
   const [projects, setProjects] = useState<Summary[]>([]);
@@ -219,7 +222,7 @@ export function ClientProjectsPage() {
 
           <FinalQuotePanel projectId={selected.id} />
 
-          {selected.intake && <IntakePanel intake={selected.intake} onItemStatus={(itemId, status) => void setItemStatus(itemId, status)} onReview={(approve) => void review(approve)} />}
+          {selected.intake && <IntakePanel intake={selected.intake} canManage={canManage} onItemStatus={(itemId, status) => void setItemStatus(itemId, status)} onReview={(approve) => void review(approve)} />}
         </div>
       )}
     </div>
