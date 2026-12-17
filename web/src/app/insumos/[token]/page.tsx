@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,7 @@ const T: Record<PublicLang, Record<string, string>> = {
     intro: "{t.intro}",
     thanks: "{t.thanks}",
     link: "Contenido o enlace (https://…)", save: "Guardar", saving: "Guardando…",
-    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", submit: "Enviar insumos completos", submitting: "Enviando…",
+    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", selectFile: "Seleccionar archivo", missingItem: "Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.", uploadError: "No se pudo subir el archivo. Intenta de nuevo.", submit: "Enviar insumos completos", submitting: "Enviando…",
     notFound: "Este enlace de insumos no existe o fue eliminado.", saveError: "No se pudo guardar el insumo. Intenta de nuevo.",
     pendingRequired: "Aún faltan insumos obligatorios por completar.", submitError: "No se pudo enviar.",
     statuses: JSON.stringify({ pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" }),
@@ -30,7 +30,7 @@ const T: Record<PublicLang, Record<string, string>> = {
     intro: "Fill each item with the content or a link (Drive, Dropbox, etc.). You can save in parts: your answers are stored.",
     thanks: "Thank you! We received your intake. The GELYX Labs team will review it and contact you if anything is missing.",
     link: "Content or link (https://…)", save: "Save", saving: "Saving…",
-    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", submit: "Submit complete intake", submitting: "Submitting…",
+    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", selectFile: "Choose file", missingItem: "This required item is missing: upload a file or write a link.", uploadError: "The file could not be uploaded. Try again.", submit: "Submit complete intake", submitting: "Submitting…",
     notFound: "This intake link does not exist or was removed.", saveError: "Could not save the item. Try again.",
     pendingRequired: "Some required items are still missing.", submitError: "Could not submit.",
     statuses: JSON.stringify({ pending: "Pending", received: "Received", approved: "Approved", not_applicable: "N/A" }),
@@ -55,6 +55,8 @@ export default function InsumosPage() {
   const [saving, setSaving] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
     fetch(`/api/public/intake/${encodeURIComponent(token)}`)
@@ -79,6 +81,10 @@ export default function InsumosPage() {
 
   const required = intake?.items.filter((i) => i.isRequired) ?? [];
   const requiredDone = required.filter((i) => i.status === "received" || i.status === "approved").length;
+  // Required items with no text and no uploaded file are missing.
+  const missingRequiredIds = new Set(
+    (intake?.items ?? []).filter((i) => i.isRequired && !(drafts[i.id] ?? "").trim() && i.status !== "received" && i.status !== "approved").map((i) => i.id)
+  );
 
   async function save(item: IntakeItem) {
     setSaving(item.id);
@@ -92,7 +98,7 @@ export default function InsumosPage() {
       const updated = (await res.json()) as IntakeItem;
       setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
     } catch {
-      setError("No se pudo guardar el insumo. Intenta de nuevo.");
+      setError(t.saveError);
     } finally {
       setSaving(null);
     }
@@ -109,7 +115,7 @@ export default function InsumosPage() {
       setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
       setDrafts((d) => ({ ...d, [updated.id]: updated.value ?? "" }));
     } catch {
-      setError(t.upload);
+      setError(t.uploadError);
     } finally {
       setUploading(null);
     }
@@ -155,7 +161,12 @@ export default function InsumosPage() {
                 <h2 className="font-heading text-lg font-semibold">{categoryLabels[lang][category] ?? category}</h2>
                 <div className="mt-3 space-y-3">
                   {items.map((item) => (
-                    <div key={item.id} className="rounded-xl border border-border p-4">
+                    <div key={item.id}
+                      className={`rounded-xl border p-4 ${dropTarget === item.id ? "border-[var(--brand-cyan)] ring-1 ring-[var(--brand-cyan)]" : "border-border"}`}
+                      onDragOver={(e) => { e.preventDefault(); setDropTarget(item.id); }}
+                      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null); }}
+                      onDrop={(e) => { e.preventDefault(); setDropTarget(null); const file = e.dataTransfer.files?.[0]; if (file) void upload(item, file); }}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium">{item.label}{item.isRequired && <span className="ml-1 text-red-600">*</span>}</p>
                         <span className={`rounded-full px-2 py-0.5 text-xs ${item.status === "approved" ? "bg-emerald-100 text-emerald-800" : item.status === "received" ? "bg-amber-100 text-amber-800" : "bg-muted text-muted-foreground"}`}>
@@ -166,12 +177,15 @@ export default function InsumosPage() {
                         <Input aria-label={t.link} placeholder={t.link} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
                         <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? t.saving : t.save}</Button>
                       </div>
-                      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={uploading === item.id}
-                          onChange={(e) => { const file = e.target.files?.[0]; if (file) upload(item, file); }}
-                          className="text-xs" />
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <input ref={(el) => { fileInputs.current[item.id] = el; }} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={uploading === item.id}
+                          onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(item, file); e.target.value = ""; }}
+                          className="hidden" />
+                        <Button size="sm" variant="outline" onClick={() => fileInputs.current[item.id]?.click()} disabled={uploading === item.id}>{t.selectFile}</Button>
+                        <span className="text-xs text-muted-foreground">{t.upload}</span>
                         {uploading === item.id && <span>…</span>}
                       </div>
+                      {missingRequiredIds.has(item.id) && <p className="mt-1 text-xs text-red-600">{t.missingItem}</p>}
                     </div>
                   ))}
                 </div>
