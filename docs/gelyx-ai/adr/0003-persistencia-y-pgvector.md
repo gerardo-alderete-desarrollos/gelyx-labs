@@ -1,7 +1,7 @@
 # ADR-0003 · Persistencia en PostgreSQL; pgvector solo si Neon lo permite
 
 - **Fecha**: 2026-12-17
-- **Estado**: Aprobado (2026-12-17) con alcance full-text primero; pgvector se valida en Fase 1
+- **Estado**: Aprobado y validado (2026-12-17): Neon ofrece pgvector 0.8.7; se habilita con `CREATE EXTENSION vector` al implementar el RAG
 
 ## Contexto
 
