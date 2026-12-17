@@ -56,6 +56,7 @@ export default function InsumosPage() {
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
@@ -114,8 +115,14 @@ export default function InsumosPage() {
       const updated = (await res.json()) as IntakeItem;
       setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
       setDrafts((d) => ({ ...d, [updated.id]: updated.value ?? "" }));
+      setUploadErrors((prev) => {
+        if (!prev[updated.id]) return prev;
+        const next = { ...prev };
+        delete next[updated.id];
+        return next;
+      });
     } catch {
-      setError(t.uploadError);
+      setUploadErrors((prev) => ({ ...prev, [item.id]: t.uploadError }));
     } finally {
       setUploading(null);
     }
@@ -181,12 +188,15 @@ export default function InsumosPage() {
                         <input ref={(el) => { fileInputs.current[item.id] = el; }} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={uploading === item.id}
                           onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(item, file); e.target.value = ""; }}
                           className="hidden" />
-                        <Button size="sm" variant="outline" onClick={() => fileInputs.current[item.id]?.click()} disabled={uploading === item.id}>{t.selectFile}</Button>
+                        <Button size="sm" onClick={() => fileInputs.current[item.id]?.click()} disabled={uploading === item.id}>{t.selectFile}</Button>
                         <span className="text-xs text-muted-foreground">{t.upload}</span>
                         {uploading === item.id && <span>…</span>}
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">{t.dropHint}</p>
+                      <div className="mt-1 rounded-lg border border-dashed px-2 py-1 text-xs text-muted-foreground">
+                        {t.dropHint}
+                      </div>
                       {missingRequiredIds.has(item.id) && <p className="mt-1 text-xs text-red-600">{t.missingItem}</p>}
+                      {uploadErrors[item.id] && <p className="mt-1 text-xs text-red-600">{uploadErrors[item.id]}</p>}
                     </div>
                   ))}
                 </div>
