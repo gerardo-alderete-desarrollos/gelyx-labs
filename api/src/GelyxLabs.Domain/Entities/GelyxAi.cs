@@ -1,0 +1,227 @@
+namespace GelyxLabs.Domain.Entities;
+
+/// <summary>Multi-tenant space for Gelyx AI. The first version only uses the Gelyx Labs workspace.</summary>
+public class Workspace
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public string Slug { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public bool IsActive { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Current configuration of an agent (commercial or admin assistant).</summary>
+public class AgentConfig
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid WorkspaceId { get; set; }
+
+    /// <summary>commercial | admin-assistant</summary>
+    public string Key { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string SystemPrompt { get; set; } = string.Empty;
+
+    /// <summary>Null uses the provider default model.</summary>
+    public string? Model { get; set; }
+
+    public decimal? Temperature { get; set; }
+
+    /// <summary>Hard cap for the function-calling loop of one request.</summary>
+    public int MaxToolIterations { get; set; } = 5;
+
+    public bool IsActive { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Immutable history of published agent instructions.</summary>
+public class AgentVersion
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid AgentConfigId { get; set; }
+
+    public int Version { get; set; } = 1;
+
+    public string SystemPrompt { get; set; } = string.Empty;
+
+    public DateTimeOffset PublishedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public Guid? PublishedByUserId { get; set; }
+}
+
+/// <summary>A tool enabled for an agent, with its execution limits.</summary>
+public class AgentTool
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid AgentConfigId { get; set; }
+
+    public string ToolKey { get; set; } = string.Empty;
+
+    public bool IsEnabled { get; set; } = true;
+
+    public bool RequiresConfirmation { get; set; }
+
+    public int MaxCallsPerConversation { get; set; } = 10;
+}
+
+/// <summary>A conversation thread per channel and actor.</summary>
+public class Conversation
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid WorkspaceId { get; set; }
+
+    public Guid AgentConfigId { get; set; }
+
+    /// <summary>web | whatsapp | admin</summary>
+    public string Channel { get; set; } = "web";
+
+    public Guid? LeadId { get; set; }
+
+    /// <summary>Normalized phone for WhatsApp or an anonymous web session id.</summary>
+    public string? ExternalContactId { get; set; }
+
+    /// <summary>active | waiting_human | closed</summary>
+    public string Status { get; set; } = "active";
+
+    public string? Summary { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset LastMessageAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    public bool IsArchived { get; set; }
+}
+
+/// <summary>A single message in a conversation.</summary>
+public class Message
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid ConversationId { get; set; }
+
+    /// <summary>user | assistant | system | tool</summary>
+    public string Role { get; set; } = "user";
+
+    public string Content { get; set; } = string.Empty;
+
+    public string? ToolName { get; set; }
+
+    /// <summary>Redacted tool payload, never raw secrets.</summary>
+    public string? ToolPayloadJson { get; set; }
+
+    /// <summary>Provider message id (e.g. WhatsApp) used for deduplication.</summary>
+    public string? ProviderMessageId { get; set; }
+
+    public int? InputTokens { get; set; }
+
+    public int? OutputTokens { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Measured AI consumption per request.</summary>
+public class AiUsageRecord
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid WorkspaceId { get; set; }
+
+    public Guid? ConversationId { get; set; }
+
+    public Guid? AgentConfigId { get; set; }
+
+    public string Provider { get; set; } = string.Empty;
+
+    public string Model { get; set; } = string.Empty;
+
+    public int InputTokens { get; set; }
+
+    public int OutputTokens { get; set; }
+
+    public long DurationMs { get; set; }
+
+    public decimal EstimatedCostUsd { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Audit trail of every tool invocation.</summary>
+public class ToolExecution
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid ConversationId { get; set; }
+
+    public string ToolKey { get; set; } = string.Empty;
+
+    /// <summary>Redacted arguments.</summary>
+    public string ArgumentsJson { get; set; } = "{}";
+
+    /// <summary>Redacted result.</summary>
+    public string? ResultJson { get; set; }
+
+    /// <summary>success | error | denied | timeout</summary>
+    public string Status { get; set; } = "success";
+
+    public string? ErrorCode { get; set; }
+
+    public long DurationMs { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Administrable knowledge document for retrieval augmentation.</summary>
+public class KnowledgeDocument
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid WorkspaceId { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>manual | file</summary>
+    public string Source { get; set; } = "manual";
+
+    public string? MimeType { get; set; }
+
+    public Guid? StoredFileId { get; set; }
+
+    /// <summary>active | archived | processing | error</summary>
+    public string Status { get; set; } = "active";
+
+    public int Version { get; set; } = 1;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Indexed fragment of a knowledge document.</summary>
+public class KnowledgeChunk
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid KnowledgeDocumentId { get; set; }
+
+    public int ChunkIndex { get; set; }
+
+    public string Content { get; set; } = string.Empty;
+
+    public int? TokenCount { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

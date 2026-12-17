@@ -1,0 +1,109 @@
+namespace GelyxLabs.Infrastructure.Services;
+
+using GelyxLabs.Application.Features.GelyxAi;
+using GelyxLabs.Domain.Entities;
+using GelyxLabs.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
+{
+    public Task<AgentConfig?> FindAgentAsync(Guid workspaceId, string key, CancellationToken cancellationToken) =>
+        context.AgentConfigs.SingleOrDefaultAsync(agent => agent.WorkspaceId == workspaceId && agent.Key == key, cancellationToken);
+
+    public async Task<IReadOnlyList<AgentConfig>> GetAgentsAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        await context.AgentConfigs.AsNoTracking()
+            .Where(agent => agent.WorkspaceId == workspaceId)
+            .OrderBy(agent => agent.Key)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<string>> GetEnabledToolKeysAsync(Guid agentConfigId, CancellationToken cancellationToken) =>
+        await context.AgentTools.AsNoTracking()
+            .Where(tool => tool.AgentConfigId == agentConfigId && tool.IsEnabled)
+            .OrderBy(tool => tool.ToolKey)
+            .Select(tool => tool.ToolKey)
+            .ToListAsync(cancellationToken);
+
+    public async Task<int> NextAgentVersionAsync(Guid agentConfigId, CancellationToken cancellationToken)
+    {
+        var latest = await context.AgentVersions
+            .Where(version => version.AgentConfigId == agentConfigId)
+            .Select(version => (int?)version.Version)
+            .MaxAsync(cancellationToken);
+        return (latest ?? 0) + 1;
+    }
+
+    public async Task AddAgentVersionAsync(AgentVersion version, CancellationToken cancellationToken) =>
+        await context.AgentVersions.AddAsync(version, cancellationToken);
+
+    public async Task ReplaceAgentToolsAsync(Guid agentConfigId, IReadOnlyList<string> toolKeys, CancellationToken cancellationToken)
+    {
+        var existing = await context.AgentTools.Where(tool => tool.AgentConfigId == agentConfigId).ToListAsync(cancellationToken);
+        context.AgentTools.RemoveRange(existing);
+        var distinct = toolKeys.Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key.Trim()).Distinct(StringComparer.Ordinal);
+        foreach (var key in distinct)
+        {
+            await context.AgentTools.AddAsync(new AgentTool { AgentConfigId = agentConfigId, ToolKey = key, IsEnabled = true }, cancellationToken);
+        }
+    }
+
+    public Task<Conversation?> FindConversationAsync(Guid id, Guid workspaceId, CancellationToken cancellationToken) =>
+        context.AiConversations.SingleOrDefaultAsync(conversation => conversation.Id == id && conversation.WorkspaceId == workspaceId, cancellationToken);
+
+    public async Task AddConversationAsync(Conversation conversation, CancellationToken cancellationToken) =>
+        await context.AiConversations.AddAsync(conversation, cancellationToken);
+
+    public async Task<IReadOnlyList<Message>> GetMessagesAsync(Guid conversationId, int take, CancellationToken cancellationToken) =>
+        await context.AiMessages.AsNoTracking()
+            .Where(message => message.ConversationId == conversationId)
+            .OrderByDescending(message => message.CreatedAt)
+            .Take(take)
+            .OrderBy(message => message.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task AddMessageAsync(Message message, CancellationToken cancellationToken) =>
+        await context.AiMessages.AddAsync(message, cancellationToken);
+
+    public async Task AddUsageAsync(AiUsageRecord usage, CancellationToken cancellationToken) =>
+        await context.AiUsageRecords.AddAsync(usage, cancellationToken);
+
+    public async Task AddToolExecutionAsync(ToolExecution execution, CancellationToken cancellationToken) =>
+        await context.AiToolExecutions.AddAsync(execution, cancellationToken);
+
+    public async Task<GelyxLabs.Application.PagedResult<Conversation>> GetConversationsAsync(Guid workspaceId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = context.AiConversations.AsNoTracking().Where(conversation => conversation.WorkspaceId == workspaceId);
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(conversation => conversation.LastMessageAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return new GelyxLabs.Application.PagedResult<Conversation>(items, total, page, pageSize);
+    }
+
+    public Task<string?> FindLeadNameAsync(Guid leadId, CancellationToken cancellationToken) =>
+        context.Leads.Where(lead => lead.Id == leadId).Select(lead => lead.Name).SingleOrDefaultAsync(cancellationToken);
+
+    public Task<string?> FindAgentKeyAsync(Guid agentConfigId, CancellationToken cancellationToken) =>
+        context.AgentConfigs.Where(agent => agent.Id == agentConfigId).Select(agent => agent.Key).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<KnowledgeDocument>> GetKnowledgeAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        await context.AiKnowledgeDocuments.AsNoTracking()
+            .Where(document => document.WorkspaceId == workspaceId)
+            .OrderByDescending(document => document.UpdatedAt)
+            .ToListAsync(cancellationToken);
+
+    public Task<KnowledgeDocument?> FindKnowledgeAsync(Guid id, Guid workspaceId, CancellationToken cancellationToken) =>
+        context.AiKnowledgeDocuments.SingleOrDefaultAsync(document => document.Id == id && document.WorkspaceId == workspaceId, cancellationToken);
+
+    public async Task AddKnowledgeAsync(KnowledgeDocument document, IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken)
+    {
+        await context.AiKnowledgeDocuments.AddAsync(document, cancellationToken);
+        await context.AiKnowledgeChunks.AddRangeAsync(chunks, cancellationToken);
+    }
+
+    public Task<int> CountChunksAsync(Guid documentId, CancellationToken cancellationToken) =>
+        context.AiKnowledgeChunks.CountAsync(chunk => chunk.KnowledgeDocumentId == documentId, cancellationToken);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => context.SaveChangesAsync(cancellationToken);
+}

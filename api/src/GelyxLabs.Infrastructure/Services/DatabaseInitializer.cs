@@ -7,6 +7,7 @@ using GelyxLabs.Application.Abstractions.Security;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Application.Features.Settings;
 using GelyxLabs.Application.Features.Catalog;
+using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Infrastructure.Persistence;
 
 namespace GelyxLabs.Infrastructure.Services;
@@ -55,6 +56,7 @@ public class DatabaseInitializer : IDatabaseInitializer
 
         await SeedSettingsAsync(context, cancellationToken);
         await SeedCatalogAsync(context, cancellationToken);
+        await SeedGelyxAiAsync(context, cancellationToken);
         await SeedRolesAsync(scope, cancellationToken);
         await SeedAdminAsync(scope, cancellationToken);
         scope.ServiceProvider.GetRequiredService<IPermissionService>().InvalidateAll();
@@ -108,6 +110,45 @@ public class DatabaseInitializer : IDatabaseInitializer
                 IsActive = item.IsActive,
                 SortOrder = item.SortOrder
             });
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task SeedGelyxAiAsync(AppDbContext context, CancellationToken cancellationToken)
+    {
+        var slug = _configuration["Ai:WorkspaceSlug"] ?? "gelyx-labs";
+        var workspace = await context.Workspaces.SingleOrDefaultAsync(w => w.Slug == slug, cancellationToken);
+        if (workspace is null)
+        {
+            workspace = new Workspace { Slug = slug, Name = "Gelyx Labs" };
+            context.Workspaces.Add(workspace);
+        }
+
+        var agents = new[]
+        {
+            (Key: GelyxAiAgentKeys.Commercial, Name: "Agente comercial", Prompt: GelyxAiDefaults.CommercialPrompt, Tools: GelyxAiDefaults.CommercialTools),
+            (Key: GelyxAiAgentKeys.AdminAssistant, Name: "Asistente administrativo", Prompt: GelyxAiDefaults.AdminAssistantPrompt, Tools: GelyxAiDefaults.AdminAssistantTools)
+        };
+        foreach (var definition in agents)
+        {
+            var agent = await context.AgentConfigs.SingleOrDefaultAsync(a => a.WorkspaceId == workspace.Id && a.Key == definition.Key, cancellationToken);
+            if (agent is null)
+            {
+                agent = new AgentConfig
+                {
+                    WorkspaceId = workspace.Id,
+                    Key = definition.Key,
+                    Name = definition.Name,
+                    SystemPrompt = definition.Prompt
+                };
+                context.AgentConfigs.Add(agent);
+            }
+            foreach (var tool in definition.Tools)
+            {
+                var exists = await context.AgentTools.AnyAsync(a => a.AgentConfigId == agent.Id && a.ToolKey == tool, cancellationToken);
+                if (!exists) context.AgentTools.Add(new AgentTool { AgentConfigId = agent.Id, ToolKey = tool });
+            }
         }
 
         await context.SaveChangesAsync(cancellationToken);

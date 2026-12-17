@@ -21,6 +21,7 @@ using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Application.Features.Nps;
 using GelyxLabs.Application.Features.Portal;
+using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Application.Features.Auth.Sessions;
 using GelyxLabs.Domain.Entities;
 using GelyxLabs.Infrastructure.Persistence;
@@ -91,6 +92,10 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<INpsRepository, NpsRepository>();
         services.AddScoped<IPortalRepository, PortalRepository>();
+        services.AddScoped<IGelyxAiRepository, GelyxAiRepository>();
+        services.AddScoped<IWorkspaceContext, Services.Ai.WorkspaceContext>();
+        services.Configure<Services.Ai.AiOptions>(configuration.GetSection(Services.Ai.AiOptions.SectionName));
+        services.AddHttpClient<IAIProvider, Services.Ai.OpenAiCompatibleProvider>();
         services.AddSingleton<INotificationStream, NotificationStream>();
         services.AddHttpClient<IPaymentProvider, MercadoPagoPaymentProvider>(client =>
             client.BaseAddress = new Uri("https://api.mercadopago.com/"));
