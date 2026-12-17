@@ -672,6 +672,9 @@
     "followUpsEmpty": "No pending follow-ups.",
     "allowWrite": "Allow write actions",
     "allowWriteHint": "When off, the assistant cannot create tasks or change data: it only proposes them.",
+    "pendingAction": "Action waiting for confirmation: {tool}",
+    "confirmAction": "Confirm",
+    "confirmPendingMessage": "I confirm the pending action.",
     "tabs": {
         "agents": "Agents",
         "conversations": "Conversations",

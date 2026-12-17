@@ -16,7 +16,7 @@ export const gelyxAiService = {
   getAgents: () => request<Agent[]>("agents"),
   updateAgent: (key: string, input: { systemPrompt: string; model: string | null; temperature: number | null; maxToolIterations: number; tools: string[] }) =>
     request<Agent>(`agents/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(input) }),
-  chat: (input: { agentKey: string; conversationId: string | null; message: string; allowWriteActions?: boolean }) =>
+  chat: (input: { agentKey: string; conversationId: string | null; message: string; allowWriteActions?: boolean; confirmedExecutionIds?: string[] }) =>
     request<ChatReply>("chat", { method: "POST", body: JSON.stringify(input) }),
   getConversations: (page = 1, pageSize = 20) => request<Paged<ConversationSummary>>(`conversations?page=${page}&pageSize=${pageSize}`),
   getConversation: (id: string) => request<ConversationDetail>(`conversations/${id}`),

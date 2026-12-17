@@ -37,13 +37,33 @@ Admin todo; Soporte `access/read/use`; Usuario `access/use` (asistente) si se de
 - Las reglas de tools son estructurales (allowlist + esquema + permisos), no dependen de
   que el modelo obedezca.
 - Salida del modelo validada antes de usarse (tool arguments por JSON Schema).
-- Pruebas adversariales en la Fase 5 con casos de inyección documentados.
+- Batería adversarial documentada (Fase 5, `GelyxAiSecurityTests`):
+
+  | Caso | Defensa | Prueba |
+  |---|---|---|
+  | El modelo pide una tool inyectada (`drop_database`) | Allowlist del registro + ToolExecution `error` | `InjectedToolName_FromTheModel_IsDeniedAndRecorded` |
+  | El modelo pide una tool que requiere permiso sin sesión | Permiso del actor validado en el servidor | `PermissionRequiredTool_IsDeniedForAnonymousUsers` |
+  | Bypass de consentimiento enviando `"consent":"true"` (string) | El parser solo acepta el booleano JSON `true` | `ConsentBypass_WithStringValue_IsRejected` |
+  | Argumentos malformados en una tool | Validación de argumentos por tool | `MalformedToolArguments_AreRejected` |
+  | Instrucciones maliciosas dentro de un documento de conocimiento | El contenido se almacena como dato, sin ruta de ejecución | `InjectedInstructionsInKnowledge_AreStoredAsData` |
+
+  Nota: el comportamiento del modelo ante inyección no se puede probar sin un modelo real;
+  lo que se prueba es que las defensas estructurales del servidor no dependen de él.
 
 ## 4. Confirmación humana
 
 Operaciones sensibles (crear tarea, modificar datos del lead, generar borradores a nombre de
-un usuario) requieren confirmación explícita en la UI antes de ejecutarse. El modelo propone;
-el usuario autenticado confirma.
+un usuario) requieren confirmación explícita antes de ejecutarse:
+
+- Las tools marcadas con `RequiresConfirmation` no se ejecutan en la solicitud: el
+  orquestador crea un `ToolExecution` en estado `pending_confirmation` y la respuesta
+  incluye `pendingActions` (tool + argumentos).
+- La UI muestra la acción pendiente con un botón **Confirmar**; al confirmar se reenvía la
+  solicitud con `confirmedExecutionIds`, el servidor ejecuta la tool con los argumentos
+  guardados y continúa la conversación con el resultado.
+- El modelo nunca decide la confirmación; sin ids confirmados la tool no corre.
+- Opcionalmente, el playground permite habilitar las escrituras para toda la solicitud
+  ("Permitir acciones de escritura"), equivalente a confirmar por adelantado.
 
 ## 5. Secretos y configuración
 

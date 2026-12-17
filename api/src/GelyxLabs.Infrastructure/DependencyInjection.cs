@@ -96,6 +96,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkspaceContext, Services.Ai.WorkspaceContext>();
         services.Configure<Services.Ai.AiOptions>(configuration.GetSection(Services.Ai.AiOptions.SectionName));
         services.AddHttpClient<IAIProvider, Services.Ai.OpenAiCompatibleProvider>();
+        services.AddScoped<IAiPricing, Services.Ai.AiPricing>();
         services.AddSingleton<INotificationStream, NotificationStream>();
         services.AddHttpClient<IPaymentProvider, MercadoPagoPaymentProvider>(client =>
             client.BaseAddress = new Uri("https://api.mercadopago.com/"));

@@ -52,14 +52,16 @@ public sealed record UpdateAgentCommand(
 
 // ── Chat / conversations ─────────────────────────────────────────────────────
 
-public sealed record SendChatMessageCommand(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false) : ICommand<AgentReplyDto>;
+public sealed record SendChatMessageCommand(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null) : ICommand<AgentReplyDto>;
 
 public sealed record StartPublicChatCommand(string? Token, string Message) : ICommand<PublicChatStream>;
 
 /// <summary>Anonymous web chat turn: the token identifies the visitor conversation and the events stream the reply.</summary>
 public sealed record PublicChatStream(Guid ConversationId, string Token, IAsyncEnumerable<AgentStreamEvent> Events);
 
-public sealed record AgentReplyDto(Guid ConversationId, string Reply, IReadOnlyList<string> ToolsUsed);
+public sealed record PendingToolActionDto(Guid ExecutionId, string ToolKey, string ArgumentsJson);
+
+public sealed record AgentReplyDto(Guid ConversationId, string Reply, IReadOnlyList<string> ToolsUsed, IReadOnlyList<PendingToolActionDto>? PendingActions = null);
 
 public sealed record GetConversationsQuery(int Page = 1, int PageSize = 20) : IQuery<GelyxLabs.Application.PagedResult<ConversationSummaryDto>>;
 
@@ -138,6 +140,7 @@ public interface IGelyxAiRepository
     Task<string?> FindAgentKeyAsync(Guid agentConfigId, CancellationToken cancellationToken);
     Task ReplaceAgentToolsAsync(Guid agentConfigId, IReadOnlyList<string> toolKeys, CancellationToken cancellationToken);
     Task<Conversation?> FindConversationAsync(Guid id, Guid workspaceId, CancellationToken cancellationToken);
+    Task<ToolExecution?> FindToolExecutionAsync(Guid id, CancellationToken cancellationToken);
     Task<Conversation?> FindConversationByPublicTokenAsync(string token, CancellationToken cancellationToken);
     Task AddConversationAsync(Conversation conversation, CancellationToken cancellationToken);
     Task<IReadOnlyList<Message>> GetMessagesAsync(Guid conversationId, int take, CancellationToken cancellationToken);

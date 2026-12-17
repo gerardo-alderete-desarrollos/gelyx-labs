@@ -12,7 +12,7 @@ const KNOWN_TOOLS = ["get_service_catalog"];
 const TABS = ["agents", "conversations", "knowledge", "followUps", "playground"] as const;
 type Tab = (typeof TABS)[number];
 type AgentDraft = { systemPrompt: string; model: string; temperature: string; maxToolIterations: string; tools: string[] };
-type PlaygroundMessage = { role: "user" | "assistant"; content: string; tools?: string[] };
+type PlaygroundMessage = { role: "user" | "assistant"; content: string; tools?: string[]; pending?: { executionId: string; toolKey: string }[] };
 
 export function GelyxAiPage() {
   const t = useTranslations("gelyxAi");
@@ -179,13 +179,32 @@ export function GelyxAiPage() {
   async function sendPlayground() {
     const message = playgroundInput.trim();
     if (!message || !playgroundAgent) return;
+    await runPlayground(message);
+  }
+
+  async function confirmPendingAction(executionId: string) {
+    await runPlayground(t("confirmPendingMessage"), [executionId]);
+  }
+
+  async function runPlayground(message: string, confirmedExecutionIds?: string[]) {
     setPlaygroundSending(true);
     setPlaygroundMessages((prev) => [...prev, { role: "user", content: message }]);
     setPlaygroundInput("");
     try {
-      const reply = await gelyxAiService.chat({ agentKey: playgroundAgent, conversationId: playgroundConversation, message, allowWriteActions });
+      const reply = await gelyxAiService.chat({
+        agentKey: playgroundAgent,
+        conversationId: playgroundConversation,
+        message,
+        allowWriteActions,
+        confirmedExecutionIds,
+      });
       setPlaygroundConversation(reply.conversationId);
-      setPlaygroundMessages((prev) => [...prev, { role: "assistant", content: reply.reply, tools: reply.toolsUsed }]);
+      setPlaygroundMessages((prev) => [...prev, {
+        role: "assistant",
+        content: reply.reply,
+        tools: reply.toolsUsed,
+        pending: reply.pendingActions?.map((action) => ({ executionId: action.executionId, toolKey: action.toolKey })),
+      }]);
     } catch (error) {
       const message = (error as Error).message === "ai_provider_rate_limited" ? t("chatRateLimited") : t("chatError");
       setPlaygroundMessages((prev) => [...prev, { role: "assistant", content: message }]);
@@ -415,6 +434,12 @@ export function GelyxAiPage() {
               <li key={index} className={`rounded-lg px-3 py-2 ${message.role === "assistant" ? "bg-muted/60" : "ml-auto max-w-[85%] border border-border/60"}`}>
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
                 {message.tools && message.tools.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{t("toolsUsed")}: {message.tools.join(", ")}</p>}
+                {message.pending?.map((action) => (
+                  <div key={action.executionId} className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+                    <span>{t("pendingAction", { tool: action.toolKey })}</span>
+                    <Button size="sm" onClick={() => confirmPendingAction(action.executionId)} disabled={playgroundSending}>{t("confirmAction")}</Button>
+                  </div>
+                ))}
               </li>
             ))}
             {playgroundMessages.length === 0 && <li className="text-muted-foreground">{t("playgroundHint")}</li>}

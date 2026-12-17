@@ -148,7 +148,7 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 
     private static async Task<IResult> ChatAsync([FromBody] ChatRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new SendChatMessageCommand(request.AgentKey, request.ConversationId, request.Message, request.AllowWriteActions), cancellationToken);
+        var result = await dispatcher.Send(new SendChatMessageCommand(request.AgentKey, request.ConversationId, request.Message, request.AllowWriteActions, request.ConfirmedExecutionIds), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
@@ -206,7 +206,7 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 }
 
 public sealed record UpdateAgentRequest(string SystemPrompt, string? Model, decimal? Temperature, int MaxToolIterations, IReadOnlyList<string>? Tools = null);
-public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false);
+public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null);
 public sealed record CreateKnowledgeRequest(string Title, string Content);
 public sealed record PublicChatRequest(string? Token, string Message);
 public sealed record CreateFollowUpRequest(string Title, string? Notes, Guid? LeadId, DateTimeOffset? DueAt);
