@@ -30,13 +30,32 @@ const emptyBank: BankSettings = { bankName: "", accountHolder: "", rfc: "", acco
 
 const money = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 
+type LeadQuote = { packageName?: string | null; basePrice?: number; extras?: { label: string; price: number }[] | null };
+
+/** Turns the pre-quote captured by the landing calculator into final quote line items. */
+export function suggestedQuoteItems(quoteJson: string | null | undefined): QuoteItem[] {
+  if (!quoteJson) return [];
+  try {
+    const quote = JSON.parse(quoteJson) as LeadQuote;
+    const items: QuoteItem[] = [];
+    if (quote.basePrice && quote.basePrice > 0) {
+      items.push({ concept: quote.packageName ?? "Proyecto", quantity: 1, unitPrice: quote.basePrice });
+    }
+    for (const extra of quote.extras ?? []) {
+      if (extra.label && extra.price > 0) items.push({ concept: extra.label, quantity: 1, unitPrice: extra.price });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 export function FinalQuotePanel({ projectId }: { projectId: string }) {
   const [quotes, setQuotes] = useState<FinalQuote[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [items, setItems] = useState<QuoteItem[]>([{ concept: "", quantity: 1, unitPrice: 0 }]);
   const [taxRate, setTaxRate] = useState("16");
-  const [deposit, setDeposit] = useState("");
   const [conditions, setConditions] = useState("");
   const [estimatedDelivery, setEstimatedDelivery] = useState("");
   const [plan, setPlan] = useState<PlanItem[]>(defaultPlan);
@@ -59,11 +78,19 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
           const parsed = JSON.parse(current.itemsJson) as QuoteItem[];
           if (parsed.length > 0) setItems(parsed);
         } catch { /* keep current items */ }
-        setDeposit(String(current.depositAmount));
         setConditions(current.conditions ?? "");
         setEstimatedDelivery(current.estimatedDeliveryAt ? current.estimatedDeliveryAt.slice(0, 10) : "");
         if (current.milestones && current.milestones.length > 0) {
           setPlan(current.milestones.map((m) => ({ concept: m.concept, percentage: m.percentage, triggerType: m.triggerType, triggerStatus: m.triggerStatus, dueAt: m.dueAt })));
+        }
+      } else {
+        // No final quote yet: preload what the client requested (package + extras, with their prices).
+        const projectRes = await fetch(`/api/client-projects/${projectId}`);
+        const leadId = projectRes.ok ? ((await projectRes.json()) as { leadId: string | null }).leadId : null;
+        if (leadId) {
+          const leadRes = await fetch(`/api/leads/${leadId}`);
+          const suggestion = leadRes.ok ? suggestedQuoteItems(((await leadRes.json()) as { quoteJson: string | null }).quoteJson) : [];
+          if (suggestion.length > 0) setItems(suggestion);
         }
       }
     }
@@ -139,11 +166,13 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
     if (cleanPlan.length === 0) { notify.error("Agrega al menos un hito de pago"); return; }
     const sum = cleanPlan.reduce((acc, p) => acc + p.percentage, 0);
     if (Math.abs(sum - 100) > 0.5) { notify.error(`Los porcentajes deben sumar 100% (actual: ${sum.toFixed(2)}%)`); return; }
+    // The deposit is the first milestone of the payment plan, not a separate input.
+    const depositAmount = Math.round(total * (Number(cleanPlan[0]?.percentage) || 0)) / 100;
     setBusy(true);
     const res = await fetch(`/api/client-projects/${projectId}/final-quotes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount: Number(deposit) || 0, conditions: conditions || null, plan: cleanPlan, estimatedDeliveryAt: estimatedDelivery || null }),
+      body: JSON.stringify({ items: clean, taxRate: Number(taxRate) || 0, depositAmount, conditions: conditions || null, plan: cleanPlan, estimatedDeliveryAt: estimatedDelivery || null }),
     });
     setBusy(false);
     if (res.ok) {
@@ -208,7 +237,6 @@ export function FinalQuotePanel({ projectId }: { projectId: string }) {
 
       <div className="grid gap-3 md:grid-cols-3">
         <label className="text-sm"><span className="mb-1 block text-muted-foreground">IVA (%)</span><Input type="number" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></label>
-        <label className="text-sm"><span className="mb-1 block text-muted-foreground">Anticipo (MXN)</span><Input type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></label>
         <div className="text-sm"><span className="mb-1 block text-muted-foreground">Totales</span><p>Subtotal {money(subtotal)} · IVA {money(tax)} · <strong>Total {money(total)}</strong></p></div>
       </div>
       <textarea aria-label="Condiciones" className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" rows={3} placeholder="Condiciones (opcional)" value={conditions} onChange={(e) => setConditions(e.target.value)} />
