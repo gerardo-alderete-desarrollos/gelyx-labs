@@ -18,7 +18,7 @@ export function AppHeader({ session }: Readonly<{ session: SessionUser }>) {
   return (
     <>
       <header className="sticky top-0 z-[var(--z-app-header)] flex h-[76px] items-center justify-between border-b border-border bg-background/90 px-5 backdrop-blur md:px-8">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {/* Hamburger button - mobile only */}
           <button
             className="md:hidden rounded-lg p-2 text-muted-foreground hover:bg-muted"
@@ -29,9 +29,9 @@ export function AppHeader({ session }: Readonly<{ session: SessionUser }>) {
           >
             {sidebarOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
-          <div>
-            <p className="text-xs text-muted-foreground">GelyxLabs /</p>
-            <p className="font-medium">{t("controlPanel")}</p>
+          <div className="min-w-0">
+            <p className="truncate text-xs text-muted-foreground">GelyxLabs /</p>
+            <p className="truncate font-medium">{t("controlPanel")}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

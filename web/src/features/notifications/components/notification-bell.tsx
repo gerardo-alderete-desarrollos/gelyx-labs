@@ -34,7 +34,7 @@ export function NotificationBell() {
           </span>
         )}
       </summary>
-      <div className="absolute right-0 z-[var(--z-dropdown)] mt-2 w-80 rounded-xl border border-border bg-card p-2 shadow-xl">
+      <div className="absolute right-0 z-[var(--z-dropdown)] mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-2 shadow-xl">
         <div className="flex items-center justify-between px-2 py-1">
           <p className="text-sm font-semibold">{t("title")}</p>
           {unread > 0 && (

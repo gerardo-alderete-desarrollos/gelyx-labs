@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { appName } from "@/lib/env-client";
@@ -19,6 +20,21 @@ export function Sidebar({ modules, isOpen, onClose }: SidebarProps) {
     (left, right) => Number(left.sortOrder) - Number(right.sortOrder),
   );
 
+  // Mobile drawer: lock the page behind it and close it with Escape.
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   return (
     <>
       {/* Mobile overlay */}
@@ -30,10 +46,11 @@ export function Sidebar({ modules, isOpen, onClose }: SidebarProps) {
         />
       )}
 
-      {/* Sidebar - fixed on desktop, drawer on mobile */}
+      {/* Sidebar - fixed on desktop, drawer on mobile (above the overlay) */}
       <aside
+        id="sidebar"
         className={`
-          fixed inset-y-0 left-0 z-[var(--z-app-header)] w-64 shrink-0 border-r border-border bg-card px-5 py-7
+          fixed inset-y-0 left-0 z-[var(--z-dialog)] flex w-64 shrink-0 flex-col border-r border-border bg-card px-5 py-7
           transform transition-transform duration-300 ease-in-out md:translate-x-0
           ${isOpen ? "translate-x-0" : "-translate-x-full"}
         `}
@@ -56,7 +73,7 @@ export function Sidebar({ modules, isOpen, onClose }: SidebarProps) {
           </span>
         </Link>
         <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("workspace")}</p>
-        <nav aria-label={t("mainNavigation")} className="space-y-1 overflow-y-auto h-[calc(100vh-280px)] md:h-auto pr-2">
+        <nav aria-label={t("mainNavigation")} className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-2">
           {orderedModules.map((module) => {
             const Icon = getModuleIcon(module.icon);
             const href = module.route ?? `/dashboard/${module.key}`;

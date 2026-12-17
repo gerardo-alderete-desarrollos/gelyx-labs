@@ -155,7 +155,7 @@ export function ClientProjectsPage() {
       </div>
 
       <section className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-6">
-        <label className="min-w-64 flex-1 text-sm">
+        <label className="min-w-0 flex-1 text-sm">
           <span className="mb-1 block text-muted-foreground">Lead</span>
           <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={leadId} onChange={(e) => setLeadId(e.target.value)}>
             {leads.map((l) => <option key={l.id} value={l.id}>{l.name} · {l.email}</option>)}
