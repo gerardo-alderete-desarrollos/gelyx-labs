@@ -6,7 +6,7 @@ Actualizar al finalizar cada fase.
 |---|---|---|---|
 | 0 · Auditoría, documentación y arquitectura | ✅ Completada | 2026-12-17 | [reports/fase-0-auditoria.md](reports/fase-0-auditoria.md) |
 | 1 · Core y persistencia | ✅ Desplegada en producción (PR #26) | 2026-12-17 | [reports/fase-1-core.md](reports/fase-1-core.md) |
-| 2 · Agente comercial web | ✅ Implementada (PR pendiente de merge) | 2026-12-17 | [reports/fase-2-commercial-web.md](reports/fase-2-commercial-web.md) |
+| 2 · Agente comercial web | ✅ Desplegada en producción (PR #30) | 2026-12-17 | [reports/fase-2-commercial-web.md](reports/fase-2-commercial-web.md) |
 | 3 · WhatsApp | ⏳ Pendiente | — | — |
 | 4 · Asistente administrativo | ⏳ Pendiente | — | — |
 | 5 · Panel, seguridad y producción | ⏳ Pendiente | — | — |
@@ -33,6 +33,10 @@ Actualizar al finalizar cada fase.
   el agente comercial respondió con precios reales del catálogo invocando `get_service_catalog`
   y el asistente administrativo resumió correctamente. Los modelos gratuitos tienen límites de
   tasa intermitentes (429 `ai_provider_rate_limited`) que se muestran con un mensaje claro.
+- Modelo en producción: `nvidia/nemotron-3.5-lightning:free` (gratuito, con tools). Probado el chat web público
+  en producción: respondió con precios reales del catálogo usando `get_service_catalog` y `recommend_service`.
+- Recordatorio operativo: el alias `gelyxs-labs.vercel.app` es manual y debe reasignarse tras cada despliegue
+  (`vercel alias set <deployment> gelyxs-labs.vercel.app`).
 - Verificado en la base de producción (solo lectura): 10 tablas de IA, workspace `gelyx-labs`,
   2 agentes sembrados y tool `get_service_catalog` asignada; endpoints `gelyx-ai` responden 401
   sin sesión y la página web redirige a login.

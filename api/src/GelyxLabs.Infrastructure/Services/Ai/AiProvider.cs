@@ -188,7 +188,8 @@ public sealed class OpenAiCompatibleProvider(HttpClient http, IOptions<AiOptions
                     {
                         var text = contentElement.GetString()!;
                         content.Append(text);
-                        yield return new AiStreamEvent.TextDelta(text);
+                        // Reasoning models send many empty content chunks; do not forward them.
+                        if (text.Length > 0) yield return new AiStreamEvent.TextDelta(text);
                     }
                     if (delta.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array)
                     {
