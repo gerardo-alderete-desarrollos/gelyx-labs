@@ -70,7 +70,7 @@ export function IntakePanel({ intake, canManage, onItemStatus, onReview }: {
         )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-        <Input readOnly aria-label="Enlace de insumos del cliente" value={intake.intakeUrl} className="min-w-80" />
+        <Input readOnly aria-label="Enlace de insumos del cliente" value={intake.intakeUrl} className="min-w-0 flex-1" />
         <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(intake.intakeUrl).then(() => notify.success("Enlace copiado"))}>Copiar enlace</Button>
       </div>
 
