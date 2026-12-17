@@ -9,7 +9,7 @@ using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
 
 /// <summary>Server-side context for a tool call; never built from model output.</summary>
-public sealed record AiToolContext(Guid WorkspaceId, Guid ConversationId, Guid? UserId, string Channel);
+public sealed record AiToolContext(Guid WorkspaceId, Guid ConversationId, Guid? UserId, string Channel, IReadOnlySet<string>? Permissions = null);
 
 public interface IAiTool
 {
@@ -18,6 +18,9 @@ public interface IAiTool
     string Description { get; }
 
     string ParametersJsonSchema { get; }
+
+    /// <summary>Permission the actor must hold; null means the tool only uses public data.</summary>
+    string? RequiredPermission => null;
 
     Task<Result<string>> ExecuteAsync(string argumentsJson, AiToolContext context, CancellationToken cancellationToken);
 }
@@ -45,6 +48,9 @@ public sealed class AiToolRegistry(IEnumerable<IAiTool> tools) : IAiToolRegistry
     {
         if (!enabledKeys.Contains(toolKey) || !_tools.TryGetValue(toolKey, out var tool))
             return Result.Failure<string>(GelyxAiError.ToolNotAllowed);
+        // Permissions are validated on the server for the acting user, never granted by the model.
+        if (tool.RequiredPermission is { } permission && !(context.Permissions?.Contains(permission) ?? false))
+            return Result.Failure<string>(GelyxAiError.PermissionDenied);
         return await tool.ExecuteAsync(argumentsJson, context, cancellationToken);
     }
 }

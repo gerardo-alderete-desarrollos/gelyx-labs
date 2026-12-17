@@ -7,7 +7,7 @@ using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Errors;
 using GelyxLabs.Domain.Entities;
 
-public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId);
+public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null);
 
 public abstract record AgentStreamEvent
 {
@@ -95,7 +95,7 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
         var working = history.Select(message => new AiMessage(message.Role, message.Content)).ToList();
         working.Add(new AiMessage("user", text));
 
-        var toolContext = new AiToolContext(request.WorkspaceId, conversation.Id, request.UserId, conversation.Channel);
+        var toolContext = new AiToolContext(request.WorkspaceId, conversation.Id, request.UserId, conversation.Channel, request.Permissions);
         var toolsUsed = new List<string>();
         var usage = AiUsage.Empty;
         var startedAt = Stopwatch.GetTimestamp();

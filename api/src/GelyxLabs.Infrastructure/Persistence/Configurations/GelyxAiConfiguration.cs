@@ -189,3 +189,18 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         builder.HasIndex(message => message.ExternalId);
     }
 }
+
+public sealed class FollowUpTaskConfiguration : IEntityTypeConfiguration<FollowUpTask>
+{
+    public void Configure(EntityTypeBuilder<FollowUpTask> builder)
+    {
+        builder.ToTable("follow_up_tasks");
+        builder.HasKey(task => task.Id);
+        builder.Property(task => task.Title).HasMaxLength(300).IsRequired();
+        builder.Property(task => task.Notes).HasMaxLength(2000);
+        builder.Property(task => task.Status).HasMaxLength(20).IsRequired();
+        builder.HasIndex(task => new { task.WorkspaceId, task.Status });
+        builder.HasIndex(task => task.LeadId);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(task => task.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

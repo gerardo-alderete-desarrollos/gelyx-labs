@@ -308,3 +308,28 @@ public class OutboxMessage
 
     public DateTimeOffset? ProcessedAt { get; set; }
 }
+
+/// <summary>Commercial follow-up task created by the admin assistant.</summary>
+public class FollowUpTask
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid WorkspaceId { get; set; }
+
+    public Guid? LeadId { get; set; }
+
+    public string Title { get; set; } = string.Empty;
+
+    public string? Notes { get; set; }
+
+    /// <summary>open | done | cancelled</summary>
+    public string Status { get; set; } = "open";
+
+    public DateTimeOffset? DueAt { get; set; }
+
+    public Guid? CreatedByUserId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset? CompletedAt { get; set; }
+}
