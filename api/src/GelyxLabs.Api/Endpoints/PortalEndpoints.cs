@@ -18,6 +18,8 @@ public sealed class PortalEndpoints : IEndpointGroup
             .RequirePermission("client-portal.read");
         group.MapPost("invite/{projectId:guid}", InviteAsync)
             .RequirePermission("client-projects.update");
+        group.MapGet("access/{projectId:guid}", GetAccessAsync)
+            .RequirePermission("client-projects.read");
         group.MapPost("projects/{projectId:guid}/receipts", RegisterReceiptAsync)
             .RequirePermission("client-portal.access")
             .DisableAntiforgery();
@@ -28,6 +30,12 @@ public sealed class PortalEndpoints : IEndpointGroup
     private static async Task<IResult> GetMeAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new GetPortalMeQuery(), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> GetAccessAsync(Guid projectId, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPortalAccessQuery(projectId), cancellationToken);
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 

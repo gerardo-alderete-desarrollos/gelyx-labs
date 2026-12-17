@@ -38,6 +38,21 @@ public sealed class PortalRepository(AppDbContext context) : IPortalRepository
     public Task<NpsSurvey?> FindNpsAsync(Guid projectId, CancellationToken cancellationToken) =>
         context.NpsSurveys.SingleOrDefaultAsync(survey => survey.ClientProjectId == projectId, cancellationToken);
 
+    public async Task<PortalAccountInfo?> FindAccountByEmailAsync(string email, CancellationToken cancellationToken)
+    {
+        var user = await context.Users
+            .Where(candidate => candidate.Email == email && !candidate.IsDeleted)
+            .Select(candidate => new { candidate.Id, candidate.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (user is null) return null;
+
+        var hasPortalRole = await (from userRole in context.UserRoles
+                                   join role in context.Roles on userRole.RoleId equals role.Id
+                                   where userRole.UserId == user.Id && role.NormalizedName == ClientPortalRole.Name.ToUpperInvariant()
+                                   select role.Id).AnyAsync(cancellationToken);
+        return new PortalAccountInfo(user.Email!, hasPortalRole);
+    }
+
     public async Task EnsureClientRoleAsync(CancellationToken cancellationToken)
     {
         var role = await context.Roles.SingleOrDefaultAsync(r => r.NormalizedName == ClientPortalRole.Name.ToUpperInvariant(), cancellationToken);
