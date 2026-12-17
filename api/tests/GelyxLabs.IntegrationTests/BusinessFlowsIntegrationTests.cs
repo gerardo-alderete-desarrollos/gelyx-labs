@@ -167,6 +167,52 @@ public class BusinessFlowsIntegrationTests
             var receipt = await publicClient.PostAsJsonAsync($"/api/v1/public/quotes/{token}/receipt", new { amount = 2000, reference = "REF-INTEG" });
             Assert.Equal(HttpStatusCode.Created, receipt.StatusCode);
         }
+
+        // Admin verifies the receipt and issues the (sandbox) CFDI invoice.
+        var receipts = await JsonAsync(await admin.GetAsync($"/api/v1/client-projects/{projectId}/receipts"));
+        var receiptId = receipts.EnumerateArray().Last().GetProperty("id").GetString();
+        var verify = await admin.PutAsJsonAsync($"/api/v1/client-projects/payment-receipts/{receiptId}/status", new { status = "verified" });
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+
+        foreach (var (key, value) in new[]
+        {
+            ("billing.rfc", "SACL890420DD7"),
+            ("billing.legalName", "Lynda Angelica Sandoval Cortes"),
+            ("billing.taxRegime", "626"),
+            ("billing.postalCode", "52924"),
+            ("billing.email", "facturacion@example.com"),
+            ("billing.series", "A"),
+        })
+        {
+            var save = await admin.PutAsJsonAsync($"/api/v1/settings/{key}", new { value });
+            Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+        }
+
+        var invoiceResponse = await admin.PostAsJsonAsync("/api/v1/billing/invoices", new
+        {
+            receiptId,
+            receiver = new { rfc = "ACM010101ABC", legalName = "Acme SA de CV", taxRegime = "601", postalCode = "06000", cfdiUse = "G03", email = "pagos@acme.example" },
+            paymentForm = "03"
+        });
+        Assert.Equal(HttpStatusCode.Created, invoiceResponse.StatusCode);
+        var invoice = await JsonAsync(invoiceResponse);
+        Assert.Equal("stamped", invoice.GetProperty("status").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(invoice.GetProperty("uuid").GetString()));
+        // Moral person receiver: ISR/IVA retentions are applied by default.
+        Assert.True(invoice.GetProperty("retentionIsr").GetDecimal() > 0);
+        Assert.True(invoice.GetProperty("retentionIva").GetDecimal() > 0);
+
+        // The same receipt cannot be invoiced twice.
+        var duplicated = await admin.PostAsJsonAsync("/api/v1/billing/invoices", new
+        {
+            receiptId,
+            receiver = new { rfc = "ACM010101ABC", legalName = "Acme SA de CV", taxRegime = "601", postalCode = "06000", cfdiUse = "G03", email = "pagos@acme.example" }
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicated.StatusCode);
+
+        var xml = await admin.GetAsync($"/api/v1/billing/invoices/{invoice.GetProperty("id").GetString()}/xml");
+        Assert.Equal(HttpStatusCode.OK, xml.StatusCode);
+        Assert.Contains("cfdi:Comprobante", await xml.Content.ReadAsStringAsync());
     }
 
     [Fact]

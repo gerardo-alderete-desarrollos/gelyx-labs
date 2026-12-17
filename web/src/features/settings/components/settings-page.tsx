@@ -52,6 +52,26 @@ export function SettingsPage() {
       <p className="text-sm text-muted-foreground">{t("paymentsSectionHint")}</p>
       <PaymentPlanTemplateEditor key={String(values["payments.planTemplate"] ?? "default")} value={values["payments.planTemplate"]} disabled={mutation.isPending} onSave={(json) => save("payments.planTemplate", json)} />
     </section>
+    <section className="space-y-4 rounded-2xl border bg-card p-6">
+      <h2 className="text-lg font-semibold">{t("billingSection")}</h2>
+      <p className="text-sm text-muted-foreground">{t("billingSectionHint")}</p>
+      {([
+        ["billing.rfc", "billingRfc"],
+        ["billing.legalName", "billingLegalName"],
+        ["billing.taxRegime", "billingTaxRegime"],
+        ["billing.postalCode", "billingPostalCode"],
+        ["billing.email", "billingEmail"],
+        ["billing.series", "billingSeries"],
+      ] as const).map(([key, label]) => (
+        <label key={key} className="block space-y-2">
+          <span className="text-sm font-medium">{t(label)}</span>
+          <div className="flex gap-2">
+            <Input defaultValue={typeof values[key] === "string" ? (values[key] as string) : ""} />
+            <Button type="button" disabled={mutation.isPending} onClick={(event) => { const input = event.currentTarget.previousElementSibling as HTMLInputElement; save(key, input.value); }}>{common("save")}</Button>
+          </div>
+        </label>
+      ))}
+    </section>
     <CatalogSection />
   </div>;
 }

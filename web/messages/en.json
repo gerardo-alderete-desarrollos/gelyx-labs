@@ -571,6 +571,14 @@
       "paymentsTotal": "Sum: {sum}%",
       "paymentsInvalid": "Check the plan: concepts, percentages above zero and a sum of 100%.",
       
+    "billingSection": "Billing (issuer fiscal data)",
+    "billingSectionHint": "GELYX data shown as issuer on each CFDI. CSD keys and passwords are never stored here.",
+    "billingRfc": "Issuer RFC",
+    "billingLegalName": "Legal name",
+    "billingTaxRegime": "Tax regime (SAT key, e.g. 626)",
+    "billingPostalCode": "Fiscal address postal code",
+    "billingEmail": "Billing e-mail",
+    "billingSeries": "Invoice series",
     "metadata": "Settings",
     "title": "Settings",
     "description": "Manage general system settings.",
@@ -730,5 +738,25 @@
       "error": "I could not reply right now. Try again.",
       "rateLimited": "The assistant is busy right now. Wait a few seconds and try again."
     }
-  }
+  },
+  "billing": {
+      "metadata": "Billing",
+      "title": "Billing",
+      "description": "CFDI invoices issued for client payments. They are created from Client projects when a receipt is verified.",
+      "folio": "Folio",
+      "receiver": "Receiver",
+      "total": "Total",
+      "status": "Status",
+      "createdAt": "Date",
+      "actions": "Actions",
+      "xml": "XML",
+      "cancel": "Cancel",
+      "empty": "No invoices yet.",
+      "loading": "Loading invoices…",
+      "loadError": "Invoices could not be loaded.",
+      "retry": "Retry",
+      "cancelPrompt": "SAT cancellation reason (01, 02, 03 or 04):",
+      "cancelled": "Invoice cancelled",
+      "cancelError": "The invoice could not be cancelled"
+    }
 }

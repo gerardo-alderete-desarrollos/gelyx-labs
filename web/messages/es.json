@@ -571,6 +571,14 @@
       "paymentsTotal": "Suma: {sum}%",
       "paymentsInvalid": "Revisa el plan: conceptos, porcentajes mayores a cero y suma de 100%.",
       
+    "billingSection": "Facturación (datos fiscales del emisor)",
+    "billingSectionHint": "Datos de GELYX que aparecen como emisor en cada CFDI. Las claves del CSD y contraseñas nunca se guardan aquí.",
+    "billingRfc": "RFC del emisor",
+    "billingLegalName": "Razón social",
+    "billingTaxRegime": "Régimen fiscal (clave SAT, p. ej. 626)",
+    "billingPostalCode": "Código postal del domicilio fiscal",
+    "billingEmail": "Correo de facturación",
+    "billingSeries": "Serie de facturas",
     "metadata": "Configuración",
     "title": "Configuración",
     "description": "Administra la configuración general del sistema.",
@@ -730,5 +738,25 @@
       "error": "No pude responder en este momento. Intenta de nuevo.",
       "rateLimited": "El asistente está saturado ahora mismo. Espera unos segundos e intenta de nuevo."
     }
-  }
+  },
+  "billing": {
+      "metadata": "Facturación",
+      "title": "Facturación",
+      "description": "Facturas CFDI emitidas por los pagos de clientes. Se generan desde Proyectos de clientes al verificar un comprobante.",
+      "folio": "Folio",
+      "receiver": "Receptor",
+      "total": "Total",
+      "status": "Estado",
+      "createdAt": "Fecha",
+      "actions": "Acciones",
+      "xml": "XML",
+      "cancel": "Cancelar",
+      "empty": "Aún no hay facturas.",
+      "loading": "Cargando facturas…",
+      "loadError": "No se pudieron cargar las facturas.",
+      "retry": "Reintentar",
+      "cancelPrompt": "Motivo de cancelación SAT (01, 02, 03 o 04):",
+      "cancelled": "Factura cancelada",
+      "cancelError": "No se pudo cancelar la factura"
+    }
 }
