@@ -691,6 +691,7 @@
       "message": "Write a message",
       "send": "Send",
       "sending": "Sending…",
-      "chatError": "The agent could not reply. Check the AI provider configuration."
+      "chatError": "The agent could not reply. Check the AI provider configuration.",
+      "chatRateLimited": "The free AI provider reached its usage limit. Wait a moment and try again."
     }
 }

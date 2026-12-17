@@ -44,4 +44,5 @@ public static class AiProviderError
     public static readonly Error NotConfigured = new("ai_provider_not_configured", "The AI provider is not configured.");
     public static readonly Error RequestFailed = new("ai_provider_request_failed", "The AI provider request failed.");
     public static readonly Error InvalidResponse = new("ai_provider_invalid_response", "The AI provider returned an invalid response.");
+    public static readonly Error RateLimited = new("ai_provider_rate_limited", "The AI provider is rate limited. Try again in a moment.");
 }

@@ -141,8 +141,9 @@ export function GelyxAiPage() {
       const reply = await gelyxAiService.chat({ agentKey: playgroundAgent, conversationId: playgroundConversation, message });
       setPlaygroundConversation(reply.conversationId);
       setPlaygroundMessages((prev) => [...prev, { role: "assistant", content: reply.reply, tools: reply.toolsUsed }]);
-    } catch {
-      setPlaygroundMessages((prev) => [...prev, { role: "assistant", content: t("chatError") }]);
+    } catch (error) {
+      const message = (error as Error).message === "ai_provider_rate_limited" ? t("chatRateLimited") : t("chatError");
+      setPlaygroundMessages((prev) => [...prev, { role: "assistant", content: message }]);
     } finally {
       setPlaygroundSending(false);
     }
