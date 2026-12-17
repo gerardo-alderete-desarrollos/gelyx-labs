@@ -61,6 +61,23 @@ describe("InsumosPage", () => {
     vi.unstubAllGlobals();
   });
 
+  it("collapses a category and marks approved items", async () => {
+    const approvedIntake = {
+      ...intake,
+      items: [intake.items[0], { ...intake.items[1], status: "approved" }],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(approvedIntake), { status: 200 })));
+    render(<InsumosPage />);
+
+    expect(await screen.findByText("✓ Aprobado")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: /Identidad corporativa/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Nombre")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("shows a missing-required message under the incomplete required item and a visible select file button", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(intake), { status: 200 })));
     render(<InsumosPage />);

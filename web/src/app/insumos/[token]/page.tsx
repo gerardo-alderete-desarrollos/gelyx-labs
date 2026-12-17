@@ -63,6 +63,7 @@ export default function InsumosPage() {
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   const [fileNames, setFileNames] = useState<Record<string, string>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
@@ -191,18 +192,21 @@ export default function InsumosPage() {
               const requiredInCategory = items.filter((i) => i.isRequired);
               return (
               <section key={category}>
-                <h2 className="flex flex-wrap items-baseline justify-between gap-2 font-heading text-lg font-semibold">
-                  {categoryLabels[lang][category] ?? category}
-                  {requiredInCategory.length > 0 && (
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {fillText(t.categoryProgress, { done: String(requiredInCategory.filter(isComplete).length), total: String(requiredInCategory.length) })}
+                <h2 className="font-heading text-lg font-semibold">
+                  <button type="button" aria-expanded={!collapsed[category]}
+                    onClick={() => setCollapsed((prev) => ({ ...prev, [category]: !prev[category] }))}
+                    className="flex w-full flex-wrap items-baseline justify-between gap-2 text-left">
+                    <span>{categoryLabels[lang][category] ?? category}</span>
+                    <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
+                      {requiredInCategory.length > 0 && fillText(t.categoryProgress, { done: String(requiredInCategory.filter(isComplete).length), total: String(requiredInCategory.length) })}
+                      <span aria-hidden>{collapsed[category] ? "▸" : "▾"}</span>
                     </span>
-                  )}
+                  </button>
                 </h2>
-                <div className="mt-3 space-y-3">
+                {!collapsed[category] && <div className="mt-3 space-y-3">
                   {items.map((item) => (
                     <div key={item.id}
-                      className={`rounded-xl border p-4 ${dropTarget === item.id ? "border-[var(--brand-cyan)] ring-1 ring-[var(--brand-cyan)]" : "border-border"}`}
+                      className={`rounded-xl border p-4 ${dropTarget === item.id ? "border-[var(--brand-cyan)] ring-1 ring-[var(--brand-cyan)]" : item.status === "approved" ? "border-emerald-300 bg-emerald-50/40" : "border-border"}`}
                       onDragOver={(e) => { e.preventDefault(); setDropTarget(item.id); }}
                       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null); }}
                       onDrop={(e) => { e.preventDefault(); setDropTarget(null); const file = e.dataTransfer.files?.[0]; if (file) void upload(item, file); }}
@@ -210,7 +214,7 @@ export default function InsumosPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium">{item.label}{item.isRequired && <span className="ml-1 text-red-600">*</span>}</p>
                         <span className={`rounded-full px-2 py-0.5 text-xs ${item.status === "approved" ? "bg-emerald-100 text-emerald-800" : item.status === "received" ? "bg-amber-100 text-amber-800" : "bg-muted text-muted-foreground"}`}>
-                          {statusLabels[item.status] ?? item.status}
+                          {item.status === "approved" ? `✓ ${statusLabels[item.status] ?? item.status}` : statusLabels[item.status] ?? item.status}
                         </span>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -240,7 +244,7 @@ export default function InsumosPage() {
                       {uploadErrors[item.id] && <p className="mt-1 text-xs text-red-600">{uploadErrors[item.id]}</p>}
                     </div>
                   ))}
-                </div>
+                </div>}
               </section>
               );
             })}
