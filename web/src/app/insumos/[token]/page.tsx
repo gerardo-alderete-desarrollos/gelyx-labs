@@ -20,7 +20,7 @@ const T: Record<PublicLang, Record<string, string>> = {
     intro: "{t.intro}",
     thanks: "{t.thanks}",
     link: "Contenido o enlace (https://…)", save: "Guardar", saving: "Guardando…",
-    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", selectFile: "Seleccionar archivo", missingItem: "Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.", uploadError: "No se pudo subir el archivo. Intenta de nuevo.", submit: "Enviar insumos completos", submitting: "Enviando…",
+    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", selectFile: "Seleccionar archivo", dropHint: "Arrastra el archivo aquí", missingItem: "Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.", uploadError: "No se pudo subir el archivo. Intenta de nuevo.", submit: "Enviar insumos completos", submitting: "Enviando…",
     notFound: "Este enlace de insumos no existe o fue eliminado.", saveError: "No se pudo guardar el insumo. Intenta de nuevo.",
     pendingRequired: "Aún faltan insumos obligatorios por completar.", submitError: "No se pudo enviar.",
     statuses: JSON.stringify({ pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" }),
@@ -30,7 +30,7 @@ const T: Record<PublicLang, Record<string, string>> = {
     intro: "Fill each item with the content or a link (Drive, Dropbox, etc.). You can save in parts: your answers are stored.",
     thanks: "Thank you! We received your intake. The GELYX Labs team will review it and contact you if anything is missing.",
     link: "Content or link (https://…)", save: "Save", saving: "Saving…",
-    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", selectFile: "Choose file", missingItem: "This required item is missing: upload a file or write a link.", uploadError: "The file could not be uploaded. Try again.", submit: "Submit complete intake", submitting: "Submitting…",
+    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", selectFile: "Choose file", dropHint: "Drag and drop the file here", missingItem: "This required item is missing: upload a file or write a link.", uploadError: "The file could not be uploaded. Try again.", submit: "Submit complete intake", submitting: "Submitting…",
     notFound: "This intake link does not exist or was removed.", saveError: "Could not save the item. Try again.",
     pendingRequired: "Some required items are still missing.", submitError: "Could not submit.",
     statuses: JSON.stringify({ pending: "Pending", received: "Received", approved: "Approved", not_applicable: "N/A" }),
@@ -185,6 +185,7 @@ export default function InsumosPage() {
                         <span className="text-xs text-muted-foreground">{t.upload}</span>
                         {uploading === item.id && <span>…</span>}
                       </div>
+                      <p className="mt-1 text-xs text-muted-foreground">{t.dropHint}</p>
                       {missingRequiredIds.has(item.id) && <p className="mt-1 text-xs text-red-600">{t.missingItem}</p>}
                     </div>
                   ))}
