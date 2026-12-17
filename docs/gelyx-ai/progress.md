@@ -27,10 +27,12 @@ Actualizar al finalizar cada fase.
 - API en Render (`gelyx-labs-api`) LIVE con la migración `AddGelyxAi` aplicada y el módulo `gelyx-ai`
   sincronizado (permisos asignados a Admin).
 - Web en Vercel con la página `/dashboard/gelyx-ai` desplegada.
-- Proveedor de IA en producción: gateway gratuito sin API key (Pollinations) configurado por
-  variables de entorno `Ai__OpenAi__BaseUrl` y `Ai__OpenAi__Model`; ese gateway no soporta function
-  calling, por lo que para probar tools se requiere una API key gratuita (OpenRouter/Gemini) o
-  deshabilitar las herramientas del agente desde la UI.
+- Proveedor de IA en producción: **OpenRouter** con API key gratuita configurada en Render
+  (`Ai__OpenAi__BaseUrl=https://openrouter.ai/api/v1`, `Ai__OpenAi__Model=z-ai/glm-5.3:free`,
+  `Ai__OpenAi__ApiKey` en variables de entorno, nunca en el repo). Probado en producción:
+  el agente comercial respondió con precios reales del catálogo invocando `get_service_catalog`
+  y el asistente administrativo resumió correctamente. Los modelos gratuitos tienen límites de
+  tasa intermitentes (429 `ai_provider_rate_limited`) que se muestran con un mensaje claro.
 - Verificado en la base de producción (solo lectura): 10 tablas de IA, workspace `gelyx-labs`,
   2 agentes sembrados y tool `get_service_catalog` asignada; endpoints `gelyx-ai` responden 401
   sin sesión y la página web redirige a login.
