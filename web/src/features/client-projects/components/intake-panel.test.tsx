@@ -20,7 +20,7 @@ const intake: Intake = {
 
 describe("IntakePanel", () => {
   it("groups items by category and links uploaded files", () => {
-    render(<IntakePanel intake={intake} onItemStatus={vi.fn()} onReview={vi.fn()} />);
+    render(<IntakePanel intake={intake} canManage onItemStatus={vi.fn()} onReview={vi.fn()} />);
 
     expect(screen.getByText("Identidad corporativa")).toBeInTheDocument();
     expect(screen.getByText("Textos")).toBeInTheDocument();
@@ -31,7 +31,7 @@ describe("IntakePanel", () => {
 
   it("calls the item status callback and collapses a category", () => {
     const onItemStatus = vi.fn();
-    render(<IntakePanel intake={intake} onItemStatus={onItemStatus} onReview={vi.fn()} />);
+    render(<IntakePanel intake={intake} canManage onItemStatus={onItemStatus} onReview={vi.fn()} />);
 
     fireEvent.click(screen.getAllByText("Aprobar")[0]);
     expect(onItemStatus).toHaveBeenCalledWith("item-1", "approved");
@@ -40,5 +40,16 @@ describe("IntakePanel", () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("https://example.com")).toBeNull();
+  });
+
+  it("hides the management actions in read-only mode", () => {
+    render(<IntakePanel intake={intake} canManage={false} onItemStatus={vi.fn()} onReview={vi.fn()} />);
+
+    expect(screen.queryByText("Aprobar")).toBeNull();
+    expect(screen.queryByText("No aplica")).toBeNull();
+    expect(screen.queryByText("Reabrir")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Aprobar insumos" })).toBeNull();
+    // The client link stays available for read-only roles.
+    expect(screen.getByLabelText("Enlace de insumos del cliente")).toHaveValue("https://app.example/insumos/intake-token");
   });
 });

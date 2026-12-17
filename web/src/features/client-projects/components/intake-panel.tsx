@@ -40,8 +40,10 @@ function ItemValue({ value }: { value: string }) {
   return <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">{value}</p>;
 }
 
-export function IntakePanel({ intake, onItemStatus, onReview }: {
+export function IntakePanel({ intake, canManage, onItemStatus, onReview }: {
   intake: Intake;
+  /** False for read-only roles (e.g. support without client-projects.update): actions are hidden. */
+  canManage: boolean;
   onItemStatus: (itemId: string, status: string) => void;
   onReview: (approve: boolean) => void;
 }) {
@@ -59,11 +61,13 @@ export function IntakePanel({ intake, onItemStatus, onReview }: {
         <h3 className="font-heading text-sm font-semibold">
           Insumos · {intakeStatuses[intake.status] ?? intake.status} · {intake.requiredDone}/{intake.requiredTotal} obligatorios
         </h3>
-        <div className="flex flex-wrap gap-2">
-          {intake.status === "approved"
-            ? <Button size="sm" variant="outline" onClick={() => onReview(false)}>Reabrir insumos</Button>
-            : <Button size="sm" onClick={() => onReview(true)}>Aprobar insumos</Button>}
-        </div>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            {intake.status === "approved"
+              ? <Button size="sm" variant="outline" onClick={() => onReview(false)}>Reabrir insumos</Button>
+              : <Button size="sm" onClick={() => onReview(true)}>Aprobar insumos</Button>}
+          </div>
+        )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         <Input readOnly aria-label="Enlace de insumos del cliente" value={intake.intakeUrl} className="min-w-80" />
@@ -97,11 +101,13 @@ export function IntakePanel({ intake, onItemStatus, onReview }: {
                         </span>
                       </div>
                       {item.value && <ItemValue value={item.value} />}
-                      <div className="mt-1 flex flex-wrap gap-3">
-                        <button type="button" onClick={() => onItemStatus(item.id, "approved")} className="text-xs text-emerald-700 hover:underline">Aprobar</button>
-                        <button type="button" onClick={() => onItemStatus(item.id, "not_applicable")} className="text-xs text-muted-foreground hover:underline">No aplica</button>
-                        <button type="button" onClick={() => onItemStatus(item.id, "pending")} className="text-xs text-amber-700 hover:underline">Reabrir</button>
-                      </div>
+                      {canManage && (
+                        <div className="mt-1 flex flex-wrap gap-3">
+                          <button type="button" onClick={() => onItemStatus(item.id, "approved")} className="text-xs text-emerald-700 hover:underline">Aprobar</button>
+                          <button type="button" onClick={() => onItemStatus(item.id, "not_applicable")} className="text-xs text-muted-foreground hover:underline">No aplica</button>
+                          <button type="button" onClick={() => onItemStatus(item.id, "pending")} className="text-xs text-amber-700 hover:underline">Reabrir</button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
