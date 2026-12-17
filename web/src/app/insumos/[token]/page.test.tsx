@@ -26,6 +26,7 @@ describe("InsumosPage", () => {
     expect(screen.getByText("Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.")).toBeInTheDocument();
     expect(screen.getAllByText(/Este insumo obligatorio está vacío/).length).toBe(1);
     expect(screen.getAllByRole("button", { name: "Seleccionar archivo" }).length).toBe(2);
+    expect(screen.getAllByText("Arrastra el archivo aquí").length).toBe(2);
     vi.unstubAllGlobals();
   });
 });
