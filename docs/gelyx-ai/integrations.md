@@ -56,7 +56,24 @@
 Gelyx AI no procesa pagos; si el agente comercial guía a un prospecto, solo registra el
 lead o solicita contacto humano. La facturación/pagos viven en sus propios módulos.
 
-## 5. Variables de entorno (nombres)
+## 5. Modo sin costo (mientras no haya OpenAI)
+
+- Interfaz `IAIProvider` implementada sobre API compatible con OpenAI (chat completions):
+  - Desarrollo: Ollama local (`http://localhost:11434/v1`) sin costo.
+  - Producción/demo: modelos gratuitos de OpenRouter o Gemini free tier (API key gratuita).
+  - Tests: `FakeAiProvider` determinista, sin red.
+- El adaptador de OpenAI Responses API se agrega cuando se contrate la cuenta; el modelo y
+  la base URL se cambian por configuración (ver ADR-0006).
+
+## 6. WhatsApp (estado)
+
+- Número dedicado: **56 6507 6883**.
+- Cuenta de WhatsApp Business / Meta: **pendiente**. Sin credenciales, `ChannelConnection`
+  queda `disabled` y no se procesan mensajes entrantes.
+- La implementación del webhook y el outbox no depende de las credenciales (se prueba con
+  firma simulada en tests).
+
+## 7. Variables de entorno (nombres)
 
 ```
 OPENAI_API_KEY=

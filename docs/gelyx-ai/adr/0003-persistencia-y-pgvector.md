@@ -1,7 +1,7 @@
 # ADR-0003 · Persistencia en PostgreSQL; pgvector solo si Neon lo permite
 
 - **Fecha**: 2026-12-17
-- **Estado**: Propuesto (validación pendiente)
+- **Estado**: Aprobado (2026-12-17) con alcance full-text primero; pgvector se valida en Fase 1
 
 ## Contexto
 
@@ -18,6 +18,14 @@ externa ni infraestructura adicional sin justificación.
   - Si no → recuperación por texto completo (`tsvector`, español) en la primera versión,
     sin embeddings.
 - La decisión se valida en la Fase 1 contra la base real del proyecto, no antes.
+
+## Alcance del RAG aprobado
+
+- Base de conocimiento pequeña y curada: servicios, paquetes (descripciones), FAQ,
+  garantía, soporte, condiciones comerciales básicas.
+- Precios y disponibilidad **siempre** desde `CatalogItems` estructurados, nunca por RAG.
+- Recuperación: top 4-5 fragmentos de ~500 tokens; búsqueda full-text en español primero.
+- Sin base vectorial externa. pgvector solo si Neon lo permite y mejora la calidad.
 
 ## Consecuencias
 

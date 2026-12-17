@@ -79,7 +79,7 @@ repetidos.
 
 - Minimización: solo nombre, correo/teléfono y necesidad, con consentimiento antes de
   registrar el lead (el agente lo solicita).
-- Retención configurable de conversaciones (propuesta: 12 meses, luego anonimización).
+- Retención de conversaciones: **12 meses** (aprobado 2026-12-17), luego anonimización.
 - No se envían a OpenAI datos que no sean necesarios para la conversación.
 - Los logs no incluyen mensajes completos ni secretos; audit log solo metadatos.
 

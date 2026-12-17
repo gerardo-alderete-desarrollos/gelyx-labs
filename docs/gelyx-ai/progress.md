@@ -11,10 +11,13 @@ Actualizar al finalizar cada fase.
 | 4 · Asistente administrativo | ⏳ Pendiente | — | — |
 | 5 · Panel, seguridad y producción | ⏳ Pendiente | — | — |
 
-## Decisiones pendientes de aprobación
+## Decisiones (2026-12-17)
 
-1. Presupuesto y cuenta de OpenAI (API key + límite de gasto).
-2. Cuenta de WhatsApp Business / Meta y número dedicado.
-3. Disponibilidad de `pgvector` en Neon (se valida en Fase 1).
-4. Modelo por defecto y límites de consumo.
-5. Alcance de retención de conversaciones.
+| Tema | Decisión |
+|---|---|
+| OpenAI | Aún sin cuenta/presupuesto. Se prepara la integración y se opera con proveedor gratuito (Ollama local / OpenRouter free / Gemini free). Ver ADR-0006. |
+| WhatsApp | Número dedicado: 56 6507 6883. Cuenta de WhatsApp Business (Meta) pendiente; sin ella el canal queda deshabilitado. |
+| Modelo por defecto | Proveedor compatible OpenAI con modelo gratuito configurable; `FakeAiProvider` en tests. Sin costo hasta contratar OpenAI. |
+| Retención de conversaciones | **Aprobada: 12 meses**, luego anonimización. |
+| Alcance del RAG | **Aprobado**: full-text en PostgreSQL primero; pgvector solo si Neon lo permite y mejora la recuperación. Precios siempre desde datos estructurados. |
+| pgvector | Se valida en la Fase 1; no bloquea el diseño. |

@@ -15,14 +15,14 @@
 Solo nombres; los valores viven en Render/Vercel y nunca en el repo.
 
 ```
-# IA
+# IA (sin costo por ahora: base URL compatible con OpenAI, p. ej. Ollama local u OpenRouter free)
 OPENAI_API_KEY=
 AI__OPENAI__MODEL=
 AI__OPENAI__BASEURL=
 AI__OPENAI__MAXOUTPUTTOKENS=
 AI__OPENAI__TIMEOUTSECONDS=
 
-# WhatsApp Cloud API
+# WhatsApp Cloud API (cuenta Business pendiente; número dedicado 56 6507 6883)
 WHATSAPP__PHONENUMBERID=
 WHATSAPP__ACCESSTOKEN=
 WHATSAPP__APPSECRET=
