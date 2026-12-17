@@ -6,6 +6,7 @@ using GelyxLabs.Domain.Errors;
 
 public sealed record GetPortalMeQuery : IQuery<PortalMeDto>;
 public sealed record InvitePortalUserCommand(Guid ClientProjectId) : ICommand<PortalInviteDto>;
+public sealed record GetPortalAccessQuery(Guid ClientProjectId) : IQuery<PortalAccessDto>;
 public sealed record RegisterPortalReceiptCommand(
     Guid ProjectId,
     Guid? MilestoneId,
@@ -36,6 +37,11 @@ public sealed record PortalProjectDto(
 
 public sealed record PortalInviteDto(string Email, bool UserCreated);
 
+/// <summary>Whether the lead already has a portal account (and the client role).</summary>
+public sealed record PortalAccessDto(string? Email, bool AccountExists, bool HasPortalRole);
+
+public sealed record PortalAccountInfo(string Email, bool HasPortalRole);
+
 public sealed record PortalUserInfo(string Email, string Name);
 
 public interface IPortalRepository
@@ -46,6 +52,7 @@ public interface IPortalRepository
     Task<GelyxLabs.Domain.Entities.FinalQuote?> FindLatestFinalQuoteAsync(Guid projectId, CancellationToken cancellationToken);
     Task<GelyxLabs.Domain.Entities.NpsSurvey?> FindNpsAsync(Guid projectId, CancellationToken cancellationToken);
     Task EnsureClientRoleAsync(CancellationToken cancellationToken);
+    Task<PortalAccountInfo?> FindAccountByEmailAsync(string email, CancellationToken cancellationToken);
 }
 
 public static class ClientPortalRole

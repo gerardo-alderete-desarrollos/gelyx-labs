@@ -40,6 +40,24 @@ public sealed class GetPortalMeHandler(IPortalRepository repository, IFinalQuote
     }
 }
 
+public sealed class GetPortalAccessHandler(
+    IPortalRepository portalRepository,
+    IClientProjectsRepository projectsRepository) : IQueryHandler<GetPortalAccessQuery, PortalAccessDto>
+{
+    public async Task<Result<PortalAccessDto>> Handle(GetPortalAccessQuery query, CancellationToken cancellationToken)
+    {
+        var project = await projectsRepository.FindProjectAsync(query.ClientProjectId, cancellationToken);
+        if (project is null) return Result.Failure<PortalAccessDto>(ClientProjectsError.ProjectNotFound);
+
+        var lead = project.LeadId is null ? null : await projectsRepository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        if (lead is null || string.IsNullOrWhiteSpace(lead.Email))
+            return Result.Success(new PortalAccessDto(null, false, false));
+
+        var account = await portalRepository.FindAccountByEmailAsync(lead.Email, cancellationToken);
+        return Result.Success(new PortalAccessDto(lead.Email, account is not null, account?.HasPortalRole ?? false));
+    }
+}
+
 public sealed class InvitePortalUserHandler(
     IPortalRepository portalRepository,
     IClientProjectsRepository projectsRepository,

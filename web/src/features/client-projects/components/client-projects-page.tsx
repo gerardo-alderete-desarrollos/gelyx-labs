@@ -13,6 +13,7 @@ import { ProjectNextStep, ProjectStatusStepper, projectStatusLabels } from "./pr
 type Lead = { id: string; name: string; email: string };
 type Project = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; intake: Intake | null; folio?: string | null };
 type Summary = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; requiredTotal: number; requiredDone: number; intakeStatus: string; folio?: string | null };
+type PortalAccess = { email: string | null; accountExists: boolean; hasPortalRole: boolean };
 
 const projectStatuses = projectStatusLabels;
 
@@ -23,6 +24,7 @@ export function ClientProjectsPage() {
   const [leadId, setLeadId] = useState("");
   const [projects, setProjects] = useState<Summary[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
+  const [portalAccess, setPortalAccess] = useState<PortalAccess | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -70,8 +72,12 @@ export function ClientProjectsPage() {
   }, [page, statusFilter, search]);
 
   async function open(id: string) {
-    const res = await fetch(`/api/client-projects/${id}`);
-    if (res.ok) setSelected((await res.json()) as Project);
+    const [projectRes, accessRes] = await Promise.all([
+      fetch(`/api/client-projects/${id}`),
+      fetch(`/api/portal/access/${id}`),
+    ]);
+    if (projectRes.ok) setSelected((await projectRes.json()) as Project);
+    setPortalAccess(accessRes.ok ? ((await accessRes.json()) as PortalAccess) : null);
   }
 
   async function createProject() {
@@ -81,7 +87,7 @@ export function ClientProjectsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ leadId }),
     });
-    if (res.ok) { notify.success("Proyecto creado con plantilla de insumos"); await load(); setSelected((await res.json()) as Project); }
+    if (res.ok) { const created = (await res.json()) as Project; notify.success("Proyecto creado con plantilla de insumos"); await load(); await open(created.id); }
     else notify.error("No se pudo crear el proyecto");
   }
 
@@ -107,8 +113,9 @@ export function ClientProjectsPage() {
   async function invitePortalUser(projectId: string) {
     const res = await fetch(`/api/portal/invite/${projectId}`, { method: "POST" });
     if (res.ok) {
-      const body = await res.json() as { email: string };
-      notify.success(`Acceso del portal enviado a ${body.email}`);
+      const body = await res.json() as { email: string; userCreated: boolean };
+      notify.success(body.userCreated ? `Cuenta del portal creada para ${body.email}` : `Acceso del portal reenviado a ${body.email}`);
+      setPortalAccess({ email: body.email, accountExists: true, hasPortalRole: true });
     } else {
       const body = await res.json().catch(() => null) as { code?: string } | null;
       notify.error(body?.code ?? "No se pudo invitar al cliente");
@@ -208,7 +215,13 @@ export function ClientProjectsPage() {
           <ProjectNextStep status={selected.status} onAction={(status) => void changeStatus(status)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => sendNps(selected.id)}>Enviar encuesta NPS</Button>
-            <Button size="sm" variant="outline" onClick={() => invitePortalUser(selected.id)}>Crear acceso del cliente</Button>
+            {portalAccess?.hasPortalRole ? (
+              <p className="text-sm text-muted-foreground">
+                El cliente ya tiene cuenta del portal{portalAccess.email ? ` (${portalAccess.email})` : ""}.
+              </p>
+            ) : canManage ? (
+              <Button size="sm" variant="outline" onClick={() => invitePortalUser(selected.id)}>Crear acceso del cliente</Button>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
