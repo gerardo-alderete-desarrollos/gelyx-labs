@@ -141,30 +141,35 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
 
     public async Task<IReadOnlyList<OutboxMessage>> ClaimOutboxAsync(int take, CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // SKIP LOCKED keeps concurrent workers from claiming the same rows.
-        var ids = await context.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM outbox_messages
-            WHERE status = 'pending' AND available_at <= now()
-            ORDER BY created_at
-            LIMIT {take}
-            FOR UPDATE SKIP LOCKED
-            """).ToListAsync(cancellationToken);
-        if (ids.Count == 0)
+        // The Npgsql retry strategy requires running user transactions inside an execution strategy.
+        var strategy = context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            // SKIP LOCKED keeps concurrent workers from claiming the same rows.
+            var ids = await context.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM outbox_messages
+                WHERE status = 'pending' AND available_at <= now()
+                ORDER BY created_at
+                LIMIT {take}
+                FOR UPDATE SKIP LOCKED
+                """).ToListAsync(cancellationToken);
+            if (ids.Count == 0)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return (IReadOnlyList<OutboxMessage>)[];
+            }
+            var messages = await context.OutboxMessages.Where(message => ids.Contains(message.Id)).ToListAsync(cancellationToken);
+            foreach (var message in messages)
+            {
+                message.Status = "processing";
+                message.LockedAt = DateTimeOffset.UtcNow;
+                message.Attempts += 1;
+            }
+            await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return [];
-        }
-        var messages = await context.OutboxMessages.Where(message => ids.Contains(message.Id)).ToListAsync(cancellationToken);
-        foreach (var message in messages)
-        {
-            message.Status = "processing";
-            message.LockedAt = DateTimeOffset.UtcNow;
-            message.Attempts += 1;
-        }
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return messages;
+            return messages;
+        });
     }
 
     public async Task SaveOutboxResultAsync(Guid id, string status, string? error, string? externalId, DateTimeOffset? availableAt, CancellationToken cancellationToken)
