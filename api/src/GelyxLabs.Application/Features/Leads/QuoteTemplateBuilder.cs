@@ -31,7 +31,7 @@ public static class QuoteTemplateBuilder
         "50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final.",
         "15",
         "Este precio es una estimación inicial. En la reunión que agendes revisamos tu proyecto a detalle: ahí ajustamos el alcance si hace falta y te confirmamos por escrito el precio y alcance final.",
-        "Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto. Responde a este correo o escríbenos por WhatsApp al +52 55 6230 0984.");
+        "Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto. Responde a este correo o escríbenos por WhatsApp al +52 56 6507 6883.");
 
     public static QuoteTemplateDto Build(string name, string? projectType, LeadQuoteDto quote, string? bookingUrl = null, TemplateTexts? texts = null)
     {

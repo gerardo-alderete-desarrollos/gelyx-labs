@@ -153,16 +153,26 @@ public class DatabaseInitializer : IDatabaseInitializer
 
         if (!await context.ChannelConnections.AnyAsync(c => c.WorkspaceId == workspace.Id && c.Kind == "web", cancellationToken))
             context.ChannelConnections.Add(new ChannelConnection { WorkspaceId = workspace.Id, Kind = "web", DisplayName = "Chat web", Status = "connected" });
-        if (!await context.ChannelConnections.AnyAsync(c => c.WorkspaceId == workspace.Id && c.Kind == "whatsapp", cancellationToken))
+        var accessToken = _configuration["WhatsApp:AccessToken"];
+        var whatsapp = await context.ChannelConnections.SingleOrDefaultAsync(c => c.WorkspaceId == workspace.Id && c.Kind == "whatsapp", cancellationToken);
+        if (whatsapp is null)
+        {
             context.ChannelConnections.Add(new ChannelConnection
             {
                 WorkspaceId = workspace.Id,
                 Kind = "whatsapp",
-                DisplayName = "WhatsApp GELYX Labs",
+                DisplayName = "WhatsApp GELY Labs",
                 ExternalId = _configuration["WhatsApp:PhoneNumberId"],
                 // Credentials live in environment variables; the connection is enabled once they exist.
-                Status = string.IsNullOrWhiteSpace(_configuration["WhatsApp:AccessToken"]) ? "disabled" : "connected"
+                Status = string.IsNullOrWhiteSpace(accessToken) ? "disabled" : "connected"
             });
+        }
+        else if (!string.IsNullOrWhiteSpace(accessToken) && whatsapp.Status == "disabled")
+        {
+            // Credentials were configured after the row was created.
+            whatsapp.Status = "connected";
+            whatsapp.ExternalId = _configuration["WhatsApp:PhoneNumberId"];
+        }
 
         await context.SaveChangesAsync(cancellationToken);
     }
