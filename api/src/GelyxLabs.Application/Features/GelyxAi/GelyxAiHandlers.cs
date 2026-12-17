@@ -89,6 +89,42 @@ public sealed class SendChatMessageHandler(IGelyxAiRepository repository, IWorks
     }
 }
 
+public sealed class StartPublicChatHandler(IGelyxAiRepository repository, IWorkspaceContext workspace, IAgentOrchestrator orchestrator)
+    : ICommandHandler<StartPublicChatCommand, PublicChatStream>
+{
+    public async Task<Result<PublicChatStream>> Handle(StartPublicChatCommand command, CancellationToken cancellationToken)
+    {
+        var message = command.Message.Trim();
+        if (message.Length == 0) return Result.Failure<PublicChatStream>(GelyxAiError.EmptyMessage);
+        var workspaceId = await workspace.GetWorkspaceIdAsync(cancellationToken);
+        var agent = await repository.FindAgentAsync(workspaceId, GelyxAiAgentKeys.Commercial, cancellationToken);
+        if (agent is null) return Result.Failure<PublicChatStream>(GelyxAiError.AgentNotFound);
+
+        // The unguessable public token is the only way a visitor can continue a conversation.
+        var conversation = string.IsNullOrWhiteSpace(command.Token)
+            ? null
+            : await repository.FindConversationByPublicTokenAsync(command.Token, cancellationToken);
+        if (conversation is null || conversation.WorkspaceId != workspaceId)
+        {
+            conversation = new Conversation
+            {
+                WorkspaceId = workspaceId,
+                AgentConfigId = agent.Id,
+                Channel = "web",
+                PublicToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(20)).ToLowerInvariant(),
+                Status = "active"
+            };
+            await repository.AddConversationAsync(conversation, cancellationToken);
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+
+        var events = orchestrator.RunStreamAsync(
+            new AgentRunRequest(workspaceId, GelyxAiAgentKeys.Commercial, conversation.Id, message, null),
+            cancellationToken);
+        return Result.Success(new PublicChatStream(conversation.Id, conversation.PublicToken!, events));
+    }
+}
+
 public sealed class GetConversationsHandler(IGelyxAiRepository repository, IWorkspaceContext workspace)
     : IQueryHandler<GetConversationsQuery, GelyxLabs.Application.PagedResult<ConversationSummaryDto>>
 {

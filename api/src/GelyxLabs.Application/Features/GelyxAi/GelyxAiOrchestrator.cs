@@ -1,15 +1,29 @@
 namespace GelyxLabs.Application.Features.GelyxAi;
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using GelyxLabs.Domain.Common;
+using GelyxLabs.Domain.Errors;
 using GelyxLabs.Domain.Entities;
 
 public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId);
 
+public abstract record AgentStreamEvent
+{
+    public sealed record Delta(string Text) : AgentStreamEvent;
+
+    public sealed record Completed(AgentReplyDto Reply) : AgentStreamEvent;
+
+    public sealed record Failed(Error Error) : AgentStreamEvent;
+}
+
 public interface IAgentOrchestrator
 {
     Task<Result<AgentReplyDto>> RunAsync(AgentRunRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Same turn as RunAsync but forwarding the provider text deltas as they arrive.</summary>
+    IAsyncEnumerable<AgentStreamEvent> RunStreamAsync(AgentRunRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -24,12 +38,51 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
 
     public async Task<Result<AgentReplyDto>> RunAsync(AgentRunRequest request, CancellationToken cancellationToken)
     {
+        await foreach (var streamEvent in RunCoreAsync(request, CompleteAsEventsAsync, cancellationToken))
+        {
+            if (streamEvent is AgentStreamEvent.Completed completed) return Result.Success(completed.Reply);
+            if (streamEvent is AgentStreamEvent.Failed failed) return Result.Failure<AgentReplyDto>(failed.Error);
+        }
+        return Result.Failure<AgentReplyDto>(AiProviderError.InvalidResponse);
+    }
+
+    public IAsyncEnumerable<AgentStreamEvent> RunStreamAsync(AgentRunRequest request, CancellationToken cancellationToken) =>
+        RunCoreAsync(request, (aiRequest, token) => provider.StreamAsync(aiRequest, token), cancellationToken);
+
+    private async IAsyncEnumerable<AiStreamEvent> CompleteAsEventsAsync(AiRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var result = await provider.CompleteAsync(request, cancellationToken);
+        if (result.IsFailure)
+        {
+            yield return new AiStreamEvent.Failed(result.Error);
+            yield break;
+        }
+        yield return new AiStreamEvent.Completed(result.Value);
+    }
+
+    private async IAsyncEnumerable<AgentStreamEvent> RunCoreAsync(
+        AgentRunRequest request,
+        Func<AiRequest, CancellationToken, IAsyncEnumerable<AiStreamEvent>> callProvider,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
         var agent = await repository.FindAgentAsync(request.WorkspaceId, request.AgentKey, cancellationToken);
-        if (agent is null) return Result.Failure<AgentReplyDto>(GelyxAiError.AgentNotFound);
+        if (agent is null)
+        {
+            yield return new AgentStreamEvent.Failed(GelyxAiError.AgentNotFound);
+            yield break;
+        }
         var conversation = await repository.FindConversationAsync(request.ConversationId, request.WorkspaceId, cancellationToken);
-        if (conversation is null) return Result.Failure<AgentReplyDto>(GelyxAiError.ConversationNotFound);
+        if (conversation is null)
+        {
+            yield return new AgentStreamEvent.Failed(GelyxAiError.ConversationNotFound);
+            yield break;
+        }
         var text = request.UserMessage.Trim();
-        if (text.Length == 0) return Result.Failure<AgentReplyDto>(GelyxAiError.EmptyMessage);
+        if (text.Length == 0)
+        {
+            yield return new AgentStreamEvent.Failed(GelyxAiError.EmptyMessage);
+            yield break;
+        }
 
         var history = await repository.GetMessagesAsync(conversation.Id, HistoryLimit, cancellationToken);
         var userMessage = new Message { ConversationId = conversation.Id, Role = "user", Content = text };
@@ -37,6 +90,7 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
         conversation.LastMessageAt = userMessage.CreatedAt;
 
         var enabledKeys = await repository.GetEnabledToolKeysAsync(agent.Id, cancellationToken);
+        var toolLimits = await repository.GetToolLimitsAsync(agent.Id, cancellationToken);
         var definitions = tools.GetDefinitions(enabledKeys);
         var working = history.Select(message => new AiMessage(message.Role, message.Content)).ToList();
         working.Add(new AiMessage("user", text));
@@ -48,16 +102,35 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
 
         for (var iteration = 0; iteration < Math.Max(agent.MaxToolIterations, 1); iteration++)
         {
-            var response = await provider.CompleteAsync(
+            AiResponse? completion = null;
+            var providerFailed = false;
+            await foreach (var providerEvent in callProvider(
                 new AiRequest(agent.SystemPrompt, working, definitions, agent.Model, agent.Temperature),
-                cancellationToken);
-            if (response.IsFailure)
+                cancellationToken))
             {
-                await repository.SaveChangesAsync(cancellationToken);
-                return Result.Failure<AgentReplyDto>(response.Error);
+                switch (providerEvent)
+                {
+                    case AiStreamEvent.TextDelta delta:
+                        yield return new AgentStreamEvent.Delta(delta.Text);
+                        break;
+                    case AiStreamEvent.Failed failed:
+                        providerFailed = true;
+                        await repository.SaveChangesAsync(cancellationToken);
+                        yield return new AgentStreamEvent.Failed(failed.Error);
+                        break;
+                    case AiStreamEvent.Completed completed:
+                        completion = completed.Response;
+                        break;
+                }
+                if (providerFailed) yield break;
             }
 
-            var completion = response.Value;
+            if (completion is null)
+            {
+                yield return new AgentStreamEvent.Failed(AiProviderError.InvalidResponse);
+                yield break;
+            }
+
             usage += completion.Usage;
             if (completion.ToolCalls.Count == 0)
             {
@@ -82,20 +155,39 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
                     DurationMs = Milliseconds(startedAt)
                 }, cancellationToken);
                 await repository.SaveChangesAsync(cancellationToken);
-                return Result.Success(new AgentReplyDto(conversation.Id, reply, toolsUsed));
+                yield return new AgentStreamEvent.Completed(new AgentReplyDto(conversation.Id, reply, toolsUsed));
+                yield break;
             }
 
             working.Add(new AiMessage("assistant", completion.Text ?? string.Empty, ToolCalls: completion.ToolCalls));
-            foreach (var call in completion.ToolCalls)
+            foreach (var toolCall in completion.ToolCalls)
             {
                 var toolStartedAt = Stopwatch.GetTimestamp();
-                var result = await tools.ExecuteAsync(call.Name, call.ArgumentsJson, enabledKeys, toolContext, cancellationToken);
-                toolsUsed.Add(call.Name);
+                if (toolLimits.TryGetValue(toolCall.Name, out var maxCalls) && maxCalls > 0 &&
+                    await repository.CountToolExecutionsAsync(conversation.Id, toolCall.Name, cancellationToken) >= maxCalls)
+                {
+                    await repository.AddToolExecutionAsync(new ToolExecution
+                    {
+                        ConversationId = conversation.Id,
+                        ToolKey = toolCall.Name,
+                        ArgumentsJson = Truncate(toolCall.ArgumentsJson, MaxStoredToolResult),
+                        Status = "denied",
+                        ErrorCode = "gelyx_ai_tool_limit",
+                        DurationMs = Milliseconds(toolStartedAt)
+                    }, cancellationToken);
+                    working.Add(new AiMessage("tool",
+                        JsonSerializer.Serialize(new { error = "gelyx_ai_tool_limit" }, JsonOptions),
+                        ToolCallId: toolCall.Id, ToolName: toolCall.Name));
+                    continue;
+                }
+
+                var result = await tools.ExecuteAsync(toolCall.Name, toolCall.ArgumentsJson, enabledKeys, toolContext, cancellationToken);
+                toolsUsed.Add(toolCall.Name);
                 await repository.AddToolExecutionAsync(new ToolExecution
                 {
                     ConversationId = conversation.Id,
-                    ToolKey = call.Name,
-                    ArgumentsJson = Truncate(call.ArgumentsJson, MaxStoredToolResult),
+                    ToolKey = toolCall.Name,
+                    ArgumentsJson = Truncate(toolCall.ArgumentsJson, MaxStoredToolResult),
                     ResultJson = result.IsSuccess ? Truncate(result.Value, MaxStoredToolResult) : null,
                     Status = result.IsSuccess ? "success" : "error",
                     ErrorCode = result.IsSuccess ? null : result.Error.Code,
@@ -104,14 +196,14 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
                 working.Add(new AiMessage(
                     "tool",
                     result.IsSuccess ? result.Value : JsonSerializer.Serialize(new { error = result.Error.Code }, JsonOptions),
-                    ToolCallId: call.Id,
-                    ToolName: call.Name));
+                    ToolCallId: toolCall.Id,
+                    ToolName: toolCall.Name));
             }
 
             await repository.SaveChangesAsync(cancellationToken);
         }
 
-        return Result.Failure<AgentReplyDto>(GelyxAiError.ToolLoopLimit);
+        yield return new AgentStreamEvent.Failed(GelyxAiError.ToolLoopLimit);
     }
 
     private static long Milliseconds(long startedAt) => (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;

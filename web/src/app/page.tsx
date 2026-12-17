@@ -12,6 +12,7 @@ import { Pricing } from "@/features/landing/components/pricing";
 import { QuoteCalculator } from "@/features/landing/components/quote-calculator";
 import { QuoteSection } from "@/features/landing/components/quote-section";
 import { SiteFooter } from "@/features/landing/components/footer";
+import { GelyxAiChatWidget } from "@/features/gelyx-ai/components/chat-widget";
 
 type Project = {
   id: string;
@@ -54,6 +55,7 @@ export default async function HomePage() {
       <Testimonials />
       <QuoteSection />
       <SiteFooter />
+      <GelyxAiChatWidget />
     </main>
   );
 }

@@ -8,6 +8,8 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -68,6 +70,163 @@ public sealed class OpenAiCompatibleProvider(HttpClient http, IOptions<AiOptions
         if (string.IsNullOrWhiteSpace(settings.Model))
             return Result.Failure<AiResponse>(AiProviderError.NotConfigured);
 
+        using var httpRequest = CreateRequest(request, settings, stream: false);
+        try
+        {
+            using var response = await http.SendAsync(httpRequest, cancellationToken);
+            if ((int)response.StatusCode is 402 or 429)
+                return Result.Failure<AiResponse>(AiProviderError.RateLimited);
+            if (!response.IsSuccessStatusCode)
+                return Result.Failure<AiResponse>(AiProviderError.RequestFailed);
+            var body = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(JsonOptions, cancellationToken);
+            var choice = body?.Choices?.FirstOrDefault();
+            if (choice is null) return Result.Failure<AiResponse>(AiProviderError.InvalidResponse);
+
+            var toolCalls = choice.Message.ToolCalls?
+                .Select(call => new AiToolCall(call.Id ?? Guid.NewGuid().ToString("N"), call.Function.Name, call.Function.Arguments ?? "{}"))
+                .ToArray() ?? [];
+            return Result.Success(new AiResponse(
+                choice.Message.Content,
+                toolCalls,
+                new AiUsage(body?.Usage?.PromptTokens ?? 0, body?.Usage?.CompletionTokens ?? 0)));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return Result.Failure<AiResponse>(AiProviderError.RequestFailed);
+        }
+    }
+
+    public async IAsyncEnumerable<AiStreamEvent> StreamAsync(AiRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var settings = options.Value.OpenAi;
+        if (string.IsNullOrWhiteSpace(settings.Model))
+        {
+            yield return new AiStreamEvent.Failed(AiProviderError.NotConfigured);
+            yield break;
+        }
+
+        using var httpRequest = CreateRequest(request, settings, stream: true);
+        HttpResponseMessage? response = null;
+        var failed = false;
+        try
+        {
+            response = await http.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            failed = true;
+        }
+        using (response)
+        {
+            if (failed || response is null)
+            {
+                yield return new AiStreamEvent.Failed(AiProviderError.RequestFailed);
+                yield break;
+            }
+            if ((int)response.StatusCode is 402 or 429)
+            {
+                yield return new AiStreamEvent.Failed(AiProviderError.RateLimited);
+                yield break;
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                yield return new AiStreamEvent.Failed(AiProviderError.RequestFailed);
+                yield break;
+            }
+
+            using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var reader = new StreamReader(stream);
+            var content = new StringBuilder();
+            var calls = new SortedDictionary<int, ToolCallAccumulator>();
+            var usage = AiUsage.Empty;
+
+            while (true)
+            {
+                string? line = null;
+                var readFailed = false;
+                try
+                {
+                    line = await reader.ReadLineAsync(cancellationToken);
+                }
+                catch (Exception exception) when (exception is HttpRequestException or IOException or TaskCanceledException)
+                {
+                    readFailed = true;
+                }
+                if (readFailed)
+                {
+                    yield return new AiStreamEvent.Failed(AiProviderError.RequestFailed);
+                    yield break;
+                }
+                if (line is null) break;
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                var payload = line[5..].Trim();
+                if (payload.Length == 0) continue;
+                if (payload == "[DONE]") break;
+
+                JsonDocument? document = null;
+                try
+                {
+                    document = JsonDocument.Parse(payload);
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+                using (document)
+                {
+                    var root = document.RootElement;
+                    if (root.TryGetProperty("usage", out var usageElement) && usageElement.ValueKind == JsonValueKind.Object)
+                    {
+                        usage = new AiUsage(
+                            usageElement.TryGetProperty("prompt_tokens", out var prompt) && prompt.ValueKind == JsonValueKind.Number ? prompt.GetInt32() : 0,
+                            usageElement.TryGetProperty("completion_tokens", out var completion) && completion.ValueKind == JsonValueKind.Number ? completion.GetInt32() : 0);
+                    }
+                    if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0) continue;
+                    if (!choices[0].TryGetProperty("delta", out var delta)) continue;
+
+                    if (delta.TryGetProperty("content", out var contentElement) && contentElement.ValueKind == JsonValueKind.String)
+                    {
+                        var text = contentElement.GetString()!;
+                        content.Append(text);
+                        yield return new AiStreamEvent.TextDelta(text);
+                    }
+                    if (delta.TryGetProperty("tool_calls", out var toolCalls) && toolCalls.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var toolCall in toolCalls.EnumerateArray())
+                        {
+                            var index = toolCall.TryGetProperty("index", out var indexElement) && indexElement.ValueKind == JsonValueKind.Number ? indexElement.GetInt32() : 0;
+                            if (!calls.TryGetValue(index, out var accumulator))
+                            {
+                                accumulator = new ToolCallAccumulator();
+                                calls[index] = accumulator;
+                            }
+                            if (toolCall.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
+                                accumulator.Id = idElement.GetString();
+                            if (toolCall.TryGetProperty("function", out var function))
+                            {
+                                if (function.TryGetProperty("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String)
+                                    accumulator.Name.Append(nameElement.GetString());
+                                if (function.TryGetProperty("arguments", out var argumentsElement) && argumentsElement.ValueKind == JsonValueKind.String)
+                                    accumulator.Arguments.Append(argumentsElement.GetString());
+                            }
+                        }
+                    }
+                }
+            }
+
+            var toolCallList = calls.Values
+                .Where(call => call.Name.Length > 0)
+                .Select(call => new AiToolCall(
+                    string.IsNullOrWhiteSpace(call.Id) ? Guid.NewGuid().ToString("N") : call.Id!,
+                    call.Name.ToString(),
+                    call.Arguments.Length == 0 ? "{}" : call.Arguments.ToString()))
+                .ToArray();
+            yield return new AiStreamEvent.Completed(new AiResponse(content.Length > 0 ? content.ToString() : null, toolCallList, usage));
+        }
+    }
+
+    private HttpRequestMessage CreateRequest(AiRequest request, OpenAiOptions settings, bool stream)
+    {
         var messages = new List<object>();
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
             messages.Add(new { role = "system", content = request.SystemPrompt });
@@ -113,37 +272,22 @@ public sealed class OpenAiCompatibleProvider(HttpClient http, IOptions<AiOptions
                 function = new { name = tool.Name, description = tool.Description, parameters = JsonDocument.Parse(tool.ParametersJsonSchema) }
             }).ToArray();
         }
+        if (stream) payload["stream"] = true;
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{settings.BaseUrl.TrimEnd('/')}/chat/completions")
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{settings.BaseUrl.TrimEnd('/')}/chat/completions")
         {
             Content = JsonContent.Create(payload, options: JsonOptions)
         };
         if (!string.IsNullOrWhiteSpace(settings.ApiKey))
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
+        return httpRequest;
+    }
 
-        try
-        {
-            using var response = await http.SendAsync(httpRequest, cancellationToken);
-            if ((int)response.StatusCode is 402 or 429)
-                return Result.Failure<AiResponse>(AiProviderError.RateLimited);
-            if (!response.IsSuccessStatusCode)
-                return Result.Failure<AiResponse>(AiProviderError.RequestFailed);
-            var body = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(JsonOptions, cancellationToken);
-            var choice = body?.Choices?.FirstOrDefault();
-            if (choice is null) return Result.Failure<AiResponse>(AiProviderError.InvalidResponse);
-
-            var toolCalls = choice.Message.ToolCalls?
-                .Select(call => new AiToolCall(call.Id ?? Guid.NewGuid().ToString("N"), call.Function.Name, call.Function.Arguments ?? "{}"))
-                .ToArray() ?? [];
-            return Result.Success(new AiResponse(
-                choice.Message.Content,
-                toolCalls,
-                new AiUsage(body?.Usage?.PromptTokens ?? 0, body?.Usage?.CompletionTokens ?? 0)));
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
-        {
-            return Result.Failure<AiResponse>(AiProviderError.RequestFailed);
-        }
+    private sealed class ToolCallAccumulator
+    {
+        public string? Id { get; set; }
+        public StringBuilder Name { get; } = new();
+        public StringBuilder Arguments { get; } = new();
     }
 
     private sealed record ChatCompletionResponse([property: JsonPropertyName("choices")] List<Choice>? Choices, [property: JsonPropertyName("usage")] Usage? Usage);

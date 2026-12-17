@@ -5,6 +5,7 @@ using GelyxLabs.Api.Common;
 using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Domain.Errors;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 
 public sealed class GelyxAiEndpoints : IEndpointGroup
@@ -23,6 +24,54 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
         group.MapGet("knowledge", GetKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.read");
         group.MapPost("knowledge", CreateKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
         group.MapPost("knowledge/{id:guid}/archive", ArchiveKnowledgeAsync).RequirePermission("gelyx-ai.access").RequirePermission("gelyx-ai.manage");
+
+        var publicGroup = app.MapGroup("public/gelyx-ai").WithTags("Gelyx AI public");
+        publicGroup.MapPost("chat", PublicChatAsync).AllowAnonymous().RequireRateLimiting("ai-chat");
+    }
+
+    private static readonly JsonSerializerOptions SseJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static async Task PublicChatAsync([FromBody] PublicChatRequest request, IDispatcher dispatcher, HttpContext context, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new StartPublicChatCommand(request.Token, request.Message), cancellationToken);
+        if (result.IsFailure)
+        {
+            context.Response.StatusCode = StatusCodeFor(result.Error);
+            await context.Response.WriteAsJsonAsync(new
+            {
+                title = result.Error.Description,
+                status = context.Response.StatusCode,
+                code = result.Error.Code
+            }, cancellationToken);
+            return;
+        }
+
+        var chat = result.Value;
+        context.Response.ContentType = "text/event-stream";
+        context.Response.Headers.CacheControl = "no-cache, no-transform";
+        context.Response.Headers["X-Accel-Buffering"] = "no";
+        await WriteEventAsync(context, "conversation", new { token = chat.Token }, cancellationToken);
+        await foreach (var streamEvent in chat.Events)
+        {
+            switch (streamEvent)
+            {
+                case AgentStreamEvent.Delta delta:
+                    await WriteEventAsync(context, "delta", new { text = delta.Text }, cancellationToken);
+                    break;
+                case AgentStreamEvent.Completed completed:
+                    await WriteEventAsync(context, "done", new { reply = completed.Reply.Reply, toolsUsed = completed.Reply.ToolsUsed }, cancellationToken);
+                    break;
+                case AgentStreamEvent.Failed failed:
+                    await WriteEventAsync(context, "error", new { code = failed.Error.Code }, cancellationToken);
+                    break;
+            }
+        }
+    }
+
+    private static async Task WriteEventAsync(HttpContext context, string eventName, object data, CancellationToken cancellationToken)
+    {
+        await context.Response.WriteAsync($"event: {eventName}\ndata: {JsonSerializer.Serialize(data, SseJsonOptions)}\n\n", cancellationToken);
+        await context.Response.Body.FlushAsync(cancellationToken);
     }
 
     private static async Task<IResult> GetAgentsAsync(IDispatcher dispatcher, CancellationToken cancellationToken)
@@ -74,9 +123,15 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
-    private static IResult CreateProblemResult(Error error)
+    private static IResult CreateProblemResult(Error error) =>
+        Results.Problem(
+            statusCode: StatusCodeFor(error),
+            title: error.Description,
+            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+
+    private static int StatusCodeFor(Error error)
     {
-        var statusCode = error.Code switch
+        return error.Code switch
         {
             "gelyx_ai_agent_not_found" or "gelyx_ai_conversation_not_found" or "gelyx_ai_knowledge_not_found" => StatusCodes.Status404NotFound,
             "gelyx_ai_empty_message" or "gelyx_ai_knowledge_empty" => StatusCodes.Status422UnprocessableEntity,
@@ -86,13 +141,10 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
             "ai_provider_request_failed" or "ai_provider_invalid_response" => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest
         };
-        return Results.Problem(
-            statusCode: statusCode,
-            title: error.Description,
-            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
     }
 }
 
 public sealed record UpdateAgentRequest(string SystemPrompt, string? Model, decimal? Temperature, int MaxToolIterations, IReadOnlyList<string>? Tools = null);
 public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message);
 public sealed record CreateKnowledgeRequest(string Title, string Content);
+public sealed record PublicChatRequest(string? Token, string Message);

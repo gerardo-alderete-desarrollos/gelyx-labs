@@ -22,7 +22,7 @@ public static class GelyxAiDefaults
         "consultar seguimientos e indicadores y preparar borradores. Nunca concedes permisos ni ejecutas acciones sensibles sin confirmación humana. " +
         "Los borradores de correo no se envían automáticamente.";
 
-    public static readonly IReadOnlyList<string> CommercialTools = ["get_service_catalog"];
+    public static readonly IReadOnlyList<string> CommercialTools = ["get_service_catalog", "recommend_service", "create_lead", "request_human_contact"];
     public static readonly IReadOnlyList<string> AdminAssistantTools = ["get_service_catalog"];
 }
 
@@ -53,6 +53,11 @@ public sealed record UpdateAgentCommand(
 // ── Chat / conversations ─────────────────────────────────────────────────────
 
 public sealed record SendChatMessageCommand(string AgentKey, Guid? ConversationId, string Message) : ICommand<AgentReplyDto>;
+
+public sealed record StartPublicChatCommand(string? Token, string Message) : ICommand<PublicChatStream>;
+
+/// <summary>Anonymous web chat turn: the token identifies the visitor conversation and the events stream the reply.</summary>
+public sealed record PublicChatStream(Guid ConversationId, string Token, IAsyncEnumerable<AgentStreamEvent> Events);
 
 public sealed record AgentReplyDto(Guid ConversationId, string Reply, IReadOnlyList<string> ToolsUsed);
 
@@ -103,11 +108,14 @@ public interface IGelyxAiRepository
     Task<AgentConfig?> FindAgentAsync(Guid workspaceId, string key, CancellationToken cancellationToken);
     Task<IReadOnlyList<AgentConfig>> GetAgentsAsync(Guid workspaceId, CancellationToken cancellationToken);
     Task<IReadOnlyList<string>> GetEnabledToolKeysAsync(Guid agentConfigId, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, int>> GetToolLimitsAsync(Guid agentConfigId, CancellationToken cancellationToken);
+    Task<int> CountToolExecutionsAsync(Guid conversationId, string toolKey, CancellationToken cancellationToken);
     Task<int> NextAgentVersionAsync(Guid agentConfigId, CancellationToken cancellationToken);
     Task AddAgentVersionAsync(AgentVersion version, CancellationToken cancellationToken);
     Task<string?> FindAgentKeyAsync(Guid agentConfigId, CancellationToken cancellationToken);
     Task ReplaceAgentToolsAsync(Guid agentConfigId, IReadOnlyList<string> toolKeys, CancellationToken cancellationToken);
     Task<Conversation?> FindConversationAsync(Guid id, Guid workspaceId, CancellationToken cancellationToken);
+    Task<Conversation?> FindConversationByPublicTokenAsync(string token, CancellationToken cancellationToken);
     Task AddConversationAsync(Conversation conversation, CancellationToken cancellationToken);
     Task<IReadOnlyList<Message>> GetMessagesAsync(Guid conversationId, int take, CancellationToken cancellationToken);
     Task AddMessageAsync(Message message, CancellationToken cancellationToken);
@@ -131,4 +139,7 @@ public static class GelyxAiError
     public static readonly Error EmptyMessage = new("gelyx_ai_empty_message", "The message is empty.");
     public static readonly Error KnowledgeNotFound = new("gelyx_ai_knowledge_not_found", "The knowledge document was not found.");
     public static readonly Error EmptyKnowledge = new("gelyx_ai_knowledge_empty", "The knowledge document needs a title and content.");
+    public static readonly Error InvalidArguments = new("gelyx_ai_invalid_arguments", "The tool arguments are not valid.");
+    public static readonly Error LeadConsentRequired = new("lead_consent_required", "The customer must accept the privacy notice before registering the contact.");
+    public static readonly Error LeadInvalidEmail = new("lead_invalid_email", "The e-mail address is not valid.");
 }

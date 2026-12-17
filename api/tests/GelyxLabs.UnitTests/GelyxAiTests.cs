@@ -21,6 +21,7 @@ public sealed class GelyxAiTests
         repository.FindConversationAsync(conversation.Id, agent.WorkspaceId, Arg.Any<CancellationToken>()).Returns(conversation);
         repository.GetMessagesAsync(conversation.Id, Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
         repository.GetEnabledToolKeysAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(["get_service_catalog"]);
+        repository.GetToolLimitsAsync(agent.Id, Arg.Any<CancellationToken>()).Returns(new Dictionary<string, int> { ["get_service_catalog"] = 10 });
         tools.GetDefinitions(Arg.Any<IReadOnlyCollection<string>>()).Returns([new AiToolDefinition("get_service_catalog", "desc", "{}")]);
         return (repository, provider, tools, agent, conversation);
     }

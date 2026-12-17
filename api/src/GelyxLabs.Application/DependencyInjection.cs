@@ -31,6 +31,9 @@ public static class DependencyInjection
         services.AddScoped<Features.GelyxAi.IAgentOrchestrator, Features.GelyxAi.AgentOrchestrator>();
         services.AddScoped<Features.GelyxAi.IAiToolRegistry, Features.GelyxAi.AiToolRegistry>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetServiceCatalogTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.RecommendServiceTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.CreateLeadTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.RequestHumanContactTool>();
         return services;
     }
 }

@@ -31,12 +31,24 @@ public sealed record AiUsage(int InputTokens, int OutputTokens)
 
 public sealed record AiResponse(string? Text, IReadOnlyList<AiToolCall> ToolCalls, AiUsage Usage);
 
+public abstract record AiStreamEvent
+{
+    public sealed record TextDelta(string Text) : AiStreamEvent;
+
+    public sealed record Failed(Error Error) : AiStreamEvent;
+
+    public sealed record Completed(AiResponse Response) : AiStreamEvent;
+}
+
 /// <summary>Single gateway to the language model. Implementations live in Infrastructure.</summary>
 public interface IAIProvider
 {
     string Name { get; }
 
     Task<Result<AiResponse>> CompleteAsync(AiRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Streams text deltas and ends with a <see cref="AiStreamEvent.Completed"/> (or Failed) event.</summary>
+    IAsyncEnumerable<AiStreamEvent> StreamAsync(AiRequest request, CancellationToken cancellationToken);
 }
 
 public static class AiProviderError

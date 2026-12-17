@@ -692,6 +692,21 @@
       "send": "Send",
       "sending": "Sending…",
       "chatError": "The agent could not reply. Check the AI provider configuration.",
-      "chatRateLimited": "The free AI provider reached its usage limit. Wait a moment and try again."
+      "chatRateLimited": "The free AI provider reached its usage limit. Wait a moment and try again.",
+    "widget": {
+      "title": "Gelyx AI",
+      "subtitle": "Sales assistant",
+      "open": "Open the chat",
+      "close": "Close the chat",
+      "welcome": "Hi! I'm Gelyx AI. Tell me what you need and I'll help with services, packages and prices.",
+      "placeholder": "Write your message…",
+      "send": "Send",
+      "typing": "Typing…",
+      "privacyPrefix": "By using the chat you accept the ",
+      "privacyLink": "privacy notice",
+      "privacySuffix": ". We only ask for your contact details when you authorize it.",
+      "error": "I could not reply right now. Try again.",
+      "rateLimited": "The assistant is busy right now. Wait a few seconds and try again."
     }
+  }
 }

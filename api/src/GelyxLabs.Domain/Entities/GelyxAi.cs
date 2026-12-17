@@ -92,6 +92,9 @@ public class Conversation
     /// <summary>Normalized phone for WhatsApp or an anonymous web session id.</summary>
     public string? ExternalContactId { get; set; }
 
+    /// <summary>Unguessable token for anonymous web chat visitors (null for internal channels).</summary>
+    public string? PublicToken { get; set; }
+
     /// <summary>active | waiting_human | closed</summary>
     public string Status { get; set; } = "active";
 
