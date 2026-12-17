@@ -11,7 +11,9 @@ export type Agent = {
   updatedAt: string;
 };
 
-export type ChatReply = { conversationId: string; reply: string; toolsUsed: string[] };
+export type PendingToolAction = { executionId: string; toolKey: string; argumentsJson: string };
+
+export type ChatReply = { conversationId: string; reply: string; toolsUsed: string[]; pendingActions?: PendingToolAction[] | null };
 
 export type ConversationSummary = {
   id: string;

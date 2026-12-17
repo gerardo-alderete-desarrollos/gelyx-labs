@@ -88,6 +88,9 @@ public sealed class GelyxAiRepository(AppDbContext context) : IGelyxAiRepository
     public async Task AddToolExecutionAsync(ToolExecution execution, CancellationToken cancellationToken) =>
         await context.AiToolExecutions.AddAsync(execution, cancellationToken);
 
+    public Task<ToolExecution?> FindToolExecutionAsync(Guid id, CancellationToken cancellationToken) =>
+        context.AiToolExecutions.SingleOrDefaultAsync(execution => execution.Id == id, cancellationToken);
+
     public async Task<GelyxLabs.Application.PagedResult<Conversation>> GetConversationsAsync(Guid workspaceId, int page, int pageSize, CancellationToken cancellationToken)
     {
         var query = context.AiConversations.AsNoTracking().Where(conversation => conversation.WorkspaceId == workspaceId);

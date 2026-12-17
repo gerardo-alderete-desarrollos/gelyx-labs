@@ -87,7 +87,7 @@ public sealed class SendChatMessageHandler(IGelyxAiRepository repository, IWorks
             ? (await permissionService.GetPermissionsAsync(userId, cancellationToken)).ToHashSet(StringComparer.Ordinal)
             : [];
         return await orchestrator.RunAsync(
-            new AgentRunRequest(workspaceId, command.AgentKey, conversation.Id, command.Message, currentUser.UserId, permissions, command.AllowWriteActions),
+            new AgentRunRequest(workspaceId, command.AgentKey, conversation.Id, command.Message, currentUser.UserId, permissions, command.AllowWriteActions, command.ConfirmedExecutionIds),
             cancellationToken);
     }
 }

@@ -116,9 +116,40 @@ public sealed class GelyxAiTests
 
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value!.ToolsUsed);
+        var pending = Assert.Single(result.Value.PendingActions!);
+        Assert.Equal("get_service_catalog", pending.ToolKey);
         await tools.DidNotReceive().ExecuteAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<AiToolContext>(), Arg.Any<CancellationToken>());
         await repository.Received(1).AddToolExecutionAsync(
-            Arg.Is<ToolExecution>(execution => execution.Status == "denied" && execution.ErrorCode == "human_confirmation_required"),
+            Arg.Is<ToolExecution>(execution => execution.Status == "pending_confirmation" && execution.ErrorCode == "human_confirmation_required"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Orchestrator_ExecutesConfirmedPendingActions()
+    {
+        var (repository, provider, tools, agent, conversation) = Setup();
+        var pending = new ToolExecution
+        {
+            ConversationId = conversation.Id,
+            ToolKey = "get_service_catalog",
+            ArgumentsJson = "{}",
+            Status = "pending_confirmation"
+        };
+        repository.FindToolExecutionAsync(pending.Id, Arg.Any<CancellationToken>()).Returns(pending);
+        tools.ExecuteAsync("get_service_catalog", "{}", Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<AiToolContext>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success("{\"status\":\"created\"}"));
+        provider.CompleteAsync(Arg.Any<AiRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(new AiResponse("Tarea creada.", [], AiUsage.Empty)));
+
+        var result = await new AgentOrchestrator(repository, provider, tools)
+            .RunAsync(new AgentRunRequest(agent.WorkspaceId, agent.Key, conversation.Id,
+                "Confirmo la acción pendiente.", null, ConfirmedExecutionIds: [pending.Id]), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("success", pending.Status);
+        Assert.Contains("created", pending.ResultJson);
+        await provider.Received(1).CompleteAsync(
+            Arg.Is<AiRequest>(request => request.Messages.Any(message => message.Content.Contains("Acción confirmada"))),
             Arg.Any<CancellationToken>());
     }
 

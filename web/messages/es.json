@@ -672,6 +672,9 @@
     "followUpsEmpty": "Sin seguimientos pendientes.",
     "allowWrite": "Permitir acciones de escritura",
     "allowWriteHint": "Si está desactivado, el asistente no puede crear tareas ni modificar datos: solo responde propuestas.",
+    "pendingAction": "Acción pendiente de confirmación: {tool}",
+    "confirmAction": "Confirmar",
+    "confirmPendingMessage": "Confirmo la acción pendiente.",
     "tabs": {
         "agents": "Agentes",
         "conversations": "Conversaciones",

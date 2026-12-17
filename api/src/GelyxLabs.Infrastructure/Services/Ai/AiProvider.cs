@@ -35,7 +35,23 @@ public sealed class OpenAiOptions
     /// <summary>Zero means the provider default (the field is not sent).</summary>
     public int MaxOutputTokens { get; set; }
 
+    /// <summary>Cost estimation only; zero with free models.</summary>
+    public decimal InputPricePerMillionTokens { get; set; }
+
+    public decimal OutputPricePerMillionTokens { get; set; }
+
     public int TimeoutSeconds { get; set; } = 60;
+}
+
+public sealed class AiPricing(IOptions<AiOptions> options) : IAiPricing
+{
+    public decimal EstimateCostUsd(string model, AiUsage usage)
+    {
+        var settings = options.Value.OpenAi;
+        return Math.Round(
+            usage.InputTokens / 1_000_000m * settings.InputPricePerMillionTokens +
+            usage.OutputTokens / 1_000_000m * settings.OutputPricePerMillionTokens, 6);
+    }
 }
 
 /// <summary>Resolves the workspace of the current request on the server (never from client input).</summary>

@@ -11,6 +11,14 @@ Actualizar al finalizar cada fase.
 | 4 · Asistente administrativo | ✅ Implementada (PR pendiente de merge) | 2026-12-17 | [reports/fase-4-admin-assistant.md](reports/fase-4-admin-assistant.md) |
 | 5 · Panel, seguridad y producción | ✅ Implementada (PR pendiente de merge) | 2026-12-17 | [reports/fase-5-panel-security.md](reports/fase-5-panel-security.md) |
 
+## Cierre de pendientes (2026-12-17)
+
+- Confirmación humana por acción: implementada (acciones pendientes con botón Confirmar).
+- Batería adversarial documentada: `GelyxAiSecurityTests` + tabla en `security.md`.
+- Alerta de costo diario: `AiCostAlertService` con precios por millón configurables.
+- Retención de 12 meses: servicio diario (`Ai:RetentionDays`).
+- Pendiente bloqueado: WhatsApp Business (sin cuenta de Meta).
+
 ## Decisiones (2026-12-17)
 
 | Tema | Decisión |

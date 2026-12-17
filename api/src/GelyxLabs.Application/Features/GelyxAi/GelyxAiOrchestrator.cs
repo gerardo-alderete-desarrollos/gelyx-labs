@@ -7,7 +7,7 @@ using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Errors;
 using GelyxLabs.Domain.Entities;
 
-public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false);
+public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null);
 
 public abstract record AgentStreamEvent
 {
@@ -30,7 +30,7 @@ public interface IAgentOrchestrator
 /// Drives one agent turn: loads context, calls the provider, executes allowed tools
 /// and persists messages, usage and tool executions. The model never touches the database.
 /// </summary>
-public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider provider, IAiToolRegistry tools) : IAgentOrchestrator
+public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider provider, IAiToolRegistry tools, IAiPricing? pricing = null) : IAgentOrchestrator
 {
     public const int HistoryLimit = 30;
     private const int MaxStoredToolResult = 4000;
@@ -98,6 +98,22 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
 
         var toolContext = new AiToolContext(request.WorkspaceId, conversation.Id, request.UserId, conversation.Channel, request.Permissions, request.AllowWriteActions);
         var toolsUsed = new List<string>();
+        var pendingActions = new List<PendingToolActionDto>();
+
+        // Actions the user confirmed from the UI are executed with their stored arguments.
+        foreach (var executionId in request.ConfirmedExecutionIds ?? [])
+        {
+            var execution = await repository.FindToolExecutionAsync(executionId, cancellationToken);
+            if (execution is null || execution.ConversationId != conversation.Id || execution.Status != "pending_confirmation") continue;
+            var confirmedAt = Stopwatch.GetTimestamp();
+            var confirmed = await tools.ExecuteAsync(execution.ToolKey, execution.ArgumentsJson, enabledKeys, toolContext, cancellationToken);
+            execution.Status = confirmed.IsSuccess ? "success" : "error";
+            execution.ResultJson = confirmed.IsSuccess ? Truncate(confirmed.Value, MaxStoredToolResult) : null;
+            execution.ErrorCode = confirmed.IsSuccess ? null : confirmed.Error.Code;
+            execution.DurationMs = Milliseconds(confirmedAt);
+            working.Add(new AiMessage("user",
+                $"[Acción confirmada por el usuario] {execution.ToolKey} → {(confirmed.IsSuccess ? confirmed.Value : $"{{\"error\":\"{confirmed.Error.Code}\"}}")}"));
+        }
         var usage = AiUsage.Empty;
         var startedAt = Stopwatch.GetTimestamp();
 
@@ -153,10 +169,12 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
                     Model = agent.Model ?? "default",
                     InputTokens = usage.InputTokens,
                     OutputTokens = usage.OutputTokens,
-                    DurationMs = Milliseconds(startedAt)
+                    DurationMs = Milliseconds(startedAt),
+                    EstimatedCostUsd = pricing?.EstimateCostUsd(agent.Model ?? "default", usage) ?? 0m
                 }, cancellationToken);
                 await repository.SaveChangesAsync(cancellationToken);
-                yield return new AgentStreamEvent.Completed(new AgentReplyDto(conversation.Id, reply, toolsUsed));
+                yield return new AgentStreamEvent.Completed(new AgentReplyDto(conversation.Id, reply, toolsUsed,
+                    pendingActions.Count > 0 ? pendingActions.ToArray() : null));
                 yield break;
             }
 
@@ -184,24 +202,27 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
 
                 if (confirmationRequired.Contains(toolCall.Name) && !request.AllowWriteActions)
                 {
-                    // The human must enable write actions in the request; the model cannot decide it.
-                    await repository.AddToolExecutionAsync(new ToolExecution
+                    // The human must confirm each action from the UI; the model cannot decide it.
+                    var pendingExecution = new ToolExecution
                     {
                         ConversationId = conversation.Id,
                         ToolKey = toolCall.Name,
                         ArgumentsJson = Truncate(toolCall.ArgumentsJson, MaxStoredToolResult),
-                        Status = "denied",
+                        Status = "pending_confirmation",
                         ErrorCode = "human_confirmation_required",
                         DurationMs = Milliseconds(toolStartedAt)
-                    }, cancellationToken);
+                    };
+                    await repository.AddToolExecutionAsync(pendingExecution, cancellationToken);
+                    pendingActions.Add(new PendingToolActionDto(pendingExecution.Id, toolCall.Name, toolCall.ArgumentsJson));
                     working.Add(new AiMessage("tool",
-                        JsonSerializer.Serialize(new { error = "human_confirmation_required" }, JsonOptions),
+                        JsonSerializer.Serialize(new { status = "pending_user_confirmation" }, JsonOptions),
                         ToolCallId: toolCall.Id, ToolName: toolCall.Name));
                     continue;
                 }
 
                 var result = await tools.ExecuteAsync(toolCall.Name, toolCall.ArgumentsJson, enabledKeys, toolContext, cancellationToken);
-                toolsUsed.Add(toolCall.Name);
+                // Only successful tools are reported as used (denied tools stay in ToolExecution).
+                if (result.IsSuccess) toolsUsed.Add(toolCall.Name);
                 await repository.AddToolExecutionAsync(new ToolExecution
                 {
                     ConversationId = conversation.Id,

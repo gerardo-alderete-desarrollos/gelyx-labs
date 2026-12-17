@@ -51,6 +51,12 @@ public interface IAIProvider
     IAsyncEnumerable<AiStreamEvent> StreamAsync(AiRequest request, CancellationToken cancellationToken);
 }
 
+/// <summary>Estimates the cost of a request from the configured per-million token prices.</summary>
+public interface IAiPricing
+{
+    decimal EstimateCostUsd(string model, AiUsage usage);
+}
+
 public static class AiProviderError
 {
     public static readonly Error NotConfigured = new("ai_provider_not_configured", "The AI provider is not configured.");

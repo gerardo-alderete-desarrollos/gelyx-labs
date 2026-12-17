@@ -35,6 +35,7 @@ public static class DependencyInjection
             // The outbox poller is deterministic in production; integration tests exercise it by hand.
             services.AddHostedService<Services.GelyxAi.OutboxProcessorService>();
             services.AddHostedService<Services.GelyxAi.ConversationRetentionService>();
+            services.AddHostedService<Services.GelyxAi.AiCostAlertService>();
         }
         IConfiguration whatsAppConfiguration = (IConfiguration?)configuration?.GetSection(Services.Messaging.WhatsAppOptions.SectionName)
             ?? new ConfigurationBuilder().Build();
