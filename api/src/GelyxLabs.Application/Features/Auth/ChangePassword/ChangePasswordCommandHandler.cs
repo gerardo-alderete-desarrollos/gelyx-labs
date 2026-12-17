@@ -42,8 +42,7 @@ public sealed class ChangePasswordCommandHandler : ICommandHandler<ChangePasswor
         var result = await _userManager.ChangePasswordAsync(user, command.CurrentPassword, command.NewPassword);
         if (!result.Succeeded)
         {
-            var error = string.Join(", ", result.Errors.Select(e => e.Description));
-            return Result.Failure(new Error("password_change_failed", error));
+            return Result.Failure(PasswordPolicyErrors.From(result.Errors, "password_change_failed"));
         }
 
         user.MustChangePassword = false;

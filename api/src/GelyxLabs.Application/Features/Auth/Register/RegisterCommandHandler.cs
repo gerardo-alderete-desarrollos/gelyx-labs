@@ -57,8 +57,7 @@ public sealed class RegisterCommandHandler : ICommandHandler<RegisterCommand, Re
         var result = await _userManager.CreateAsync(user, command.Password);
         if (!result.Succeeded)
         {
-            var error = string.Join(", ", result.Errors.Select(e => e.Description));
-            return Result.Failure<RegisterResponse>(new Error("registration_failed", error));
+            return Result.Failure<RegisterResponse>(PasswordPolicyErrors.From(result.Errors, "registration_failed"));
         }
 
         var roleResult = await _userManager.AddToRoleAsync(user, "Usuario");

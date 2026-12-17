@@ -26,7 +26,7 @@ export function ResetPasswordForm({
     event.preventDefault();
     const parsed = resetPasswordSchema.safeParse({ email, token, newPassword });
     if (!parsed.success) {
-      setError(validation(parsed.error.issues[0]?.message ?? "invalidResetLink"));
+      setError(parsed.error.issues.map((issue) => validation(issue.message)).join(" "));
       return;
     }
     setPending(true);
