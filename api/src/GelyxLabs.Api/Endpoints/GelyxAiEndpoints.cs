@@ -82,6 +82,7 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
             "gelyx_ai_empty_message" or "gelyx_ai_knowledge_empty" => StatusCodes.Status422UnprocessableEntity,
             "gelyx_ai_tool_not_allowed" or "gelyx_ai_tool_loop_limit" => StatusCodes.Status409Conflict,
             "ai_provider_not_configured" => StatusCodes.Status503ServiceUnavailable,
+            "ai_provider_rate_limited" => StatusCodes.Status429TooManyRequests,
             "ai_provider_request_failed" or "ai_provider_invalid_response" => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest
         };

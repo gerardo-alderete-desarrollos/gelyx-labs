@@ -691,6 +691,7 @@
       "message": "Escribe un mensaje",
       "send": "Enviar",
       "sending": "Enviando…",
-      "chatError": "El agente no pudo responder. Revisa la configuración del proveedor de IA."
+      "chatError": "El agente no pudo responder. Revisa la configuración del proveedor de IA.",
+      "chatRateLimited": "El proveedor de IA gratuito alcanzó su límite de uso. Espera un momento e intenta de nuevo."
     }
 }

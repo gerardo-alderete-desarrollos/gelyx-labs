@@ -30,7 +30,8 @@ public sealed class OpenAiOptions
 
     public string Model { get; set; } = string.Empty;
 
-    public int MaxOutputTokens { get; set; } = 800;
+    /// <summary>Zero means the provider default (the field is not sent).</summary>
+    public int MaxOutputTokens { get; set; }
 
     public int TimeoutSeconds { get; set; } = 60;
 }
@@ -99,9 +100,10 @@ public sealed class OpenAiCompatibleProvider(HttpClient http, IOptions<AiOptions
         var payload = new Dictionary<string, object?>
         {
             ["model"] = request.Model ?? settings.Model,
-            ["messages"] = messages,
-            ["max_tokens"] = settings.MaxOutputTokens
+            ["messages"] = messages
         };
+        // Optional: some free OpenAI-compatible gateways reject the request when max_tokens is sent.
+        if (settings.MaxOutputTokens > 0) payload["max_tokens"] = settings.MaxOutputTokens;
         if (request.Temperature is { } temperature) payload["temperature"] = temperature;
         if (request.Tools.Count > 0)
         {
@@ -122,6 +124,8 @@ public sealed class OpenAiCompatibleProvider(HttpClient http, IOptions<AiOptions
         try
         {
             using var response = await http.SendAsync(httpRequest, cancellationToken);
+            if ((int)response.StatusCode is 402 or 429)
+                return Result.Failure<AiResponse>(AiProviderError.RateLimited);
             if (!response.IsSuccessStatusCode)
                 return Result.Failure<AiResponse>(AiProviderError.RequestFailed);
             var body = await response.Content.ReadFromJsonAsync<ChatCompletionResponse>(JsonOptions, cancellationToken);
