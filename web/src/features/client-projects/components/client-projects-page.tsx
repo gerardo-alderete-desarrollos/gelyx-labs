@@ -5,18 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 import { FinalQuotePanel } from "./final-quote-panel";
+import { IntakePanel, intakeStatuses, type Intake } from "./intake-panel";
 import { NpsPanel } from "./nps-panel";
 import { ProjectNextStep, ProjectStatusStepper, projectStatusLabels } from "./project-status-stepper";
 
 type Lead = { id: string; name: string; email: string };
-type IntakeItem = { id: string; category: string; label: string; value: string | null; status: string; isRequired: boolean };
-type Intake = { id: string; token: string; status: string; intakeUrl: string; requiredTotal: number; requiredDone: number; submittedAt: string | null; approvedAt: string | null; items: IntakeItem[] };
 type Project = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; intake: Intake | null; folio?: string | null };
 type Summary = { id: string; name: string; status: string; supportPlanName: string | null; createdAt: string; requiredTotal: number; requiredDone: number; intakeStatus: string; folio?: string | null };
 
 const projectStatuses = projectStatusLabels;
-const intakeStatuses: Record<string, string> = { pending: "Pendiente", in_progress: "En progreso", submitted: "Enviado", approved: "Aprobado", none: "Sin insumos" };
-const itemStatuses: Record<string, string> = { pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" };
 
 export function ClientProjectsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -218,45 +215,11 @@ export function ClientProjectsPage() {
                 {Object.entries(projectStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
-            {selected.intake && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Input readOnly value={selected.intake.intakeUrl} className="min-w-80" />
-                <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(selected.intake!.intakeUrl).then(() => notify.success("Enlace copiado"))}>Copiar enlace</Button>
-                {selected.intake.status === "approved"
-                  ? <Button size="sm" variant="outline" onClick={() => review(false)}>Reabrir insumos</Button>
-                  : <Button size="sm" onClick={() => review(true)}>Aprobar insumos</Button>}
-              </div>
-            )}
           </div>
 
           <FinalQuotePanel projectId={selected.id} />
 
-          {selected.intake && (
-            <div>
-              <h3 className="font-heading text-sm font-semibold">
-                Insumos · {intakeStatuses[selected.intake.status] ?? selected.intake.status} · {selected.intake.requiredDone}/{selected.intake.requiredTotal} obligatorios
-              </h3>
-              <ul className="mt-3 space-y-2">
-                {selected.intake.items.map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 px-3 py-2 text-sm">
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">{item.label}</span>
-                      {item.isRequired && <span className="ml-1 text-red-600">*</span>}
-                      {item.value && <span className="block truncate text-xs text-muted-foreground">{item.value}</span>}
-                    </span>
-                    <span className={`rounded-full px-2 py-0.5 text-xs ${item.status === "approved" ? "bg-emerald-100 text-emerald-800" : item.status === "received" ? "bg-amber-100 text-amber-800" : "bg-muted text-muted-foreground"}`}>
-                      {itemStatuses[item.status] ?? item.status}
-                    </span>
-                    <span className="flex gap-2">
-                      <button type="button" onClick={() => setItemStatus(item.id, "approved")} className="text-xs text-emerald-700 hover:underline">Aprobar</button>
-                      <button type="button" onClick={() => setItemStatus(item.id, "not_applicable")} className="text-xs text-muted-foreground hover:underline">No aplica</button>
-                      <button type="button" onClick={() => setItemStatus(item.id, "pending")} className="text-xs text-amber-700 hover:underline">Reabrir</button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {selected.intake && <IntakePanel intake={selected.intake} onItemStatus={(itemId, status) => void setItemStatus(itemId, status)} onReview={(approve) => void review(approve)} />}
         </div>
       )}
     </div>
