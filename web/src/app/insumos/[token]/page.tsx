@@ -20,7 +20,7 @@ const T: Record<PublicLang, Record<string, string>> = {
     intro: "{t.intro}",
     thanks: "{t.thanks}",
     link: "Contenido o enlace (https://…)", save: "Guardar", saving: "Guardando…",
-    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", selectFile: "Seleccionar archivo", dropHint: "Arrastra el archivo aquí", missingItem: "Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.", uploadError: "No se pudo subir el archivo. Intenta de nuevo.", submit: "Enviar insumos completos", submitting: "Enviando…",
+    upload: "o sube un archivo (PDF, PNG, JPG, WebP hasta 5 MB)", selectFile: "Seleccionar archivo", dropHint: "Arrastra el archivo aquí", missingItem: "Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.", uploadError: "No se pudo subir el archivo. Intenta de nuevo.", categoryProgress: "{done}/{total} obligatorios", viewFile: "Ver archivo", removeFile: "Quitar archivo", submit: "Enviar insumos completos", submitting: "Enviando…",
     notFound: "Este enlace de insumos no existe o fue eliminado.", saveError: "No se pudo guardar el insumo. Intenta de nuevo.",
     pendingRequired: "Aún faltan insumos obligatorios por completar.", submitError: "No se pudo enviar.",
     statuses: JSON.stringify({ pending: "Pendiente", received: "Recibido", approved: "Aprobado", not_applicable: "No aplica" }),
@@ -30,7 +30,7 @@ const T: Record<PublicLang, Record<string, string>> = {
     intro: "Fill each item with the content or a link (Drive, Dropbox, etc.). You can save in parts: your answers are stored.",
     thanks: "Thank you! We received your intake. The GELYX Labs team will review it and contact you if anything is missing.",
     link: "Content or link (https://…)", save: "Save", saving: "Saving…",
-    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", selectFile: "Choose file", dropHint: "Drag and drop the file here", missingItem: "This required item is missing: upload a file or write a link.", uploadError: "The file could not be uploaded. Try again.", submit: "Submit complete intake", submitting: "Submitting…",
+    upload: "or upload a file (PDF, PNG, JPG, WebP up to 5 MB)", selectFile: "Choose file", dropHint: "Drag and drop the file here", missingItem: "This required item is missing: upload a file or write a link.", uploadError: "The file could not be uploaded. Try again.", categoryProgress: "{done}/{total} required", viewFile: "View file", removeFile: "Remove file", submit: "Submit complete intake", submitting: "Submitting…",
     notFound: "This intake link does not exist or was removed.", saveError: "Could not save the item. Try again.",
     pendingRequired: "Some required items are still missing.", submitError: "Could not submit.",
     statuses: JSON.stringify({ pending: "Pending", received: "Received", approved: "Approved", not_applicable: "N/A" }),
@@ -38,6 +38,11 @@ const T: Record<PublicLang, Record<string, string>> = {
 };
 
 const categoryOrder = ["identity", "texts", "images", "products", "domain", "access", "references", "functionality"];
+
+/** Values pointing to a file uploaded through the public files endpoint. */
+const isFileUrl = (value: string | null | undefined): boolean => !!value && value.startsWith("/api/public/files/");
+
+const isImageName = (name: string | undefined): boolean => !!name && /\.(png|jpe?g|webp)$/i.test(name);
 
 
 
@@ -81,29 +86,46 @@ export default function InsumosPage() {
     return [...map.entries()].sort((a, b) => categoryOrder.indexOf(a[0]) - categoryOrder.indexOf(b[0]));
   }, [intake]);
 
+  // An item is complete when it has a saved status or a non-empty value in the form.
+  const isComplete = (i: IntakeItem) => i.status === "received" || i.status === "approved" || !!(drafts[i.id] ?? "").trim();
   const required = intake?.items.filter((i) => i.isRequired) ?? [];
-  const requiredDone = required.filter((i) => i.status === "received" || i.status === "approved").length;
+  const requiredDone = required.filter(isComplete).length;
   // Required items with no text and no uploaded file are missing.
-  const missingRequiredIds = new Set(
-    (intake?.items ?? []).filter((i) => i.isRequired && !(drafts[i.id] ?? "").trim() && i.status !== "received" && i.status !== "approved").map((i) => i.id)
-  );
+  const missingRequiredIds = new Set((intake?.items ?? []).filter((i) => i.isRequired && !isComplete(i)).map((i) => i.id));
 
-  async function save(item: IntakeItem) {
+  async function saveValue(item: IntakeItem, value: string) {
     setSaving(item.id);
     try {
       const res = await fetch(`/api/public/intake/${encodeURIComponent(token)}/items/${item.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ value: drafts[item.id] ?? "" }),
+        body: JSON.stringify({ value }),
       });
       if (!res.ok) throw new Error("No se pudo guardar");
       const updated = (await res.json()) as IntakeItem;
       setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
+      setDrafts((d) => ({ ...d, [updated.id]: updated.value ?? "" }));
+      return true;
     } catch {
       setError(t.saveError);
+      return false;
     } finally {
       setSaving(null);
     }
+  }
+
+  async function save(item: IntakeItem) {
+    await saveValue(item, drafts[item.id] ?? "");
+  }
+
+  async function removeFile(item: IntakeItem) {
+    const cleared = await saveValue(item, "");
+    if (!cleared) return;
+    setFileNames((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
   }
 
   async function upload(item: IntakeItem, file: File) {
@@ -165,9 +187,18 @@ export default function InsumosPage() {
             {t.intro}
           </p>
           <div className="mt-8 space-y-8">
-            {grouped.map(([category, items]) => (
+            {grouped.map(([category, items]) => {
+              const requiredInCategory = items.filter((i) => i.isRequired);
+              return (
               <section key={category}>
-                <h2 className="font-heading text-lg font-semibold">{categoryLabels[lang][category] ?? category}</h2>
+                <h2 className="flex flex-wrap items-baseline justify-between gap-2 font-heading text-lg font-semibold">
+                  {categoryLabels[lang][category] ?? category}
+                  {requiredInCategory.length > 0 && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {fillText(t.categoryProgress, { done: String(requiredInCategory.filter(isComplete).length), total: String(requiredInCategory.length) })}
+                    </span>
+                  )}
+                </h2>
                 <div className="mt-3 space-y-3">
                   {items.map((item) => (
                     <div key={item.id}
@@ -195,13 +226,24 @@ export default function InsumosPage() {
                       <div className="mt-1 rounded-lg border border-dashed px-2 py-1 text-xs text-muted-foreground">
                         {t.dropHint}
                       </div>
+                      {isFileUrl(drafts[item.id]) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-muted/40 px-2 py-1.5">
+                          {isImageName(fileNames[item.id]) && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={drafts[item.id]} alt={fileNames[item.id]} className="h-12 w-12 rounded border border-border object-cover" />
+                          )}
+                          <a href={drafts[item.id]} target="_blank" rel="noreferrer" className="text-xs underline">{t.viewFile}</a>
+                          <button type="button" onClick={() => void removeFile(item)} disabled={saving === item.id} className="text-xs text-red-600 underline disabled:opacity-50">{t.removeFile}</button>
+                        </div>
+                      )}
                       {missingRequiredIds.has(item.id) && <p className="mt-1 text-xs text-red-600">{t.missingItem}</p>}
                       {uploadErrors[item.id] && <p className="mt-1 text-xs text-red-600">{uploadErrors[item.id]}</p>}
                     </div>
                   ))}
                 </div>
               </section>
-            ))}
+              );
+            })}
           </div>
           <div className="mt-10 flex justify-end">
             <Button onClick={submit} disabled={submitting}>{submitting ? t.submitting : t.submit}</Button>

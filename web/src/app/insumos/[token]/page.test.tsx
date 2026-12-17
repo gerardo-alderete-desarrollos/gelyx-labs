@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import InsumosPage from "./page";
 
@@ -37,9 +37,11 @@ describe("InsumosPage", () => {
       isRequired: true,
       sortOrder: 0,
     };
+    const clearedResponse = { ...uploadResponse, value: null, status: "pending" };
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify(singleIntake), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify(uploadResponse), { status: 200 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify(uploadResponse), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(clearedResponse), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<InsumosPage />);
 
@@ -48,6 +50,14 @@ describe("InsumosPage", () => {
     fireEvent.change(fileInput, { target: { files: [new File(["contenido"], "documento.pdf", { type: "application/pdf" })] } });
 
     expect(await screen.findByDisplayValue("documento.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Ver archivo")).toHaveAttribute("href", "/api/public/files/abc?token=intake-token");
+
+    fireEvent.click(screen.getByText("Quitar archivo"));
+    await waitFor(() => expect(screen.getByLabelText("Contenido o enlace (https://…)")).toHaveValue(""));
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/items/item-1"),
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ value: "" }) })
+    );
     vi.unstubAllGlobals();
   });
 
@@ -58,6 +68,7 @@ describe("InsumosPage", () => {
     expect(await screen.findByText("Nombre")).toBeInTheDocument();
     expect(screen.getByText("Este insumo obligatorio está vacío: sube un archivo o escribe un enlace.")).toBeInTheDocument();
     expect(screen.getAllByText(/Este insumo obligatorio está vacío/).length).toBe(1);
+    expect(screen.getByText("1/2 obligatorios")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Seleccionar archivo" }).length).toBe(2);
     expect(screen.getAllByText("Arrastra el archivo aquí").length).toBe(2);
     vi.unstubAllGlobals();
