@@ -207,7 +207,8 @@ public sealed class ReviewIntakeHandler : ICommandHandler<ReviewIntakeCommand, C
     {
         var project = await _repository.FindProjectAsync(command.ProjectId, cancellationToken);
         if (project is null) return Result.Failure<ClientProjectDto>(ClientProjectsError.ProjectNotFound);
-        var intake = await _repository.FindIntakeByProjectAsync(project.Id, cancellationToken);
+        // Tracked on purpose: the review mutates the intake, so it must be persisted on save.
+        var intake = await _repository.FindIntakeForUpdateAsync(project.Id, cancellationToken);
         if (intake is null) return Result.Failure<ClientProjectDto>(ClientProjectsError.IntakeNotFound);
         if (command.Approve) { intake.Status = "approved"; intake.ApprovedAt = DateTimeOffset.UtcNow; }
         else { intake.Status = "in_progress"; }

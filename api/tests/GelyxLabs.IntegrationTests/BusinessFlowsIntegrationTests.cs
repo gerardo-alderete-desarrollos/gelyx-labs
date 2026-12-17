@@ -193,6 +193,10 @@ public class BusinessFlowsIntegrationTests
 
         var review = await admin.PutAsJsonAsync($"/api/v1/client-projects/{project.GetProperty("id").GetString()}/intake/review", new { approve = true });
         Assert.Equal(HttpStatusCode.OK, review.StatusCode);
+
+        // The approval must survive a reload: the project detail reports the approved intake.
+        var reloaded = await JsonAsync(await admin.GetAsync($"/api/v1/client-projects/{project.GetProperty("id").GetString()}"));
+        Assert.Equal("approved", reloaded.GetProperty("intake").GetProperty("status").GetString());
     }
 
     [Fact]
