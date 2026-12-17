@@ -6,6 +6,7 @@ using System.Text.Json;
 using GelyxLabs.Api;
 using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Domain.Common;
+using GelyxLabs.Domain.Entities;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -199,6 +200,23 @@ public class GelyxAiIntegrationTests
         var duplicate = await SignedAsync();
         Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
         Assert.Contains("\"queued\":0", await duplicate.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Outbox_ClaimsPendingMessagesOnlyOnce()
+    {
+        using var factory = AiFactory();
+        using var scope = factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IGelyxAiRepository>();
+        await repository.AddOutboxMessageAsync(new OutboxMessage { Type = OutboxTypes.WhatsAppInbound, PayloadJson = "{}" }, CancellationToken.None);
+        await repository.SaveChangesAsync(CancellationToken.None);
+
+        var claimed = await repository.ClaimOutboxAsync(50, CancellationToken.None);
+        var mine = Assert.Single(claimed, message => message.Type == OutboxTypes.WhatsAppInbound && message.Attempts == 1);
+        Assert.Equal("processing", mine.Status);
+
+        var again = await repository.ClaimOutboxAsync(50, CancellationToken.None);
+        Assert.DoesNotContain(again, message => message.Id == mine.Id);
     }
 
     [Fact]
