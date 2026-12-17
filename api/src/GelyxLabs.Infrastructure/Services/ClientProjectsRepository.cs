@@ -42,6 +42,9 @@ public sealed class ClientProjectsRepository : IClientProjectsRepository
     public Task<ProjectIntake?> FindIntakeByProjectAsync(Guid projectId, CancellationToken cancellationToken) =>
         _context.ProjectIntakes.AsNoTracking().SingleOrDefaultAsync(i => i.ClientProjectId == projectId, cancellationToken);
 
+    public Task<ProjectIntake?> FindIntakeForUpdateAsync(Guid projectId, CancellationToken cancellationToken) =>
+        _context.ProjectIntakes.SingleOrDefaultAsync(i => i.ClientProjectId == projectId, cancellationToken);
+
     public Task<ProjectIntake?> FindIntakeByTokenAsync(string token, CancellationToken cancellationToken) =>
         _context.ProjectIntakes.SingleOrDefaultAsync(i => i.Token == token, cancellationToken);
 

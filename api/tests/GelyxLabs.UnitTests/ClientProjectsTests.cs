@@ -33,6 +33,28 @@ public sealed class ClientProjectsTests
     }
 
     [Fact]
+    public async Task ReviewIntake_ApprovesThroughTheTrackedIntakeAndReturnsApprovedStatus()
+    {
+        var repository = Substitute.For<IClientProjectsRepository>();
+        var project = new ClientProject { Name = "Acme" };
+        var intake = new ProjectIntake { ClientProjectId = project.Id, Token = "tok", Status = "submitted" };
+        repository.FindProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(project);
+        // The read-only lookup returns a detached copy; the review must use the tracked one.
+        repository.FindIntakeByProjectAsync(project.Id, Arg.Any<CancellationToken>()).Returns(new ProjectIntake { ClientProjectId = project.Id, Token = "tok", Status = "submitted" });
+        repository.FindIntakeForUpdateAsync(project.Id, Arg.Any<CancellationToken>()).Returns(intake);
+        repository.GetIntakeItemsAsync(intake.Id, Arg.Any<CancellationToken>()).Returns(new List<ProjectIntakeItem>());
+
+        var handler = new ReviewIntakeHandler(repository, Substitute.For<IProjectStatusAutomation>(), Substitute.For<IAuditLogger>(), Configuration);
+        var result = await handler.Handle(new ReviewIntakeCommand(project.Id, true), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("approved", intake.Status);
+        Assert.NotNull(intake.ApprovedAt);
+        Assert.Equal("approved", result.Value!.Intake!.Status);
+        await repository.Received(1).FindIntakeForUpdateAsync(project.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task CreateProject_BuildsProjectIntakeFromLead()
     {
         var repository = Substitute.For<IClientProjectsRepository>();
