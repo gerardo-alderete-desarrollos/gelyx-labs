@@ -57,6 +57,7 @@ export default function InsumosPage() {
   const [uploading, setUploading] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
+  const [fileNames, setFileNames] = useState<Record<string, string>>({});
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
@@ -115,6 +116,7 @@ export default function InsumosPage() {
       const updated = (await res.json()) as IntakeItem;
       setIntake((prev) => prev && { ...prev, status: prev.status === "pending" ? "in_progress" : prev.status, items: prev.items.map((i) => (i.id === updated.id ? updated : i)) });
       setDrafts((d) => ({ ...d, [updated.id]: updated.value ?? "" }));
+      setFileNames((prev) => ({ ...prev, [updated.id]: file.name }));
       setUploadErrors((prev) => {
         if (!prev[updated.id]) return prev;
         const next = { ...prev };
@@ -180,18 +182,16 @@ export default function InsumosPage() {
                           {statusLabels[item.status] ?? item.status}
                         </span>
                       </div>
-                      <div className="mt-2 flex gap-2">
-                        <Input aria-label={t.link} placeholder={t.link} value={drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} />
-                        <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? t.saving : t.save}</Button>
-                      </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <input ref={(el) => { fileInputs.current[item.id] = el; }} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" disabled={uploading === item.id}
                           onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(item, file); e.target.value = ""; }}
                           className="hidden" />
+                        <Input aria-label={t.link} placeholder={t.link} value={fileNames[item.id] ?? drafts[item.id] ?? ""} onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: e.target.value }))} className="flex-1" />
+                        <Button size="sm" variant="outline" onClick={() => save(item)} disabled={saving === item.id}>{saving === item.id ? t.saving : t.save}</Button>
                         <Button size="sm" onClick={() => fileInputs.current[item.id]?.click()} disabled={uploading === item.id}>{t.selectFile}</Button>
-                        <span className="text-xs text-muted-foreground">{t.upload}</span>
                         {uploading === item.id && <span>…</span>}
                       </div>
+                      <span className="text-xs text-muted-foreground">{t.upload}</span>
                       <div className="mt-1 rounded-lg border border-dashed px-2 py-1 text-xs text-muted-foreground">
                         {t.dropHint}
                       </div>

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import InsumosPage from "./page";
 
@@ -18,6 +18,39 @@ const intake = {
 };
 
 describe("InsumosPage", () => {
+  it("shows the uploaded file name in the item input", async () => {
+    const singleIntake = {
+      projectName: "Proyecto",
+      status: "open",
+      isSubmitted: false,
+      items: [
+        { id: "item-1", category: "identity", key: "k1", label: "Nombre", value: null, status: "pending", isRequired: true, sortOrder: 0 },
+      ],
+    };
+    const uploadResponse = {
+      id: "item-1",
+      category: "identity",
+      key: "k1",
+      label: "Nombre",
+      value: "/api/public/files/abc?token=intake-token",
+      status: "received",
+      isRequired: true,
+      sortOrder: 0,
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(singleIntake), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(uploadResponse), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InsumosPage />);
+
+    await screen.findByText("Nombre");
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [new File(["contenido"], "documento.pdf", { type: "application/pdf" })] } });
+
+    expect(await screen.findByDisplayValue("documento.pdf")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it("shows a missing-required message under the incomplete required item and a visible select file button", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(intake), { status: 200 })));
     render(<InsumosPage />);
