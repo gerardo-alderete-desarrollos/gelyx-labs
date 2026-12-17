@@ -1,4 +1,4 @@
-import type { Agent, ChatReply, ConversationDetail, ConversationSummary, KnowledgeDocument, Paged } from "../types/gelyx-ai.types";
+import type { Agent, Channel, ChatReply, ConversationDetail, ConversationSummary, KnowledgeDocument, Paged } from "../types/gelyx-ai.types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/gelyx-ai/${path}`, {
@@ -24,4 +24,5 @@ export const gelyxAiService = {
   createKnowledge: (input: { title: string; content: string }) =>
     request<KnowledgeDocument>("knowledge", { method: "POST", body: JSON.stringify(input) }),
   archiveKnowledge: (id: string) => request<KnowledgeDocument>(`knowledge/${id}/archive`, { method: "POST" }),
+  getChannels: () => request<Channel[]>("channels"),
 };

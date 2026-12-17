@@ -179,7 +179,7 @@ builder.Services.AddScoped<ICurrentUserService, HttpContextCurrentUserService>()
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddApiServices(builder.Configuration);
+builder.Services.AddApiServices(builder.Configuration, builder.Environment);
 builder.Services.AddEndpointGroups();
 
 var app = builder.Build();

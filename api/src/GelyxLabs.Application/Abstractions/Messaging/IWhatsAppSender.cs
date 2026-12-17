@@ -5,7 +5,8 @@ public interface IWhatsAppSender
     /// <summary>False when the Cloud API credentials are not configured (the UI falls back to wa.me).</summary>
     bool IsConfigured { get; }
 
-    Task SendTextAsync(string toPhone, string text, CancellationToken cancellationToken = default);
+    /// <summary>Sends a text message and returns the provider message id when available.</summary>
+    Task<string?> SendTextAsync(string toPhone, string text, CancellationToken cancellationToken = default);
 }
 
 public static class WhatsAppPhone

@@ -144,3 +144,48 @@ public sealed class KnowledgeChunkConfiguration : IEntityTypeConfiguration<Knowl
         builder.HasOne<KnowledgeDocument>().WithMany().HasForeignKey(chunk => chunk.KnowledgeDocumentId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public sealed class ChannelConnectionConfiguration : IEntityTypeConfiguration<ChannelConnection>
+{
+    public void Configure(EntityTypeBuilder<ChannelConnection> builder)
+    {
+        builder.ToTable("channel_connections");
+        builder.HasKey(connection => connection.Id);
+        builder.Property(connection => connection.Kind).HasMaxLength(20).IsRequired();
+        builder.Property(connection => connection.DisplayName).HasMaxLength(200).IsRequired();
+        builder.Property(connection => connection.ExternalId).HasMaxLength(200);
+        builder.Property(connection => connection.Status).HasMaxLength(20).IsRequired();
+        builder.HasIndex(connection => new { connection.WorkspaceId, connection.Kind }).IsUnique();
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(connection => connection.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class WebhookEventConfiguration : IEntityTypeConfiguration<WebhookEvent>
+{
+    public void Configure(EntityTypeBuilder<WebhookEvent> builder)
+    {
+        builder.ToTable("webhook_events");
+        builder.HasKey(webhookEvent => webhookEvent.Id);
+        builder.Property(webhookEvent => webhookEvent.Provider).HasMaxLength(30).IsRequired();
+        builder.Property(webhookEvent => webhookEvent.ExternalEventId).HasMaxLength(200).IsRequired();
+        builder.Property(webhookEvent => webhookEvent.Status).HasMaxLength(20).IsRequired();
+        builder.HasIndex(webhookEvent => new { webhookEvent.Provider, webhookEvent.ExternalEventId }).IsUnique();
+        builder.HasIndex(webhookEvent => webhookEvent.Status);
+    }
+}
+
+public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> builder)
+    {
+        builder.ToTable("outbox_messages");
+        builder.HasKey(message => message.Id);
+        builder.Property(message => message.Type).HasMaxLength(50).IsRequired();
+        builder.Property(message => message.Status).HasMaxLength(20).IsRequired();
+        builder.Property(message => message.LastError).HasMaxLength(1000);
+        builder.Property(message => message.ExternalId).HasMaxLength(200);
+        builder.Property(message => message.DeliveryStatus).HasMaxLength(30);
+        builder.HasIndex(message => new { message.Status, message.AvailableAt });
+        builder.HasIndex(message => message.ExternalId);
+    }
+}

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
 import { gelyxAiService } from "../services/gelyx-ai.service";
-import type { Agent, ConversationDetail, ConversationSummary, KnowledgeDocument } from "../types/gelyx-ai.types";
+import type { Agent, Channel, ConversationDetail, ConversationSummary, KnowledgeDocument } from "../types/gelyx-ai.types";
 
 const KNOWN_TOOLS = ["get_service_catalog"];
 const TABS = ["agents", "conversations", "knowledge", "playground"] as const;
@@ -23,6 +23,7 @@ export function GelyxAiPage() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<ConversationDetail | null>(null);
   const [knowledge, setKnowledge] = useState<KnowledgeDocument[]>([]);
+  const [channels, setChannels] = useState<Channel[]>([]);
   const [knowledgeTitle, setKnowledgeTitle] = useState("");
   const [knowledgeContent, setKnowledgeContent] = useState("");
   const [knowledgeBusy, setKnowledgeBusy] = useState(false);
@@ -46,10 +47,11 @@ export function GelyxAiPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [agentList, conversationList, knowledgeList] = await Promise.all([
+        const [agentList, conversationList, knowledgeList, channelList] = await Promise.all([
           gelyxAiService.getAgents(),
           gelyxAiService.getConversations(),
           gelyxAiService.getKnowledge(),
+          gelyxAiService.getChannels(),
         ]);
         if (cancelled) return;
         setAgents(agentList);
@@ -57,6 +59,7 @@ export function GelyxAiPage() {
         setPlaygroundAgent(agentList[0]?.key ?? "");
         setConversations(conversationList.items);
         setKnowledge(knowledgeList);
+        setChannels(channelList);
       } catch {
         if (!cancelled) notify.error(t("loadError"));
       }
@@ -155,6 +158,20 @@ export function GelyxAiPage() {
         <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
         <p className="text-sm text-muted-foreground">{t("description")}</p>
       </div>
+
+      {channels.length > 0 && (
+        <section aria-label={t("channelsTitle")} className="flex flex-wrap gap-2">
+          {channels.map((channel) => (
+            <span key={channel.kind} className="flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs">
+              <span className={`size-2 rounded-full ${channel.configured && channel.status === "connected" ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />
+              <span className="font-medium">{channel.displayName}</span>
+              <span className="text-muted-foreground">
+                {channel.configured ? channel.status : t("channelNotConfigured")}
+              </span>
+            </span>
+          ))}
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-2" role="tablist">
         {TABS.map((item) => (

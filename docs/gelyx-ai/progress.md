@@ -7,7 +7,7 @@ Actualizar al finalizar cada fase.
 | 0 · Auditoría, documentación y arquitectura | ✅ Completada | 2026-12-17 | [reports/fase-0-auditoria.md](reports/fase-0-auditoria.md) |
 | 1 · Core y persistencia | ✅ Desplegada en producción (PR #26) | 2026-12-17 | [reports/fase-1-core.md](reports/fase-1-core.md) |
 | 2 · Agente comercial web | ✅ Desplegada en producción (PR #30) | 2026-12-17 | [reports/fase-2-commercial-web.md](reports/fase-2-commercial-web.md) |
-| 3 · WhatsApp | ⏳ Pendiente | — | — |
+| 3 · WhatsApp | ✅ Implementada (PR pendiente de merge) | 2026-12-17 | [reports/fase-3-whatsapp.md](reports/fase-3-whatsapp.md) |
 | 4 · Asistente administrativo | ⏳ Pendiente | — | — |
 | 5 · Panel, seguridad y producción | ⏳ Pendiente | — | — |
 

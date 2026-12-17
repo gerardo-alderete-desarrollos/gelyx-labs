@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration? configuration = null)
+    public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration? configuration = null, IHostEnvironment? environment = null)
     {
         services.AddScoped<ITokenService, Services.Identity.TokenService>();
         services.AddScoped<IRefreshTokenService, Services.Identity.RefreshTokenService>();
@@ -30,6 +30,11 @@ public static class DependencyInjection
         services.AddHostedService<Services.Meetings.CalendarSyncBackgroundService>();
         services.AddHostedService<Services.Meetings.MeetingReminderService>();
         services.AddHostedService<Services.ClientProjects.IntakeReminderService>();
+        if (environment is null || !environment.IsEnvironment("Testing"))
+        {
+            // The outbox poller is deterministic in production; integration tests exercise it by hand.
+            services.AddHostedService<Services.GelyxAi.OutboxProcessorService>();
+        }
         IConfiguration whatsAppConfiguration = (IConfiguration?)configuration?.GetSection(Services.Messaging.WhatsAppOptions.SectionName)
             ?? new ConfigurationBuilder().Build();
         services.AddOptions<Services.Messaging.WhatsAppOptions>().Bind(whatsAppConfiguration);

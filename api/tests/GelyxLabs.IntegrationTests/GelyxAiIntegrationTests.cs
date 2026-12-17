@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,6 +9,7 @@ using GelyxLabs.Domain.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
@@ -40,11 +42,21 @@ public class GelyxAiIntegrationTests
 
     private WebApplicationFactory<Program> AiFactory() =>
         _fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["WhatsApp:AppSecret"] = "test-secret",
+                    ["WhatsApp:VerifyToken"] = "test-verify",
+                    ["WhatsApp:AccessToken"] = "test-token",
+                    ["WhatsApp:PhoneNumberId"] = "123456"
+                }));
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IAIProvider>();
                 services.AddSingleton<IAIProvider, StubAiProvider>();
-            }));
+            });
+        });
 
     private static async Task<HttpClient> AdminClientAsync(WebApplicationFactory<Program> factory)
     {
@@ -149,6 +161,44 @@ public class GelyxAiIntegrationTests
         var afterSecond = await latestWeb();
         Assert.Equal(afterFirst.GetProperty("id").GetString(), afterSecond.GetProperty("id").GetString());
         Assert.Equal(4, afterSecond.GetProperty("messages").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task WhatsAppWebhook_VerifiesSignsAndDeduplicates()
+    {
+        using var factory = AiFactory();
+        var client = factory.CreateClient();
+
+        var verification = await client.GetAsync("/api/v1/public/gelyx-ai/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=test-verify&hub.challenge=challenge-123");
+        Assert.Equal(HttpStatusCode.OK, verification.StatusCode);
+        Assert.Equal("challenge-123", await verification.Content.ReadAsStringAsync());
+        var rejected = await client.GetAsync("/api/v1/public/gelyx-ai/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=x");
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+
+        const string payload = """{"entry":[{"changes":[{"value":{"messages":[{"from":"5215512345678","id":"wamid.IT1","timestamp":"1766000000","type":"text","text":{"body":"Hola"}}]}}]}]}""";
+        var signature = "sha256=" + Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes("test-secret"), Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+
+        var unsigned = await client.PostAsync("/api/v1/public/gelyx-ai/whatsapp/webhook",
+            new StringContent(payload, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);
+
+        async Task<HttpResponseMessage> SignedAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/public/gelyx-ai/whatsapp/webhook")
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Add("X-Hub-Signature-256", signature);
+            return await client.SendAsync(request);
+        }
+
+        var first = await SignedAsync();
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Contains("\"queued\":1", await first.Content.ReadAsStringAsync());
+        var duplicate = await SignedAsync();
+        Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+        Assert.Contains("\"queued\":0", await duplicate.Content.ReadAsStringAsync());
     }
 
     [Fact]
