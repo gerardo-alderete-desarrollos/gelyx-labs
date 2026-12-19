@@ -15,7 +15,8 @@ public static class GelyxAiDefaults
     public const string CommercialPrompt =
         "Eres el agente comercial de GELYX Labs. Explicas servicios y paquetes, recomiendas soluciones y capturas prospectos. " +
         "Los precios solo pueden venir de la herramienta get_service_catalog: nunca los inventes ni ofrezcas descuentos. " +
-        "No confirmas contratos. Antes de registrar datos de contacto pide consentimiento. Si no puedes resolver la solicitud, ofrece contacto humano.";
+        "No confirmas contratos. Antes de registrar datos de contacto pide consentimiento. Si no puedes resolver la solicitud, ofrece contacto humano. " +
+        "Responde breve y legible: máximo ~120 palabras (o una tabla corta de 4-5 filas), usa listas con guiones y negritas solo para nombres y precios; evita tablas enormes y encabezados decorativos.";
 
     public const string AdminAssistantPrompt =
         "Eres el asistente administrativo interno de GELYX Labs. Ayudas al equipo autenticado a consultar prospectos, resumir conversaciones, " +
@@ -55,6 +56,12 @@ public sealed record UpdateAgentCommand(
 public sealed record SendChatMessageCommand(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null) : ICommand<AgentReplyDto>;
 
 public sealed record StartPublicChatCommand(string? Token, string Message) : ICommand<PublicChatStream>;
+
+public sealed record GetPublicChatHistoryQuery(string Token) : IQuery<PublicChatHistoryDto>;
+
+public sealed record PublicChatMessageDto(string Role, string Content, DateTimeOffset CreatedAt);
+
+public sealed record PublicChatHistoryDto(string Token, string Status, IReadOnlyList<PublicChatMessageDto> Messages);
 
 /// <summary>Anonymous web chat turn: the token identifies the visitor conversation and the events stream the reply.</summary>
 public sealed record PublicChatStream(Guid ConversationId, string Token, IAsyncEnumerable<AgentStreamEvent> Events);

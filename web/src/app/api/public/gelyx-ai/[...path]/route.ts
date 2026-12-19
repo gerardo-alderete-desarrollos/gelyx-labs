@@ -6,6 +6,13 @@ function validPath(path: string[]): boolean {
   return path.length > 0 && path.every((segment) => /^[\w-]+$/.test(segment));
 }
 
+export async function GET(_request: Request, context: RouteContext) {
+  const { path } = await context.params;
+  if (!validPath(path)) return Response.json({ code: "invalid_path" }, { status: 400 });
+  const response = await apiFetch(`public/gelyx-ai/${path.map(encodeURIComponent).join("/")}`);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: response.headers });
+}
+
 export async function POST(request: Request, context: RouteContext) {
   const { path } = await context.params;
   if (!validPath(path)) return Response.json({ code: "invalid_path" }, { status: 400 });

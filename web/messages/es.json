@@ -736,7 +736,8 @@
       "privacyLink": "aviso de privacidad",
       "privacySuffix": ". Solo pedimos tus datos de contacto cuando tú lo autorizas.",
       "error": "No pude responder en este momento. Intenta de nuevo.",
-      "rateLimited": "El asistente está saturado ahora mismo. Espera unos segundos e intenta de nuevo."
+      "rateLimited": "El asistente está saturado ahora mismo. Espera unos segundos e intenta de nuevo.",
+      "newConversation": "Nueva conversación"
     }
   },
   "billing": {

@@ -35,6 +35,7 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 
         var publicGroup = app.MapGroup("public/gelyx-ai").WithTags("Gelyx AI public");
         publicGroup.MapPost("chat", PublicChatAsync).AllowAnonymous().RequireRateLimiting("ai-chat");
+        publicGroup.MapGet("chat/{token}", GetPublicChatHistoryAsync).AllowAnonymous().RequireRateLimiting("ai-chat");
         publicGroup.MapGet("whatsapp/webhook", VerifyWhatsAppWebhook).AllowAnonymous();
         publicGroup.MapPost("whatsapp/webhook", ReceiveWhatsAppWebhookAsync).AllowAnonymous();
     }
@@ -87,6 +88,12 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
     {
         var result = await dispatcher.Send(new GetChannelsQuery(), cancellationToken);
         return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetPublicChatHistoryAsync(string token, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetPublicChatHistoryQuery(token), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
     private static readonly JsonSerializerOptions SseJsonOptions = new(JsonSerializerDefaults.Web);
