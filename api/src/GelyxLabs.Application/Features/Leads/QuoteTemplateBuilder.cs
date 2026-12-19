@@ -92,6 +92,14 @@ public static class QuoteTemplateBuilder
             sb.AppendLine(texts.MeetingHint);
         }
         sb.AppendLine();
+        sb.AppendLine("PRÓXIMOS PASOS");
+        sb.AppendLine("1. Agenda tu videollamada (o respóndenos con tus dudas).");
+        sb.AppendLine("2. Revisamos tu proyecto juntos y ajustamos el alcance.");
+        sb.AppendLine("3. Te enviamos la cotización final para tu firma.");
+        sb.AppendLine();
+        sb.AppendLine("¿Dudas? Responde este correo o escríbenos por WhatsApp al +52 56 6507 6883.");
+        sb.AppendLine("Aviso de privacidad: https://gelyxs-labs.vercel.app/privacidad");
+        sb.AppendLine();
         sb.AppendLine("Saludos,");
         sb.AppendLine("Equipo GELYX Labs");
         sb.AppendLine("gelyxlabs@gmail.com");

@@ -215,6 +215,7 @@ export function LeadsPage() {
                 <td className="px-4 py-3">
                   <div className="font-medium">{l.name}</div>
                   <div className="text-xs text-muted-foreground">{l.company || "-"}</div>
+                  {l.source === "gelyx-ai" && <span className="mt-1 inline-block rounded-full bg-[var(--brand-cyan)]/15 px-2 py-0.5 text-[11px] font-medium text-[var(--brand-cyan)]">Gelyx AI</span>}
                 </td>
                 <td className="px-4 py-3">
                   <div>{l.email}</div>
@@ -255,6 +256,16 @@ export function LeadsPage() {
             <div><span className="text-muted-foreground">Fuente:</span> {selected.source ?? "-"}</div>
             <div><span className="text-muted-foreground">Fecha:</span> {new Date(selected.createdAt).toLocaleString("es-MX")}</div>
           </div>
+          {selected.source === "gelyx-ai" && (
+            <div className="rounded-xl border border-[var(--brand-cyan)]/40 bg-[var(--brand-cyan)]/5 p-4 text-sm">
+              <p className="font-medium">Prospecto captado por Gelyx AI (chat web)</p>
+              <p className="mt-1 text-muted-foreground">
+                El agente registró este lead desde la conversación. La selección de paquete, extras y presupuesto proviene del catálogo autorizado;
+                revisa el detalle antes de cotizar.
+              </p>
+              {selected.quoteTotal != null && <p className="mt-2 font-medium">Estimado del chat: ${fmt(selected.quoteTotal)} MXN + IVA</p>}
+            </div>
+          )}
           <div className="rounded-xl bg-muted/40 p-4 text-sm whitespace-pre-wrap">{selected.message}</div>
 
           {(() => {
@@ -262,7 +273,7 @@ export function LeadsPage() {
             if (!q) return null;
             return (
               <div className="rounded-xl border border-border p-4">
-                <h3 className="font-heading text-sm font-semibold">Selección del cotizador</h3>
+                <h3 className="font-heading text-sm font-semibold">{selected.source === "gelyx-ai" ? "Lo que pidió en el chat" : "Selección del cotizador"}</h3>
                 <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
                   {q.packageName && <li>• Paquete: {q.packageName} (${fmt(q.basePrice ?? 0)})</li>}
                   {(q.extras ?? []).map((e) => <li key={e.label}>• Extra: {e.label} (${fmt(e.price)})</li>)}

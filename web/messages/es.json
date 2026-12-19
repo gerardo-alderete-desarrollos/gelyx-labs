@@ -772,7 +772,73 @@
         "quoteProject": "Cotizar proyecto",
         "mainNavigation": "Navegación principal"
       },
-      "hero": {
+          "clientLogos": {
+      "trustedBy": "Empresas que confían en nosotros"
+    },
+    "services": {
+      "title": "Servicios",
+      "subtitle": "Cuatro líneas de especialización tecnológica para acompañar a tu empresa en cada etapa.",
+      "items": {
+        "consulting": "Diagnóstico tecnológico, estrategia de transformación digital, arquitectura de soluciones y roadmaps.",
+        "studio": "Landing pages, e-commerce, aplicaciones web y sistemas empresariales con diseño UX/UI.",
+        "data": "Dashboards, ingeniería e integración de datos, Data Warehouse y gobierno de datos.",
+        "ai": "Agentes inteligentes, automatización de procesos, IA generativa e integración de modelos."
+      }
+    },
+    "process": {
+      "title": "Proceso",
+      "steps": {
+        "understand": {
+          "title": "Entendemos",
+          "desc": "Analizamos tu negocio, procesos y objetivos antes de construir."
+        },
+        "design": {
+          "title": "Diseñamos",
+          "desc": "Proponemos una solución práctica, escalable y sin sobredimensionar."
+        },
+        "build": {
+          "title": "Desarrollamos",
+          "desc": "Construimos con tecnología moderna, segura y mantenible."
+        },
+        "support": {
+          "title": "Acompañamos",
+          "desc": "Soporte, evolución y mejora continua junto a tu equipo."
+        }
+      }
+    },
+    "testimonials": {
+      "title": "Lo que dicen nuestros clientes",
+      "items": {
+        "gymerup": {
+          "quote": "GELYX Labs entendió el ritmo de un gimnasio: la plataforma de seguimiento quedó rápida para entrenadores y atletas, con métricas claras y lista para crecer con nosotros.",
+          "role": "Fundador · Ecosistema fitness"
+        },
+        "bookeritos": {
+          "quote": "El equipo entendió nuestro negocio antes de escribir una línea de código. La gestión de suscripciones y libros infantiles ahora es simple para las familias y escalable para nosotros.",
+          "role": "Dirección de producto · Libros infantiles"
+        },
+        "trip": {
+          "quote": "Profesionales, ágiles y cercanos. Nos construyeron la plataforma con la que operamos reservas y experiencias turísticas todo el año. Los recomiendo para cualquier proyecto digital.",
+          "role": "Dirección general · Turismo"
+        }
+      }
+    },
+    "portfolio": {
+      "title": "Portafolio",
+      "subtitle": "Productos y plataformas desarrollados por GELYX Labs.",
+      "product": "Producto",
+      "visit": "Visitar →"
+    },
+    "caseStudy": {
+      "eyebrow": "Caso de éxito",
+      "description": "Plataforma de seguimiento de entrenamiento y ecosistema fitness. Diseñamos una experiencia ágil para gimnasios y atletas, con métricas en tiempo real y escalabilidad para crecer.",
+      "bullets": [
+        "Seguimiento de entrenamiento en tiempo real",
+        "Ecosistema fitness para gimnasios",
+        "Seguro, escalable y mantenible"
+      ]
+    },
+  "hero": {
         "headline": "Convertimos tus ideas en soluciones digitales que hacen crecer tu negocio.",
         "description": "En GELYX Labs diseñamos, desarrollamos e implementamos software a la medida para PYMES: consultoría, desarrollo web, datos e inteligencia artificial. Hacemos simple lo complejo.",
         "requestQuote": "Solicitar cotización",

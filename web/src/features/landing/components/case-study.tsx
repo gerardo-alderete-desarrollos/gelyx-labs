@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Reveal } from "./reveal";
 
 export function CaseStudy() {
+  const t = useTranslations("landing.caseStudy");
+  const bullets = t.raw("bullets") as string[];
   const ref = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState(0);
 
@@ -25,16 +28,11 @@ export function CaseStudy() {
       <div className="mx-auto max-w-7xl px-6">
         <div className="grid items-center gap-10 lg:grid-cols-2">
           <Reveal>
-            <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan)]">Caso de éxito</p>
+            <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan)]">{t("eyebrow")}</p>
             <h2 className="mt-3 font-heading text-3xl font-bold tracking-tight md:text-4xl">GymerUp</h2>
-            <p className="mt-4 text-muted-foreground">
-              Plataforma de seguimiento de entrenamiento y ecosistema fitness. Diseñamos una experiencia
-              ágil para gimnasios y atletas, con métricas en tiempo real y escalabilidad para crecer.
-            </p>
+            <p className="mt-4 text-muted-foreground">{t("description")}</p>
             <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
-              <li>✓ Seguimiento de entrenamiento en tiempo real</li>
-              <li>✓ Ecosistema fitness para gimnasios</li>
-              <li>✓ Seguro, escalable y mantenible</li>
+              {bullets.map((bullet) => <li key={bullet}>✓ {bullet}</li>)}
             </ul>
           </Reveal>
           <div className="relative h-80 overflow-hidden rounded-2xl border border-border bg-black">
