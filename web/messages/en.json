@@ -759,5 +759,203 @@
       "cancelPrompt": "SAT cancellation reason (01, 02, 03 or 04):",
       "cancelled": "Invoice cancelled",
       "cancelError": "The invoice could not be cancelled"
+    },
+  "landing": {
+      "nav": {
+        "services": "Services",
+        "portfolio": "Portfolio",
+        "pricing": "Pricing",
+        "calculator": "Calculator",
+        "process": "Process",
+        "quote": "Quote",
+        "login": "Sign in",
+        "quoteProject": "Get a quote",
+        "mainNavigation": "Main navigation"
+      },
+      "hero": {
+        "headline": "We turn your ideas into digital solutions that grow your business.",
+        "description": "At GELYX Labs we design, develop and implement custom software for SMBs: consulting, web development, data and artificial intelligence. We make the complex simple.",
+        "requestQuote": "Request a quote",
+        "viewPortfolio": "View portfolio",
+        "stats": {
+          "businessLines": "business lines",
+          "ownProducts": "own products",
+          "practical": "practical focus",
+          "global": "with global reach"
+        }
+      },
+      "pricing": {
+        "eyebrow": "Transparent pricing",
+        "title": "Packages to get started",
+        "subtitle": "Base prices (before VAT) from our 2026 catalog. The final price is confirmed in writing according to scope.",
+        "popular": "Most popular",
+        "from": "from",
+        "plans": {
+          "landing": {
+            "name": "Landing Express",
+            "price": "$2,990",
+            "note": "MXN + VAT · one-time",
+            "desc": "For entrepreneurs who need a presence and to receive contacts right away.",
+            "features": [
+              "1 page (up to 5 blocks/sections)",
+              "Responsive design (mobile and desktop)",
+              "WhatsApp button + form",
+              "Your content and images integrated",
+              "Publishing and basic testing",
+              "1 round of adjustments included",
+              "Delivery: 3 to 5 business days"
+            ],
+            "cta": "Quote a landing page"
+          },
+          "corporate": {
+            "name": "Corporate Website",
+            "price": "$6,990",
+            "note": "MXN + VAT · one-time",
+            "desc": "For companies that need to present their services with a professional image.",
+            "features": [
+              "Up to 4 pages (Home, About, Services, Contact)",
+              "Mobile-friendly design",
+              "Form, WhatsApp and map",
+              "Basic SEO per page",
+              "2 rounds of adjustments included",
+              "Publishing and setup",
+              "Delivery: 7 to 12 business days"
+            ],
+            "cta": "Quote a website"
+          },
+          "store": {
+            "name": "Online store",
+            "price": "$9,990",
+            "note": "MXN + VAT · from",
+            "desc": "Start selling online with a catalog and payments.",
+            "features": [
+              "Up to 15 initial products",
+              "Cart and checkout",
+              "1 compatible payment gateway",
+              "Basic shipping setup",
+              "Responsive design + initial training",
+              "Professional option (larger catalog) from $16,900"
+            ],
+            "cta": "Quote a store"
+          }
+        },
+        "support": {
+          "title": "Support and maintenance (optional)",
+          "plans": {
+            "essential": {
+              "name": "Essential",
+              "price": "$490/mo",
+              "items": [
+                "Monthly availability review",
+                "Basic functionality review",
+                "1 hour of minor changes",
+                "Monthly backup",
+                "Availability monitoring",
+                "Security updates (plugins, core and theme)",
+                "90-day fix warranty",
+                "Max. response 2 business days"
+              ]
+            },
+            "business": {
+              "name": "Business",
+              "price": "$890/mo",
+              "items": [
+                "Everything in Essential",
+                "Up to 2 hours of changes",
+                "Text and image updates",
+                "Monthly report",
+                "Max. response 1 business day"
+              ]
+            },
+            "premium": {
+              "name": "Premium",
+              "price": "$1,790/mo",
+              "items": [
+                "Everything in Business",
+                "Up to 5 hours of support/changes",
+                "Monthly technical review",
+                "Monthly report",
+                "Max. response 4 business hours"
+              ]
+            }
+          }
+        },
+        "others": {
+          "landingBusiness": {
+            "title": "Business Landing",
+            "desc": "A more complete landing page (up to 8 blocks, more customization, initial SEO, 2 rounds of adjustments).",
+            "price": "$4,990 MXN + VAT"
+          },
+          "custom": {
+            "title": "Custom software / system",
+            "desc": "Systems, dashboards, portals, APIs and automation.",
+            "price": "From $29,900 MXN + VAT",
+            "note": "(subject to diagnosis and scope)"
+          }
+        },
+        "notes": "* Prices before VAT. They do not include hosting, business email, third-party licenses, gateway fees, ads, copywriting/photography, logo or bulk uploads, unless expressly indicated. The domain (.com / .com.mx) can be added as an optional extra in the calculator. Support plans include monthly backup, availability monitoring and security updates (plugins, core and theme); Business and Premium include a monthly report. The 90-day fix warranty applies only to fixes already made: the Essential support plan stays active during that period. 50% to start the project, 30% after the first client review and 20% on final delivery (with the domain purchased, if it was added as an extra). The final price is confirmed in writing according to scope."
+      },
+      "calculator": {
+      "packages": {
+        "landing": { "desc": "1 page to present your offer and receive contacts.", "includes": ["Up to 5 blocks", "Responsive design", "WhatsApp + form", "Content integration", "1 round of adjustments", "Delivery 3-5 business days"] },
+        "web": { "desc": "4-page site for a professional image.", "includes": ["Home, About, Services, Contact", "Responsive design", "Form + WhatsApp + map", "Basic SEO per page", "2 rounds of adjustments", "Delivery 7-12 business days"] },
+        "ecommerce": { "desc": "Start selling online.", "includes": ["Up to 15 products", "Cart and checkout", "1 payment gateway", "Basic shipping setup", "Initial training", "Responsive design"] },
+        "sistema": { "desc": "Systems, portals and automation.", "includes": ["Requirements gathering", "Functional/technical proposal", "UX/UI design", "Phased development", "Testing and deployment", "Training and warranty"] }
+      },
+      "monthlyPlan": "Monthly maintenance plan ({name})",
+      "annualPlan": "Annual support plan ({name})",
+        "eyebrow": "Calculator",
+        "title": "Estimate your project in seconds",
+        "subtitle": "Pick the type of solution and the extras. Get an instant estimate (before VAT). No commitment.",
+        "unavailable": "The calculator is not available right now. Write to us on WhatsApp or through the form.",
+        "step1": "1. What do you need?",
+        "from": "from",
+        "supportOptional": "Support plan (optional)",
+        "noSupport": "No support",
+        "noSupportDesc": "I don't need support or maintenance",
+        "supportDesc": "Support and maintenance plan",
+        "perMonth": "/month",
+        "step2": "2. Extras (optional)",
+        "estimate": "Your estimate",
+        "vat": "MXN + VAT",
+        "customPriceNote": "Reference base price. Quoted after diagnosis and scope.",
+        "estimateNote": "Estimated \"from\" price. The final price depends on scope and is confirmed in writing.",
+        "requestQuote": "Request this quote",
+        "whatsappQuote": "Quote via WhatsApp",
+        "includes": "Includes",
+        "domainNote": "* The domain (.com / .com.mx) can be added as an optional extra. Does not include hosting, email, third-party licenses, gateway fees, ads or copywriting/photography unless added.",
+        "paymentNote": "50% to start the project, 30% after the first client review and 20% on final delivery (with the domain purchased, if it was added as an extra).",
+        "warrantyNote": "Support plans include a 90-day fix warranty for errors attributable to development.",
+        "whatsappMessage": "Hi GELYX Labs, I'd like a quote for: {package} ({extras}). Estimate: ${total} MXN + VAT.",
+        "noExtras": "no extras",
+        "leadMessage": "Estimated quote from the calculator:\\n- Package: {package} (from ${price} MXN + VAT)\\n- Extras: {extras}\\n- Estimated total: ${total} MXN + VAT\\n\\nTell me more about my project: "
+      },
+      "quoteSection": {
+        "eyebrow": "First step",
+        "title": "Request a quote",
+        "description": "Tell us about your project and we'll reply with a clear proposal. No commitment, no fine print.",
+        "benefits": [
+          "Reply in less than 24 business hours",
+          "Initial diagnosis at no cost",
+          "Proposal with scope, time and price",
+          "Option of a meeting to review your project"
+        ],
+        "directTitle": "Prefer to write to us directly?",
+        "email": "Email:",
+        "whatsapp": "WhatsApp:"
+      },
+      "footer": {
+        "ctaEyebrow": "Have a project in mind?",
+        "ctaTitle": "Let's make it happen.",
+        "ctaButton": "Request a quote",
+        "tagline": "GELYX Labs — Technology & Innovation. Ideas into reality. We make the complex simple.",
+        "services": "Services",
+        "social": "Social",
+        "rights": "© {year} GELYX Labs. All rights reserved.",
+        "pricing": "Pricing",
+        "calculator": "Calculator",
+        "privacy": "Privacy notice",
+        "terms": "Terms and conditions"
+      }
     }
 }

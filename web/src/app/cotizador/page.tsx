@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getPublicCatalog } from "@/features/catalog/services/public-catalog";
 import { QuoteCalculator } from "@/features/landing/components/quote-calculator";
 import { SiteHeader } from "@/features/landing/components/site-header";
+import { SiteFooter } from "@/features/landing/components/footer";
+import { GelyxAiChatWidget } from "@/features/gelyx-ai/components/chat-widget";
 import { QuoteSection } from "@/features/landing/components/quote-section";
 
 export const metadata: Metadata = {
@@ -16,6 +18,8 @@ export default async function CotizadorPage() {
       <SiteHeader />
       <QuoteCalculator catalog={catalog} />
       <QuoteSection />
+      <SiteFooter />
+      <GelyxAiChatWidget />
     </main>
   );
 }

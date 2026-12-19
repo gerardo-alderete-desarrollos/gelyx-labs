@@ -759,5 +759,203 @@
       "cancelPrompt": "Motivo de cancelación SAT (01, 02, 03 o 04):",
       "cancelled": "Factura cancelada",
       "cancelError": "No se pudo cancelar la factura"
+    },
+  "landing": {
+      "nav": {
+        "services": "Servicios",
+        "portfolio": "Portafolio",
+        "pricing": "Precios",
+        "calculator": "Cotizador",
+        "process": "Proceso",
+        "quote": "Cotización",
+        "login": "Acceder",
+        "quoteProject": "Cotizar proyecto",
+        "mainNavigation": "Navegación principal"
+      },
+      "hero": {
+        "headline": "Convertimos tus ideas en soluciones digitales que hacen crecer tu negocio.",
+        "description": "En GELYX Labs diseñamos, desarrollamos e implementamos software a la medida para PYMES: consultoría, desarrollo web, datos e inteligencia artificial. Hacemos simple lo complejo.",
+        "requestQuote": "Solicitar cotización",
+        "viewPortfolio": "Ver portafolio",
+        "stats": {
+          "businessLines": "líneas de negocio",
+          "ownProducts": "productos propios",
+          "practical": "enfoque práctico",
+          "global": "con proyección global"
+        }
+      },
+      "pricing": {
+        "eyebrow": "Precios transparentes",
+        "title": "Paquetes para empezar",
+        "subtitle": "Precios base (antes de IVA) según nuestro catálogo 2026. El precio final se confirma por escrito según alcance.",
+        "popular": "Más popular",
+        "from": "desde",
+        "plans": {
+          "landing": {
+            "name": "Landing Express",
+            "price": "$2,990",
+            "note": "MXN + IVA · pago único",
+            "desc": "Para emprendedores que necesitan presencia y recibir contactos ya.",
+            "features": [
+              "1 página (hasta 5 bloques/secciones)",
+              "Diseño responsive (móvil y escritorio)",
+              "Botón WhatsApp + formulario",
+              "Integración de tu contenido e imágenes",
+              "Publicación y pruebas básicas",
+              "1 ronda de ajustes incluida",
+              "Entrega: 3 a 5 días hábiles"
+            ],
+            "cta": "Cotizar landing"
+          },
+          "corporate": {
+            "name": "Web Corporativa",
+            "price": "$6,990",
+            "note": "MXN + IVA · pago único",
+            "desc": "Para empresas que necesitan presentar servicios con imagen profesional.",
+            "features": [
+              "Hasta 4 páginas (Inicio, Nosotros, Servicios, Contacto)",
+              "Diseño adaptable a dispositivos móviles",
+              "Formulario, WhatsApp y mapa",
+              "SEO básico por página",
+              "2 rondas de ajustes incluidas",
+              "Publicación y configuración",
+              "Entrega: 7 a 12 días hábiles"
+            ],
+            "cta": "Cotizar web"
+          },
+          "store": {
+            "name": "Tienda en línea",
+            "price": "$9,990",
+            "note": "MXN + IVA · desde",
+            "desc": "Empieza a vender por internet con catálogo y pagos.",
+            "features": [
+              "Hasta 15 productos iniciales",
+              "Carrito y proceso de compra",
+              "1 pasarela de pago compatible",
+              "Configuración básica de entregas",
+              "Diseño adaptable + capacitación inicial",
+              "Opción profesional (catálogo ampliado) desde $16,900"
+            ],
+            "cta": "Cotizar tienda"
+          }
+        },
+        "support": {
+          "title": "Soporte y mantenimiento (opcional)",
+          "plans": {
+            "essential": {
+              "name": "Esencial",
+              "price": "$490/mes",
+              "items": [
+                "Revisión mensual de disponibilidad",
+                "Revisión básica de funcionamiento",
+                "1 hora de cambios menores",
+                "Respaldo mensual",
+                "Monitoreo de disponibilidad",
+                "Actualizaciones de seguridad (plugins, núcleo y tema)",
+                "Garantía de corrección de 90 días",
+                "Respuesta máx. 2 días hábiles"
+              ]
+            },
+            "business": {
+              "name": "Negocio",
+              "price": "$890/mes",
+              "items": [
+                "Todo lo de Esencial",
+                "Hasta 2 horas de modificaciones",
+                "Actualización de textos e imágenes",
+                "Reporte mensual",
+                "Respuesta máx. 1 día hábil"
+              ]
+            },
+            "premium": {
+              "name": "Premium",
+              "price": "$1,790/mes",
+              "items": [
+                "Todo lo de Negocio",
+                "Hasta 5 horas de soporte/cambios",
+                "Revisión técnica mensual",
+                "Reporte mensual",
+                "Respuesta máx. 4 horas hábiles"
+              ]
+            }
+          }
+        },
+        "others": {
+          "landingBusiness": {
+            "title": "Landing Negocio",
+            "desc": "Landing más completa (hasta 8 bloques, mayor personalización, SEO inicial, 2 rondas de ajustes).",
+            "price": "$4,990 MXN + IVA"
+          },
+          "custom": {
+            "title": "Software / sistema a la medida",
+            "desc": "Sistemas, dashboards, portales, APIs y automatización.",
+            "price": "Desde $29,900 MXN + IVA",
+            "note": "(sujeto a diagnóstico y alcance)"
+          }
+        },
+        "notes": "* Precios antes de IVA. No incluyen hosting, correo empresarial, licencias de terceros, comisiones de pasarela, pauta, redacción/fotografía, logo ni carga masiva, salvo indicación expresa. El dominio (.com / .com.mx) se puede agregar como extra opcional en el cotizador. Los planes de soporte incluyen respaldo mensual, monitoreo de disponibilidad y actualizaciones de seguridad (plugins, núcleo y tema); Negocio y Premium incluyen reporte mensual. La garantía de corrección de 90 días se aplica solo a las correcciones ya realizadas: durante ese periodo el plan Esencial de soporte permanece vigente. 50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final (con el dominio comprado, si se agregó como extra). El precio final se confirma por escrito según alcance."
+      },
+      "calculator": {
+      "packages": {
+        "landing": { "desc": "1 página para presentar tu oferta y recibir contactos.", "includes": ["Hasta 5 bloques", "Diseño responsive", "WhatsApp + formulario", "Integración de contenido", "1 ronda de ajustes", "Entrega 3-5 días hábiles"] },
+        "web": { "desc": "Sitio de 4 páginas para imagen profesional.", "includes": ["Inicio, Nosotros, Servicios, Contacto", "Diseño adaptable", "Formulario + WhatsApp + mapa", "SEO básico por página", "2 rondas de ajustes", "Entrega 7-12 días hábiles"] },
+        "ecommerce": { "desc": "Empieza a vender en internet.", "includes": ["Hasta 15 productos", "Carrito y checkout", "1 pasarela de pago", "Configuración básica de envíos", "Capacitación inicial", "Diseño adaptable"] },
+        "sistema": { "desc": "Sistemas, portales y automatización.", "includes": ["Levantamiento de requerimientos", "Propuesta funcional/técnica", "Diseño UX/UI", "Desarrollo por fases", "Pruebas y despliegue", "Capacitación y garantía"] }
+      },
+      "monthlyPlan": "Plan mantenimiento mensual ({name})",
+      "annualPlan": "Plan soporte anual ({name})",
+        "eyebrow": "Cotizador",
+        "title": "Calcula tu proyecto en segundos",
+        "subtitle": "Elige el tipo de solución y los extras. Obtén un precio estimado al instante (antes de IVA). Sin compromiso.",
+        "unavailable": "El cotizador no está disponible por el momento. Escríbenos por WhatsApp o desde el formulario.",
+        "step1": "1. ¿Qué necesitas?",
+        "from": "desde",
+        "supportOptional": "Plan de soporte (opcional)",
+        "noSupport": "Sin soporte",
+        "noSupportDesc": "No requiero soporte ni mantenimiento",
+        "supportDesc": "Plan de soporte y mantenimiento",
+        "perMonth": "/mes",
+        "step2": "2. Extras (opcional)",
+        "estimate": "Tu estimado",
+        "vat": "MXN + IVA",
+        "customPriceNote": "Precio base de referencia. Se cotiza según diagnóstico y alcance.",
+        "estimateNote": "Precio estimado \"desde\". El precio final depende del alcance y se confirma por escrito.",
+        "requestQuote": "Solicitar esta cotización",
+        "whatsappQuote": "Cotizar por WhatsApp",
+        "includes": "Incluye",
+        "domainNote": "* El dominio (.com / .com.mx) se puede agregar como extra opcional. No incluye hosting, correo, licencias de terceros, comisiones de pasarela, pauta ni redacción/fotografía salvo que se agregue.",
+        "paymentNote": "50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final (con el dominio comprado, si se agregó como extra).",
+        "warrantyNote": "Los planes de soporte incluyen garantía de corrección de 90 días por errores atribuibles al desarrollo.",
+        "whatsappMessage": "Hola GELYX Labs, quiero cotizar: {package} ({extras}). Estimado: ${total} MXN + IVA.",
+        "noExtras": "sin extras",
+        "leadMessage": "Cotización estimada desde el cotizador:\\n- Paquete: {package} (desde ${price} MXN + IVA)\\n- Extras: {extras}\\n- Total estimado: ${total} MXN + IVA\\n\\nCuéntame más sobre mi proyecto: "
+      },
+      "quoteSection": {
+        "eyebrow": "Primer paso",
+        "title": "Solicita una cotización",
+        "description": "Cuéntanos tu proyecto y te respondemos con una propuesta clara. Sin compromiso y sin letra chica.",
+        "benefits": [
+          "Respuesta en menos de 24 horas hábiles",
+          "Diagnóstico inicial sin costo",
+          "Propuesta con alcance, tiempo y precio",
+          "Opción de reunión para revisar tu proyecto"
+        ],
+        "directTitle": "¿Prefieres escribirnos directo?",
+        "email": "Correo:",
+        "whatsapp": "WhatsApp:"
+      },
+      "footer": {
+        "ctaEyebrow": "¿Tienes un proyecto en mente?",
+        "ctaTitle": "Hagámoslo realidad.",
+        "ctaButton": "Solicitar cotización",
+        "tagline": "GELYX Labs — Technology & Innovation. Ideas into reality. Hacemos simple lo complejo.",
+        "services": "Servicios",
+        "social": "Redes",
+        "rights": "© {year} GELYX Labs. Todos los derechos reservados.",
+        "pricing": "Precios",
+        "calculator": "Cotizador",
+        "privacy": "Aviso de privacidad",
+        "terms": "Términos y condiciones"
+      }
     }
 }

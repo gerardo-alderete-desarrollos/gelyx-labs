@@ -1,18 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { PublicCatalog } from "@/features/catalog/types/catalog.types";
 import { Reveal } from "./reveal";
 
 type Pkg = { id: string; name: string; price: number; desc: string; includes: string[] };
 type Extra = { id: string; label: string; price: number; originalPrice?: number };
-
-const packageCopy: Record<string, { desc: string; includes: string[] }> = {
-  landing: { desc: "1 página para presentar tu oferta y recibir contactos.", includes: ["Hasta 5 bloques", "Diseño responsive", "WhatsApp + formulario", "Integración de contenido", "1 ronda de ajustes", "Entrega 3-5 días hábiles"] },
-  web: { desc: "Sitio de 4 páginas para imagen profesional.", includes: ["Inicio, Nosotros, Servicios, Contacto", "Diseño adaptable", "Formulario + WhatsApp + mapa", "SEO básico por página", "2 rondas de ajustes", "Entrega 7-12 días hábiles"] },
-  ecommerce: { desc: "Empieza a vender en internet.", includes: ["Hasta 15 productos", "Carrito y checkout", "1 pasarela de pago", "Configuración básica de envíos", "Capacitación inicial", "Diseño adaptable"] },
-  sistema: { desc: "Sistemas, portales y automatización.", includes: ["Levantamiento de requerimientos", "Propuesta funcional/técnica", "Diseño UX/UI", "Desarrollo por fases", "Pruebas y despliegue", "Capacitación y garantía"] },
-};
 
 /**
  * Used only when the public catalog cannot be loaded from the API, so the
@@ -48,14 +42,19 @@ const fallbackCatalog: PublicCatalog = {
 const fmt = (n: number) => n.toLocaleString("es-MX");
 
 export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog | null }>) {
+  const t = useTranslations("landing.calculator");
   const source = catalog ?? fallbackCatalog;
 
-  const packages = useMemo((): Pkg[] => source.packages.map((entry) => ({
-    id: entry.id,
-    name: entry.name,
-    price: entry.price,
-    ...(packageCopy[entry.id] ?? { desc: "", includes: [] }),
-  })), [source]);
+  const packages = useMemo((): Pkg[] => source.packages.map((entry) => {
+    const known = ["landing", "web", "ecommerce", "sistema"].includes(entry.id);
+    return {
+      id: entry.id,
+      name: entry.name,
+      price: entry.price,
+      desc: known ? t(`packages.${entry.id}.desc`) : "",
+      includes: known ? (t.raw(`packages.${entry.id}.includes`) as string[]) : [],
+    };
+  }), [source, t]);
 
   const supportPlans = source.supportPlans;
   const [pkgId, setPkgId] = useState(packages[0]?.id ?? "");
@@ -67,9 +66,9 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
   const supportPlan = supportPlans.find((entry) => entry.id === supportPlanId);
 
   const planExtras = useMemo((): Extra[] => supportPlan ? [
-    { id: "plan-mensual", label: `Plan mantenimiento mensual (${supportPlan.name})`, price: supportPlan.price },
-    { id: "plan-anual", label: `Plan soporte anual (${supportPlan.name})`, price: Math.round(supportPlan.price * 12 * 0.9), originalPrice: supportPlan.price * 12 },
-  ] : [], [supportPlan]);
+    { id: "plan-mensual", label: t("monthlyPlan", { name: supportPlan.name }), price: supportPlan.price },
+    { id: "plan-anual", label: t("annualPlan", { name: supportPlan.name }), price: Math.round(supportPlan.price * 12 * 0.9), originalPrice: supportPlan.price * 12 },
+  ] : [], [supportPlan, t]);
 
   const extras = useMemo((): Extra[] => [
     ...source.extras.map((entry) => ({ id: entry.id, label: entry.name, price: entry.price })),
@@ -98,7 +97,7 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
     return (
       <section id="cotizador" className="border-t border-border bg-card/40 py-24">
         <div className="mx-auto max-w-7xl px-6 text-center text-muted-foreground">
-          El cotizador no está disponible por el momento. Escríbenos por WhatsApp o desde el formulario.
+          {t("unavailable")}
         </div>
       </section>
     );
@@ -123,35 +122,44 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
         currency: "MXN",
         generatedAt: new Date().toISOString(),
       },
-      message: `Cotización estimada desde el cotizador:\n- Paquete: ${pkg.name} (desde $${fmt(pkg.price)} MXN + IVA)\n- Extras: ${extraNames.length ? extraNames.join(", ") : "Ninguno"}\n- Total estimado: $${fmt(total)} MXN + IVA\n\nCuéntame más sobre mi proyecto: `,
+      message: t("leadMessage", {
+        package: pkg.name,
+        price: fmt(pkg.price),
+        extras: extraNames.length ? extraNames.join(", ") : t("noExtras"),
+        total: fmt(total),
+      }),
     };
     window.dispatchEvent(new CustomEvent("gelyx:quote", { detail }));
     document.getElementById("cotizacion")?.scrollIntoView({ behavior: "smooth" });
   }
 
-  const waText = encodeURIComponent(`Hola GELYX Labs, quiero cotizar: ${pkg.name} (${selectedExtras.map((extra) => extra.label).join(", ") || "sin extras"}). Estimado: $${fmt(total)} MXN + IVA.`);
+  const waText = encodeURIComponent(t("whatsappMessage", {
+    package: pkg.name,
+    extras: selectedExtras.map((extra) => extra.label).join(", ") || t("noExtras"),
+    total: fmt(total),
+  }));
   const isCustom = pkgId === "sistema";
 
   return (
     <section id="cotizador" className="border-t border-border bg-card/40 py-24">
       <div className="mx-auto max-w-7xl px-6">
         <Reveal>
-          <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan)]">Cotizador</p>
-          <h2 className="mt-3 font-heading text-3xl font-bold tracking-tight md:text-4xl">Calcula tu proyecto en segundos</h2>
-          <p className="mt-3 max-w-2xl text-muted-foreground">Elige el tipo de solución y los extras. Obtén un precio estimado al instante (antes de IVA). Sin compromiso.</p>
+          <p className="text-sm uppercase tracking-widest text-[var(--brand-cyan)]">{t("eyebrow")}</p>
+          <h2 className="mt-3 font-heading text-3xl font-bold tracking-tight md:text-4xl">{t("title")}</h2>
+          <p className="mt-3 max-w-2xl text-muted-foreground">{t("subtitle")}</p>
         </Reveal>
 
         <div className="mt-10 grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="space-y-6">
             <div>
-              <p className="mb-3 text-sm font-medium">1. ¿Qué necesitas?</p>
+              <p className="mb-3 text-sm font-medium">{t("step1")}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {packages.map((entry) => (
                   <button key={entry.id} type="button" onClick={() => setPkgId(entry.id)}
                     className={`rounded-xl border p-4 text-left transition ${pkgId === entry.id ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-heading font-semibold">{entry.name}</span>
-                      <span className="text-xs text-muted-foreground">desde ${fmt(entry.price)}</span>
+                      <span className="text-xs text-muted-foreground">{t("from")} ${fmt(entry.price)}</span>
                     </div>
                     {entry.desc && <p className="mt-1 text-xs text-muted-foreground">{entry.desc}</p>}
                   </button>
@@ -161,24 +169,24 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
 
             {supportPlans.length > 0 && (
               <div>
-                <p className="mb-3 text-sm font-medium">Plan de soporte (opcional)</p>
+                <p className="mb-3 text-sm font-medium">{t("supportOptional")}</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <button type="button" onClick={() => setSupportPlanId("")}
                     className={`rounded-xl border p-4 text-left transition ${supportPlanId === "" ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-heading font-semibold">Sin soporte</span>
+                      <span className="font-heading font-semibold">{t("noSupport")}</span>
                       <span className="text-xs text-muted-foreground">$0</span>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">No requiero soporte ni mantenimiento</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{t("noSupportDesc")}</p>
                   </button>
                   {supportPlans.map((plan) => (
                     <button key={plan.id} type="button" onClick={() => setSupportPlanId(plan.id)}
                       className={`rounded-xl border p-4 text-left transition ${supportPlanId === plan.id ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-heading font-semibold">{plan.name}</span>
-                        <span className="text-xs text-muted-foreground">{fmt(plan.price)}/mes</span>
+                        <span className="text-xs text-muted-foreground">{fmt(plan.price)}{t("perMonth")}</span>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">Plan de soporte y mantenimiento</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{t("supportDesc")}</p>
                     </button>
                   ))}
                 </div>
@@ -186,7 +194,7 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
             )}
 
             <div>
-              <p className="mb-3 text-sm font-medium">2. Extras (opcional)</p>
+              <p className="mb-3 text-sm font-medium">{t("step2")}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {extras.map((extra) => (
                   <label key={extra.id} className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm transition ${selected.includes(extra.id) ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5" : "border-border hover:bg-muted/40"}`}>
@@ -210,22 +218,22 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-            <p className="text-sm text-muted-foreground">Tu estimado</p>
+            <p className="text-sm text-muted-foreground">{t("estimate")}</p>
             <p className="mt-1 font-heading text-2xl font-bold">{pkg.name}</p>
             <div className="mt-4 flex items-baseline gap-2">
               <span className="font-heading text-4xl font-bold">${fmt(total)}</span>
-              <span className="text-sm text-muted-foreground">MXN + IVA</span>
+              <span className="text-sm text-muted-foreground">{t("vat")}</span>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">{isCustom ? "Precio base de referencia. Se cotiza según diagnóstico y alcance." : "Precio estimado \"desde\". El precio final depende del alcance y se confirma por escrito."}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{isCustom ? t("customPriceNote") : t("estimateNote")}</p>
             <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
               {pkg.includes.map((item) => <li key={item} className="flex gap-2"><span className="text-[var(--brand-cyan)]">✓</span><span>{item}</span></li>)}
               {selectedExtras.map((extra) => <li key={extra.id} className="flex gap-2"><span className="text-[var(--brand-cyan)]">+</span><span>{extra.label}</span></li>)}
             </ul>
             <div className="mt-6 space-y-3">
-              <button type="button" onClick={applyToForm} className="w-full rounded-full bg-[var(--brand-gradient)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90">Solicitar esta cotización</button>
-              <a href={`https://wa.me/525665076883?text=${waText}`} target="_blank" rel="noreferrer" className="block w-full rounded-full border border-border px-5 py-3 text-center text-sm font-medium hover:bg-muted">Cotizar por WhatsApp</a>
+              <button type="button" onClick={applyToForm} className="w-full rounded-full bg-[var(--brand-gradient)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90">{t("requestQuote")}</button>
+              <a href={`https://wa.me/525665076883?text=${waText}`} target="_blank" rel="noreferrer" className="block w-full rounded-full border border-border px-5 py-3 text-center text-sm font-medium hover:bg-muted">{t("whatsappQuote")}</a>
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">* El dominio (.com / .com.mx) se puede agregar como extra opcional. No incluye hosting, correo, licencias de terceros, comisiones de pasarela, pauta ni redacción/fotografía salvo que se agregue. 50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final (con el dominio comprado, si se agregó como extra). Los planes de soporte incluyen garantía de corrección de 90 días por errores atribuibles al desarrollo.</p>
+            <p className="mt-4 text-xs text-muted-foreground">* {t("domainNote")} {t("paymentNote")} {t("warrantyNote")}</p>
           </div>
         </div>
       </div>

@@ -44,6 +44,7 @@ vi.mock("next-intl", async () => {
         return message.replace(/\{(\w+)\}/g, (_match, name: string) => String(values?.[name] ?? `{${name}}`));
       };
       translate.has = (key: string) => typeof lookup(namespace, key) === "string";
+      translate.raw = (key: string) => lookup(namespace, key);
       return translate;
     },
   };
