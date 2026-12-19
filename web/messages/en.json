@@ -736,7 +736,8 @@
       "privacyLink": "privacy notice",
       "privacySuffix": ". We only ask for your contact details when you authorize it.",
       "error": "I could not reply right now. Try again.",
-      "rateLimited": "The assistant is busy right now. Wait a few seconds and try again."
+      "rateLimited": "The assistant is busy right now. Wait a few seconds and try again.",
+      "newConversation": "New conversation"
     }
   },
   "billing": {

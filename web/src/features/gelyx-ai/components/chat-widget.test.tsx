@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GelyxAiChatWidget } from "./chat-widget";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -16,6 +16,8 @@ function sseResponse(frames: string[]): Response {
 }
 
 describe("GelyxAiChatWidget", () => {
+  beforeEach(() => localStorage.clear());
+
   it("opens the chat and renders the streamed reply", async () => {
     const fetchMock = vi.fn().mockResolvedValue(sseResponse([
       'event: conversation\ndata: {"token":"chat-token"}\n\n',
@@ -31,7 +33,7 @@ describe("GelyxAiChatWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
 
     expect(await screen.findByText("Hola desde Gelyx AI")).toBeInTheDocument();
-    expect(sessionStorage.getItem("gelyx-ai-chat-token")).toBe("chat-token");
+    expect(localStorage.getItem("gelyx-ai-chat-token")).toBe("chat-token");
     expect(fetchMock).toHaveBeenCalledWith("/api/public/gelyx-ai/chat", expect.objectContaining({ method: "POST" }));
     vi.unstubAllGlobals();
   });
@@ -44,6 +46,26 @@ describe("GelyxAiChatWidget", () => {
 
     expect(document.cookie).toContain("NEXT_LOCALE=en");
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("restores the conversation history from the server token", async () => {
+    localStorage.setItem("gelyx-ai-chat-token", "saved-token");
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      token: "saved-token",
+      status: "active",
+      messages: [
+        { role: "user", content: "Pregunta anterior", createdAt: "2026-12-19T00:00:00Z" },
+        { role: "assistant", content: "Respuesta anterior", createdAt: "2026-12-19T00:00:01Z" },
+      ],
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<GelyxAiChatWidget />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir el chat" }));
+
+    expect(await screen.findByText("Pregunta anterior")).toBeInTheDocument();
+    expect(screen.getByText("Respuesta anterior")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/public/gelyx-ai/chat/saved-token");
+    vi.unstubAllGlobals();
   });
 
   it("shows a rate limit message when the provider is saturated", async () => {

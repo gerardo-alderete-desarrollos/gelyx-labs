@@ -128,6 +128,26 @@ public sealed class StartPublicChatHandler(IGelyxAiRepository repository, IWorks
     }
 }
 
+public sealed class GetPublicChatHistoryHandler(IGelyxAiRepository repository, IWorkspaceContext workspace)
+    : IQueryHandler<GetPublicChatHistoryQuery, PublicChatHistoryDto>
+{
+    public async Task<Result<PublicChatHistoryDto>> Handle(GetPublicChatHistoryQuery query, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query.Token)) return Result.Failure<PublicChatHistoryDto>(GelyxAiError.ConversationNotFound);
+        var workspaceId = await workspace.GetWorkspaceIdAsync(cancellationToken);
+        var conversation = await repository.FindConversationByPublicTokenAsync(query.Token, cancellationToken);
+        if (conversation is null || conversation.WorkspaceId != workspaceId)
+            return Result.Failure<PublicChatHistoryDto>(GelyxAiError.ConversationNotFound);
+        var messages = await repository.GetMessagesAsync(conversation.Id, 100, cancellationToken);
+        return Result.Success(new PublicChatHistoryDto(
+            conversation.PublicToken!,
+            conversation.Status,
+            messages.Where(message => message.Role is "user" or "assistant")
+                .Select(message => new PublicChatMessageDto(message.Role, message.Content, message.CreatedAt))
+                .ToArray()));
+    }
+}
+
 public sealed class GetConversationsHandler(IGelyxAiRepository repository, IWorkspaceContext workspace)
     : IQueryHandler<GetConversationsQuery, GelyxLabs.Application.PagedResult<ConversationSummaryDto>>
 {

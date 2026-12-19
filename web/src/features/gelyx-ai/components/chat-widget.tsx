@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { MessageCircle, Send, X } from "lucide-react";
+import { MessageCircle, RotateCcw, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
+import { ChatMarkdown } from "./chat-markdown";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -25,6 +26,26 @@ export function GelyxAiChatWidget() {
     if (list && typeof list.scrollTo === "function") list.scrollTo({ top: list.scrollHeight });
   }, [messages, open]);
 
+  // Restore the visitor history: only the conversation token is stored in the browser,
+  // the messages live in the server (ai_messages) and are fetched by that token.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) return;
+      try {
+        const response = await fetch(`/api/public/gelyx-ai/chat/${encodeURIComponent(token)}`);
+        if (!response.ok || cancelled) return;
+        const history = (await response.json()) as { messages: { role: string; content: string }[] };
+        if (cancelled) return;
+        setMessages(history.messages.map((item) => ({ role: item.role === "assistant" ? "assistant" : "user", content: item.content })));
+      } catch {
+        // Keep the widget usable if the history cannot be loaded.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   function updateAssistant(append: string) {
     setMessages((prev) => {
       const next = [...prev];
@@ -44,7 +65,7 @@ export function GelyxAiChatWidget() {
     const rawData = lines.find((line) => line.startsWith("data: "))?.slice(6);
     if (!eventName || !rawData) return;
     const data = JSON.parse(rawData) as { token?: string; text?: string; code?: string };
-    if (eventName === "conversation" && data.token) sessionStorage.setItem(TOKEN_KEY, data.token);
+    if (eventName === "conversation" && data.token) localStorage.setItem(TOKEN_KEY, data.token);
     else if (eventName === "delta" && data.text) updateAssistant(data.text);
     else if (eventName === "error") setError(data.code === "ai_provider_rate_limited" ? t("rateLimited") : t("error"));
   }
@@ -62,7 +83,7 @@ export function GelyxAiChatWidget() {
       const response = await fetch("/api/public/gelyx-ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: sessionStorage.getItem(TOKEN_KEY), message }),
+        body: JSON.stringify({ token: localStorage.getItem(TOKEN_KEY), message }),
       });
       if (!response.ok || !response.body) {
         const body = (await response.json().catch(() => null)) as { code?: string } | null;
@@ -102,6 +123,11 @@ export function GelyxAiChatWidget() {
             </div>
             <div className="flex items-center gap-1">
               <LocaleSwitcher compact />
+              <button type="button" aria-label={t("newConversation")} title={t("newConversation")}
+                onClick={() => { localStorage.removeItem(TOKEN_KEY); setMessages([]); setError(null); }}
+                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+                <RotateCcw className="size-4" />
+              </button>
               <button type="button" aria-label={t("close")} onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
                 <X className="size-4" />
               </button>
@@ -113,9 +139,13 @@ export function GelyxAiChatWidget() {
             {messages.map((message, index) => (
               <li key={index}
                 className={message.role === "assistant" ? "rounded-lg bg-muted/50 px-3 py-2" : "ml-auto max-w-[85%] rounded-lg border border-border px-3 py-2"}>
-                <p className="whitespace-pre-wrap break-words">
-                  {message.content || (sending ? t("typing") : "")}
-                </p>
+                {message.role === "assistant" && message.content ? (
+                  <ChatMarkdown content={message.content} />
+                ) : (
+                  <p className="whitespace-pre-wrap break-words">
+                    {message.content || (sending ? t("typing") : "")}
+                  </p>
+                )}
               </li>
             ))}
           </ol>
