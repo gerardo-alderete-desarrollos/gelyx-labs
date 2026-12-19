@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Pricing } from "@/features/landing/components/pricing";
 import { SiteHeader } from "@/features/landing/components/site-header";
+import { SiteFooter } from "@/features/landing/components/footer";
+import { GelyxAiChatWidget } from "@/features/gelyx-ai/components/chat-widget";
 import { QuoteSection } from "@/features/landing/components/quote-section";
 
 export const metadata: Metadata = {
@@ -14,6 +16,8 @@ export default function PreciosPage() {
       <SiteHeader />
       <Pricing />
       <QuoteSection />
+      <SiteFooter />
+      <GelyxAiChatWidget />
     </main>
   );
 }
