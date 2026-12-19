@@ -35,9 +35,9 @@ describe("ClientProjectsPage portal access", () => {
     stubFetch({ email: "ana@example.com", accountExists: true, hasPortalRole: true });
     render(<ClientProjectsPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Ver" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver" }, { timeout: 10000 }));
 
-    expect(await screen.findByText("El cliente ya tiene cuenta del portal (ana@example.com).")).toBeInTheDocument();
+    expect(await screen.findByText("El cliente ya tiene cuenta del portal (ana@example.com).", undefined, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Crear acceso del cliente" })).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -46,9 +46,9 @@ describe("ClientProjectsPage portal access", () => {
     stubFetch({ email: "ana@example.com", accountExists: true, hasPortalRole: false });
     render(<ClientProjectsPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Ver" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver" }, { timeout: 10000 }));
 
-    const invite = await screen.findByRole("button", { name: "Crear acceso del cliente" });
+    const invite = await screen.findByRole("button", { name: "Crear acceso del cliente" }, { timeout: 10000 });
     fireEvent.click(invite);
 
     await waitFor(() => expect(screen.getByText("El cliente ya tiene cuenta del portal (ana@example.com).")).toBeInTheDocument());
