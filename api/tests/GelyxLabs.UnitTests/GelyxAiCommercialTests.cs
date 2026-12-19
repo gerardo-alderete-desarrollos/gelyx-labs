@@ -49,7 +49,7 @@ public sealed class GelyxAiCommercialTests
     public async Task CreateLead_RequiresConsentBeforeRegistering()
     {
         var dispatcher = Substitute.For<IDispatcher>();
-        var result = await new CreateLeadTool(dispatcher)
+        var result = await new CreateLeadTool(dispatcher, Substitute.For<ICatalogRepository>(), Substitute.For<IGelyxAiRepository>())
             .ExecuteAsync("""{"name":"Ana","email":"ana@example.com","consent":false}""", Context, CancellationToken.None);
 
         Assert.Equal("lead_consent_required", result.Error.Code);
@@ -59,7 +59,7 @@ public sealed class GelyxAiCommercialTests
     [Fact]
     public async Task CreateLead_RejectsInvalidEmail()
     {
-        var result = await new CreateLeadTool(Substitute.For<IDispatcher>())
+        var result = await new CreateLeadTool(Substitute.For<IDispatcher>(), Substitute.For<ICatalogRepository>(), Substitute.For<IGelyxAiRepository>())
             .ExecuteAsync("""{"name":"Ana","email":"not-an-email","consent":true}""", Context, CancellationToken.None);
         Assert.Equal("lead_invalid_email", result.Error.Code);
     }
@@ -73,14 +73,26 @@ public sealed class GelyxAiCommercialTests
                 "Quiero una página", "new", null, DateTimeOffset.UtcNow, null, null, null, null, null, null,
                 false, null, null, "gelyx-ai")));
 
-        var result = await new CreateLeadTool(dispatcher)
-            .ExecuteAsync("""{"name":"Ana","email":"ana@example.com","message":"Quiero una página","consent":true}""", Context, CancellationToken.None);
+        var catalog = Substitute.For<ICatalogRepository>();
+        catalog.GetActiveAsync(Arg.Any<CancellationToken>()).Returns([
+            new CatalogItemDto(Guid.NewGuid(), "package", "web", "Web Corporativa", 6990m, true, 10),
+            new CatalogItemDto(Guid.NewGuid(), "extra", "seo", "SEO inicial", 1200m, true, 20),
+        ]);
+        var repository = Substitute.For<IGelyxAiRepository>();
+        var conversation = new Conversation { WorkspaceId = Context.WorkspaceId };
+        repository.FindConversationAsync(Context.ConversationId, Context.WorkspaceId, Arg.Any<CancellationToken>()).Returns(conversation);
+
+        var result = await new CreateLeadTool(dispatcher, catalog, repository)
+            .ExecuteAsync("""{"name":"Ana","email":"ana@example.com","message":"Quiero una página","packageKey":"web","extraKeys":["seo","desconocido"],"consent":true}""", Context, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("created", result.Value);
         await dispatcher.Received(1).Send(
-            Arg.Is<CreateLeadCommand>(command => command.Email == "ana@example.com" && command.Source == "gelyx-ai" && command.PrivacyAccepted),
+            Arg.Is<CreateLeadCommand>(command => command.Email == "ana@example.com" && command.Source == "gelyx-ai" && command.PrivacyAccepted &&
+                command.Quote != null && command.Quote.Subtotal == 8190m && command.Quote.Extras!.Count == 1 &&
+                command.Budget != null && command.Budget.Contains("8,190")),
             Arg.Any<CancellationToken>());
+        await repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]

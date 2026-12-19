@@ -81,7 +81,7 @@ public sealed class GelyxAiSecurityTests
     {
         var dispatcher = Substitute.For<IDispatcher>();
         // "consent" as a string must not pass the boolean check.
-        var result = await new CreateLeadTool(dispatcher)
+        var result = await new CreateLeadTool(dispatcher, Substitute.For<GelyxLabs.Application.Features.Catalog.ICatalogRepository>(), Substitute.For<IGelyxAiRepository>())
             .ExecuteAsync("""{"name":"Ana","email":"ana@example.com","consent":"true"}""", AnonymousContext, CancellationToken.None);
 
         Assert.Equal("lead_consent_required", result.Error.Code);

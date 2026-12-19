@@ -1,5 +1,6 @@
 namespace GelyxLabs.Application.Features.GelyxAi;
 
+using System.Globalization;
 using System.Text.Json;
 using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.Catalog;
@@ -117,17 +118,17 @@ public sealed class RecommendServiceTool(ICatalogRepository catalog) : IAiTool
 }
 
 /// <summary>Registers a prospect through the existing leads module (requires explicit consent).</summary>
-public sealed class CreateLeadTool(IDispatcher dispatcher) : IAiTool
+public sealed class CreateLeadTool(IDispatcher dispatcher, ICatalogRepository catalog, IGelyxAiRepository repository) : IAiTool
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public string Key => "create_lead";
 
     public string Description =>
-        "Registers the prospect's contact request. Only call it after the customer explicitly agreed to be contacted (consent=true).";
+        "Registers the prospect's contact request, optionally with the package/extras the customer is interested in. Only call it after the customer explicitly agreed to be contacted (consent=true).";
 
     public string ParametersJsonSchema =>
-        """{"type":"object","properties":{"name":{"type":"string"},"email":{"type":"string"},"phone":{"type":"string"},"company":{"type":"string"},"message":{"type":"string","description":"Summary of what the customer needs"},"projectType":{"type":"string"},"consent":{"type":"boolean","description":"True only when the customer explicitly accepted to be contacted and the privacy notice"}},"required":["name","email","consent"],"additionalProperties":false}""";
+        """{"type":"object","properties":{"name":{"type":"string"},"email":{"type":"string"},"phone":{"type":"string"},"company":{"type":"string"},"message":{"type":"string","description":"Summary of what the customer needs"},"projectType":{"type":"string"},"packageKey":{"type":"string","description":"Catalog package key the customer chose (from get_service_catalog)"},"extraKeys":{"type":"array","items":{"type":"string"},"description":"Catalog extra keys of interest"},"supportPlanKey":{"type":"string","description":"Catalog support plan key, if any"},"consent":{"type":"boolean","description":"True only when the customer explicitly accepted to be contacted and the privacy notice"}},"required":["name","email","consent"],"additionalProperties":false}""";
 
     public async Task<Result<string>> ExecuteAsync(string argumentsJson, AiToolContext context, CancellationToken cancellationToken)
     {
@@ -139,19 +140,52 @@ public sealed class CreateLeadTool(IDispatcher dispatcher) : IAiTool
         if (!AiToolArguments.GetBoolean(argumentsJson, "consent"))
             return Result.Failure<string>(GelyxAiError.LeadConsentRequired);
 
+        // Prices always come from the server catalog, never from the model.
+        var active = await catalog.GetActiveAsync(cancellationToken);
+        var package = active.FirstOrDefault(item => item.Kind == CatalogKinds.Package && item.Key == AiToolArguments.GetString(argumentsJson, "packageKey"));
+        var extraKeys = AiToolArguments.GetStringArray(argumentsJson, "extraKeys");
+        var extras = active.Where(item => item.Kind == CatalogKinds.Extra && extraKeys.Contains(item.Key))
+            .Select(item => new QuoteItemDto(item.Key, item.Name, item.Price)).ToArray();
+        var support = active.FirstOrDefault(item => item.Kind == CatalogKinds.Support && item.Key == AiToolArguments.GetString(argumentsJson, "supportPlanKey"));
+        var subtotal = (package?.Price ?? 0) + extras.Sum(extra => extra.Price) + (support?.Price ?? 0);
+        var quote = package is null && extras.Length == 0 && support is null
+            ? null
+            : new LeadQuoteDto(
+                PackageId: package?.Key,
+                PackageName: package?.Name,
+                BasePrice: package?.Price ?? 0,
+                Extras: extras,
+                Scope: null,
+                SupportPlanId: support?.Key,
+                SupportPlanName: support?.Name,
+                AnnualSupport: false,
+                Subtotal: subtotal,
+                Currency: "MXN",
+                GeneratedAt: DateTimeOffset.UtcNow);
+
         var created = await dispatcher.Send(new CreateLeadCommand(
             Name: name,
             Email: email,
             Phone: AiToolArguments.GetString(argumentsJson, "phone"),
             Company: AiToolArguments.GetString(argumentsJson, "company"),
             Service: null,
-            Budget: null,
+            Budget: subtotal > 0 ? $"${subtotal.ToString("N0", CultureInfo.GetCultureInfo("es-MX"))} MXN (estimado)" : null,
             Message: AiToolArguments.GetString(argumentsJson, "message") ?? "Solicitud de contacto desde Gelyx AI",
             ProjectType: AiToolArguments.GetString(argumentsJson, "projectType"),
             Source: "gelyx-ai",
+            Quote: quote,
             PrivacyAccepted: true), cancellationToken);
         if (created.IsFailure) return Result.Failure<string>(created.Error);
-        return Result.Success(JsonSerializer.Serialize(new { status = "created", leadId = created.Value.Id }, JsonOptions));
+
+        // Link the conversation to the new lead so the team can read the chat from the lead.
+        var conversation = await repository.FindConversationAsync(context.ConversationId, context.WorkspaceId, cancellationToken);
+        if (conversation is not null)
+        {
+            conversation.LeadId = created.Value.Id;
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result.Success(JsonSerializer.Serialize(new { status = "created", leadId = created.Value.Id, estimatedSubtotal = subtotal }, JsonOptions));
     }
 
     private static bool IsEmail(string email) =>
@@ -197,6 +231,14 @@ public static class AiToolArguments
         return root is { } element && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
+
+    public static IReadOnlyList<string> GetStringArray(string argumentsJson, string property)
+    {
+        var root = Parse(argumentsJson);
+        return root is { } element && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToArray()
+            : [];
     }
 
     public static bool GetBoolean(string argumentsJson, string property)

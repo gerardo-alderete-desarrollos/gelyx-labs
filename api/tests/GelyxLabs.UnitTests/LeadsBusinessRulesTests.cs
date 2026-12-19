@@ -35,6 +35,9 @@ public sealed class LeadsBusinessRulesTests
         Assert.Contains("Hasta 5 bloques", template.BodyText);
         Assert.Contains("Plan de mantenimiento mensual: Esencial", template.BodyText);
         Assert.DoesNotContain("[Incluye aquí", template.BodyText);
+        Assert.Contains("PRÓXIMOS PASOS", template.BodyText);
+        Assert.Contains("Aviso de privacidad", template.BodyText);
+        Assert.Contains("+52 56 6507 6883", template.BodyText);
     }
 
     [Fact]
