@@ -772,7 +772,73 @@
         "quoteProject": "Get a quote",
         "mainNavigation": "Main navigation"
       },
-      "hero": {
+          "clientLogos": {
+      "trustedBy": "Companies that trust us"
+    },
+    "services": {
+      "title": "Services",
+      "subtitle": "Four technology specialization lines to accompany your company at every stage.",
+      "items": {
+        "consulting": "Technology diagnosis, digital transformation strategy, solution architecture and roadmaps.",
+        "studio": "Landing pages, e-commerce, web applications and enterprise systems with UX/UI design.",
+        "data": "Dashboards, data engineering and integration, Data Warehouse and data governance.",
+        "ai": "Intelligent agents, process automation, generative AI and model integration."
+      }
+    },
+    "process": {
+      "title": "Process",
+      "steps": {
+        "understand": {
+          "title": "We understand",
+          "desc": "We analyze your business, processes and goals before building."
+        },
+        "design": {
+          "title": "We design",
+          "desc": "We propose a practical, scalable solution without over-engineering."
+        },
+        "build": {
+          "title": "We build",
+          "desc": "We build with modern, secure and maintainable technology."
+        },
+        "support": {
+          "title": "We support",
+          "desc": "Support, evolution and continuous improvement with your team."
+        }
+      }
+    },
+    "testimonials": {
+      "title": "What our clients say",
+      "items": {
+        "gymerup": {
+          "quote": "GELYX Labs understood the pace of a gym: the tracking platform stayed fast for trainers and athletes, with clear metrics and ready to grow with us.",
+          "role": "Founder · Fitness ecosystem"
+        },
+        "bookeritos": {
+          "quote": "The team understood our business before writing a line of code. Managing subscriptions and children's books is now simple for families and scalable for us.",
+          "role": "Product direction · Children's books"
+        },
+        "trip": {
+          "quote": "Professional, agile and close. They built the platform we use to run bookings and tourism experiences all year. I recommend them for any digital project.",
+          "role": "General management · Tourism"
+        }
+      }
+    },
+    "portfolio": {
+      "title": "Portfolio",
+      "subtitle": "Products and platforms developed by GELYX Labs.",
+      "product": "Product",
+      "visit": "Visit →"
+    },
+    "caseStudy": {
+      "eyebrow": "Success story",
+      "description": "Training tracking platform and fitness ecosystem. We designed an agile experience for gyms and athletes, with real-time metrics and scalability to grow.",
+      "bullets": [
+        "Real-time training tracking",
+        "Fitness ecosystem for gyms",
+        "Secure, scalable and maintainable"
+      ]
+    },
+  "hero": {
         "headline": "We turn your ideas into digital solutions that grow your business.",
         "description": "At GELYX Labs we design, develop and implement custom software for SMBs: consulting, web development, data and artificial intelligence. We make the complex simple.",
         "requestQuote": "Request a quote",
