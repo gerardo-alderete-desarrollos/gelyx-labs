@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
-import { isAppLocale, locales } from "@/i18n/routing";
+import { useTranslations } from "next-intl";
 import { MessageCircle, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LocaleSwitcher } from "@/components/layout/locale-switcher";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -14,9 +13,6 @@ const TOKEN_KEY = "gelyx-ai-chat-token";
 /** Floating Gelyx AI commercial chat for visitors of the public site. */
 export function GelyxAiChatWidget() {
   const t = useTranslations("gelyxAi.widget");
-  const selectedLocale = useLocale();
-  const locale = isAppLocale(selectedLocale) ? selectedLocale : "es";
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -28,13 +24,6 @@ export function GelyxAiChatWidget() {
     const list = listRef.current;
     if (list && typeof list.scrollTo === "function") list.scrollTo({ top: list.scrollHeight });
   }, [messages, open]);
-
-  function changeLocale(next: string) {
-    if (!isAppLocale(next) || next === locale) return;
-    const secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `NEXT_LOCALE=${next}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
-    router.refresh();
-  }
 
   function updateAssistant(append: string) {
     setMessages((prev) => {
@@ -112,14 +101,7 @@ export function GelyxAiChatWidget() {
               <p className="text-xs text-muted-foreground">{t("subtitle")}</p>
             </div>
             <div className="flex items-center gap-1">
-              <div className="flex rounded-full border border-border text-[11px] uppercase" role="group" aria-label="ES/EN">
-                {locales.map((option) => (
-                  <button key={option} type="button" onClick={() => changeLocale(option)} aria-pressed={locale === option}
-                    className={`rounded-full px-2 py-0.5 ${locale === option ? "bg-muted font-semibold" : "text-muted-foreground"}`}>
-                    {option}
-                  </button>
-                ))}
-              </div>
+              <LocaleSwitcher compact />
               <button type="button" aria-label={t("close")} onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
                 <X className="size-4" />
               </button>

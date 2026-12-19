@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { LocaleSwitcher } from "@/components/layout/locale-switcher";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Counter } from "./counter";
 import { Reveal } from "./reveal";
 import { AnimatedHeadline } from "./animated-headline";
@@ -21,9 +23,11 @@ export function Hero() {
           <a href="#proceso" className="text-muted-foreground hover:text-foreground">Proceso</a>
           <a href="#cotizacion" className="text-muted-foreground hover:text-foreground">Cotización</a>
         </nav>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <LocaleSwitcher compact />
           <Link href="/login" className={buttonVariants({ variant: "outline", size: "sm" })}>Acceder</Link>
-          <a href="#cotizacion" className={buttonVariants({ size: "sm" })}>Cotizar proyecto</a>
+          <a href="#cotizacion" className={`${buttonVariants({ size: "sm" })} hidden sm:inline-flex`}>Cotizar proyecto</a>
         </div>
       </header>
 

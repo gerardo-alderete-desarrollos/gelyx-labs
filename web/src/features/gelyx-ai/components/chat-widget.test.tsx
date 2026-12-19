@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GelyxAiChatWidget } from "./chat-widget";
 
@@ -36,14 +36,14 @@ describe("GelyxAiChatWidget", () => {
     vi.unstubAllGlobals();
   });
 
-  it("switches the widget language with the ES/EN toggle", () => {
+  it("switches the widget language with the language selector", async () => {
     render(<GelyxAiChatWidget />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir el chat" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "en" }));
+    fireEvent.change(screen.getByLabelText("Idioma"), { target: { value: "en" } });
 
     expect(document.cookie).toContain("NEXT_LOCALE=en");
-    expect(refresh).toHaveBeenCalled();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
   it("shows a rate limit message when the provider is saturated", async () => {
