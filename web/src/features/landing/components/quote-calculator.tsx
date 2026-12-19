@@ -223,7 +223,7 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
             </ul>
             <div className="mt-6 space-y-3">
               <button type="button" onClick={applyToForm} className="w-full rounded-full bg-[var(--brand-gradient)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90">Solicitar esta cotización</button>
-              <a href={`https://wa.me/525562300984?text=${waText}`} target="_blank" rel="noreferrer" className="block w-full rounded-full border border-border px-5 py-3 text-center text-sm font-medium hover:bg-muted">Cotizar por WhatsApp</a>
+              <a href={`https://wa.me/525665076883?text=${waText}`} target="_blank" rel="noreferrer" className="block w-full rounded-full border border-border px-5 py-3 text-center text-sm font-medium hover:bg-muted">Cotizar por WhatsApp</a>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">* El dominio (.com / .com.mx) se puede agregar como extra opcional. No incluye hosting, correo, licencias de terceros, comisiones de pasarela, pauta ni redacción/fotografía salvo que se agregue. 50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final (con el dominio comprado, si se agregó como extra). Los planes de soporte incluyen garantía de corrección de 90 días por errores atribuibles al desarrollo.</p>
           </div>

@@ -20,7 +20,7 @@ export function QuoteSection() {
             <div className="mt-8 rounded-2xl border border-border bg-card/60 p-5 text-sm">
               <p className="font-medium text-foreground">¿Prefieres escribirnos directo?</p>
               <p className="mt-2 text-muted-foreground">Correo: <a className="text-primary hover:underline" href="mailto:gelyxlabs@gmail.com">gelyxlabs@gmail.com</a></p>
-              <p className="mt-1 text-muted-foreground">WhatsApp: <a className="text-primary hover:underline" href="https://wa.me/525562300984" target="_blank" rel="noreferrer">+52 55 6230 0984</a></p>
+              <p className="mt-1 text-muted-foreground">WhatsApp: <a className="text-primary hover:underline" href="https://wa.me/525665076883" target="_blank" rel="noreferrer">+52 56 6507 6883</a></p>
             </div>
           </div>
           <QuoteForm />
