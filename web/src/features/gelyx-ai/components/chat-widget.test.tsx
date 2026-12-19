@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GelyxAiChatWidget } from "./chat-widget";
 
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
 function sseResponse(frames: string[]): Response {
   const stream = new ReadableStream({
     start(controller) {
@@ -31,6 +34,16 @@ describe("GelyxAiChatWidget", () => {
     expect(sessionStorage.getItem("gelyx-ai-chat-token")).toBe("chat-token");
     expect(fetchMock).toHaveBeenCalledWith("/api/public/gelyx-ai/chat", expect.objectContaining({ method: "POST" }));
     vi.unstubAllGlobals();
+  });
+
+  it("switches the widget language with the ES/EN toggle", () => {
+    render(<GelyxAiChatWidget />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir el chat" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "en" }));
+
+    expect(document.cookie).toContain("NEXT_LOCALE=en");
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("shows a rate limit message when the provider is saturated", async () => {
