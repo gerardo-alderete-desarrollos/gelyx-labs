@@ -7,7 +7,7 @@ import { fetchBff } from "@/lib/api/browser-client";
 import { isAppLocale, locales } from "@/i18n/routing";
 import { notify } from "@/lib/notify";
 
-export function LocaleSwitcher({ authenticated = false }: Readonly<{ authenticated?: boolean }>) {
+export function LocaleSwitcher({ authenticated = false, compact = false }: Readonly<{ authenticated?: boolean; compact?: boolean }>) {
   const selectedLocale = useLocale();
   const locale = isAppLocale(selectedLocale) ? selectedLocale : "es";
   const router = useRouter();
@@ -48,14 +48,14 @@ export function LocaleSwitcher({ authenticated = false }: Readonly<{ authenticat
       <span className="sr-only">{t("language")}</span>
       <select
         aria-label={t("language")}
-        className="h-9 rounded-lg border border-input bg-background px-2"
+        className={compact ? "h-8 rounded-lg border border-input bg-background px-1.5 text-xs" : "h-9 rounded-lg border border-input bg-background px-2"}
         value={locale}
         disabled={pending}
         onChange={(event) => void changeLocale(event.target.value)}
       >
         {locales.map((availableLocale) => (
           <option key={availableLocale} value={availableLocale}>
-            {localeNames.of(availableLocale) ?? availableLocale}
+            {compact ? availableLocale.toUpperCase() : localeNames.of(availableLocale) ?? availableLocale}
           </option>
         ))}
       </select>

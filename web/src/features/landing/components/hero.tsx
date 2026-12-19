@@ -1,6 +1,6 @@
-import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Counter } from "./counter";
+import { SiteHeader } from "./site-header";
 import { Reveal } from "./reveal";
 import { AnimatedHeadline } from "./animated-headline";
 
@@ -8,24 +8,7 @@ export function Hero() {
   return (
     <section className="relative overflow-hidden">
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,var(--brand-cyan)/15%,transparent_60%)]" />
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
-        <div className="flex items-center gap-3">
-          <img src="/brand/isotipo-transparente.png" alt="GELYX Labs" className="h-9 w-9" />
-          <span className="font-heading text-xl font-bold tracking-tight">GELYX Labs</span>
-        </div>
-        <nav className="hidden items-center gap-8 text-sm md:flex">
-          <a href="#servicios" className="text-muted-foreground hover:text-foreground">Servicios</a>
-          <a href="#portafolio" className="text-muted-foreground hover:text-foreground">Portafolio</a>
-          <a href="/precios" className="text-muted-foreground hover:text-foreground">Precios</a>
-          <a href="/cotizador" className="text-muted-foreground hover:text-foreground">Cotizador</a>
-          <a href="#proceso" className="text-muted-foreground hover:text-foreground">Proceso</a>
-          <a href="#cotizacion" className="text-muted-foreground hover:text-foreground">Cotización</a>
-        </nav>
-        <div className="flex items-center gap-3">
-          <Link href="/login" className={buttonVariants({ variant: "outline", size: "sm" })}>Acceder</Link>
-          <a href="#cotizacion" className={buttonVariants({ size: "sm" })}>Cotizar proyecto</a>
-        </div>
-      </header>
+      <SiteHeader />
 
       <div className="mx-auto max-w-7xl px-6 pb-24 pt-16 md:pt-24">
         <p className="mb-4 inline-flex items-center rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground">
