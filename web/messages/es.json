@@ -824,6 +824,24 @@
       }
     },
     "portfolio": {
+    "items": {
+      "gymerup": {
+        "description": "Seguimiento de entrenamiento y ecosistema fitness.",
+        "category": "Fitness"
+      },
+      "bookeritos": {
+        "description": "Suscripción y gestión de libros infantiles.",
+        "category": "Educación"
+      },
+      "cambiaeltrip": {
+        "description": "Experiencias turísticas habilitadas por tecnología propia.",
+        "category": "Turismo"
+      },
+      "contasync": {
+        "description": "Automatización contable y conciliación.",
+        "category": "Fintech"
+      }
+    },
       "title": "Portafolio",
       "subtitle": "Productos y plataformas desarrollados por GELYX Labs.",
       "product": "Producto",
@@ -962,6 +980,23 @@
         "notes": "* Precios antes de IVA. No incluyen hosting, correo empresarial, licencias de terceros, comisiones de pasarela, pauta, redacción/fotografía, logo ni carga masiva, salvo indicación expresa. El dominio (.com / .com.mx) se puede agregar como extra opcional en el cotizador. Los planes de soporte incluyen respaldo mensual, monitoreo de disponibilidad y actualizaciones de seguridad (plugins, núcleo y tema); Negocio y Premium incluyen reporte mensual. La garantía de corrección de 90 días se aplica solo a las correcciones ya realizadas: durante ese periodo el plan Esencial de soporte permanece vigente. 50% para iniciar el proyecto, 30% tras la primera revisión con el cliente y 20% a la entrega final (con el dominio comprado, si se agregó como extra). El precio final se confirma por escrito según alcance."
       },
       "calculator": {
+    "extras": {
+      "bloques": "Landing Negocio (hasta 8 bloques)",
+      "blog": "Blog / sección de noticias",
+      "seo": "SEO inicial + analítica",
+      "copy": "Redacción de textos",
+      "wa": "Chat WhatsApp Pro / automatización",
+      "catalog": "Carga extra de catálogo (+20 prod.)",
+      "dominio-com": "Dominio .com (primer año)",
+      "dominio-commx": "Dominio .com.mx (primer año)",
+      "logo": "Diseño de logo (opcional)",
+      "ai-agents": "Integración de agentes de IA"
+    },
+    "supportPlans": {
+      "esencial": "Esencial",
+      "negocio": "Negocio",
+      "premium": "Premium"
+    },
       "packages": {
         "landing": { "desc": "1 página para presentar tu oferta y recibir contactos.", "includes": ["Hasta 5 bloques", "Diseño responsive", "WhatsApp + formulario", "Integración de contenido", "1 ronda de ajustes", "Entrega 3-5 días hábiles"] },
         "web": { "desc": "Sitio de 4 páginas para imagen profesional.", "includes": ["Inicio, Nosotros, Servicios, Contacto", "Diseño adaptable", "Formulario + WhatsApp + mapa", "SEO básico por página", "2 rondas de ajustes", "Entrega 7-12 días hábiles"] },
@@ -996,7 +1031,67 @@
         "noExtras": "sin extras",
         "leadMessage": "Cotización estimada desde el cotizador:\\n- Paquete: {package} (desde ${price} MXN + IVA)\\n- Extras: {extras}\\n- Total estimado: ${total} MXN + IVA\\n\\nCuéntame más sobre mi proyecto: "
       },
-      "quoteSection": {
+      "quoteForm": {
+    "validation": {
+      "nameRequired": "Nombre requerido",
+      "emailInvalid": "Correo inválido",
+      "phoneRequired": "Teléfono requerido (WhatsApp)",
+      "projectTypeRequired": "Selecciona un tipo de proyecto",
+      "privacyRequired": "Debes aceptar el aviso de privacidad",
+      "messageMin": "Cuéntanos un poco más sobre tu proyecto"
+    },
+    "projectTypes": {
+      "landing": "Landing page",
+      "web": "Sitio web / corporativo",
+      "ecommerce": "Tienda en línea",
+      "sistema": "Sistema a la medida",
+      "app": "App / producto digital",
+      "otro": "Otro / no estoy seguro"
+    },
+    "budgets": [
+      "Menos de $3,000 MXN",
+      "$3,000 – $6,000 MXN",
+      "$6,000 – $10,000 MXN",
+      "$10,000 – $20,000 MXN",
+      "$20,000 – $50,000 MXN",
+      "Más de $50,000 MXN",
+      "Prefiero recibir propuesta"
+    ],
+    "placeholders": {
+      "name": "Nombre completo *",
+      "email": "Correo *",
+      "phone": "WhatsApp / Teléfono *",
+      "company": "Empresa (opcional)",
+      "projectType": "Tipo de proyecto *",
+      "budget": "Presupuesto estimado (ej. $6,990 MXN)",
+      "timeline": "¿Para cuándo lo necesitas?",
+      "message": "Cuéntanos tu proyecto: ¿qué necesitas, qué problema quieres resolver, tienes referencias? *"
+    },
+    "timelines": {
+      "asap": "Lo antes posible",
+      "1m": "En 1 mes",
+      "1-3m": "En 1 a 3 meses",
+      "3m+": "Más de 3 meses",
+      "explorando": "Solo estoy explorando"
+    },
+    "contacts": {
+      "whatsapp": "Prefiero contacto por WhatsApp",
+      "email": "Prefiero contacto por correo",
+      "llamada": "Prefiero una llamada"
+    },
+    "meeting": "Quiero agendar una reunión para revisar mi proyecto",
+    "privacyPrefix": "He leído y acepto el ",
+    "privacyLink": "aviso de privacidad",
+    "privacySuffix": ".",
+    "submit": "Solicitar cotización",
+    "submitting": "Enviando...",
+    "success": "¡Gracias! Recibimos tu solicitud. Te contactaremos en menos de 24 horas hábiles.",
+    "error": "No se pudo enviar la solicitud. Intenta de nuevo o escríbenos por WhatsApp.",
+    "disclaimerPrefix": "Al enviar aceptas que te contactemos para dar seguimiento a tu solicitud. Consulta nuestro ",
+    "disclaimerLink": "Aviso de privacidad",
+    "disclaimerSuffix": "."
+  },
+  "quoteSection": {
         "eyebrow": "Primer paso",
         "title": "Solicita una cotización",
         "description": "Cuéntanos tu proyecto y te respondemos con una propuesta clara. Sin compromiso y sin letra chica.",

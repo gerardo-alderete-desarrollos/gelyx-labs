@@ -10,7 +10,7 @@ class MockIntersectionObserver {
 
 const catalog = {
   packages: [{ id: "landing", name: "Landing Editada", price: 3500 }],
-  extras: [{ id: "seo", name: "SEO editado", price: 1500 }],
+  extras: [{ id: "extra-personalizado", name: "SEO editado", price: 1500 }],
   supportPlans: [],
 };
 

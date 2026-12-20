@@ -7,7 +7,7 @@ using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Errors;
 using GelyxLabs.Domain.Entities;
 
-public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null);
+public sealed record AgentRunRequest(Guid WorkspaceId, string AgentKey, Guid ConversationId, string UserMessage, Guid? UserId, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null, string? SystemHint = null);
 
 public abstract record AgentStreamEvent
 {
@@ -122,7 +122,9 @@ public sealed class AgentOrchestrator(IGelyxAiRepository repository, IAIProvider
             AiResponse? completion = null;
             var providerFailed = false;
             await foreach (var providerEvent in callProvider(
-                new AiRequest(agent.SystemPrompt, working, definitions, agent.Model, agent.Temperature),
+                new AiRequest(
+                    request.SystemHint is { Length: > 0 } hint ? $"{agent.SystemPrompt}\n\n{hint}" : agent.SystemPrompt,
+                    working, definitions, agent.Model, agent.Temperature),
                 cancellationToken))
             {
                 switch (providerEvent)

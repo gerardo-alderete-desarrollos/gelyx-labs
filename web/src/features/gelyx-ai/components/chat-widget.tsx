@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { isAppLocale } from "@/i18n/routing";
 import { MessageCircle, RotateCcw, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
@@ -14,6 +15,8 @@ const TOKEN_KEY = "gelyx-ai-chat-token";
 /** Floating Gelyx AI commercial chat for visitors of the public site. */
 export function GelyxAiChatWidget() {
   const t = useTranslations("gelyxAi.widget");
+  const selectedLocale = useLocale();
+  const language = isAppLocale(selectedLocale) ? selectedLocale : "es";
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -83,7 +86,7 @@ export function GelyxAiChatWidget() {
       const response = await fetch("/api/public/gelyx-ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: localStorage.getItem(TOKEN_KEY), message }),
+        body: JSON.stringify({ token: localStorage.getItem(TOKEN_KEY), message, language }),
       });
       if (!response.ok || !response.body) {
         const body = (await response.json().catch(() => null)) as { code?: string } | null;

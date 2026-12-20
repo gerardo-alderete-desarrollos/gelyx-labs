@@ -27,7 +27,11 @@ export function Portfolio({ projects }: { projects: Project[] }) {
         <h2 className="font-heading text-3xl font-bold tracking-tight md:text-4xl">{t("title")}</h2>
         <p className="mt-3 max-w-2xl text-muted-foreground">{t("subtitle")}</p>
         <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {items.map((project, index) => (
+          {items.map((project, index) => {
+            const known = t.has(`items.${project.id}.description`);
+            const description = known ? t(`items.${project.id}.description`) : project.shortDescription;
+            const category = t.has(`items.${project.id}.category`) ? t(`items.${project.id}.category`) : project.category ?? t("product");
+            return (
             <Reveal key={project.id} delay={index * 80}>
               <article className="group overflow-hidden rounded-2xl border border-border bg-card transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl">
                 <div className="relative h-52 overflow-hidden bg-black">
@@ -40,9 +44,9 @@ export function Portfolio({ projects }: { projects: Project[] }) {
                   )}
                 </div>
                 <div className="p-5">
-                  <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{project.category ?? t("product")}</span>
+                  <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{category}</span>
                   <h3 className="mt-1 font-heading text-xl font-bold">{project.name}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{project.shortDescription}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{description}</p>
                   {project.url ? (
                     <a href={project.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex w-fit items-center gap-1 rounded-full bg-[var(--brand-gradient)] px-4 py-1.5 text-sm font-medium text-white transition hover:opacity-90">
                       {t("visit")}
@@ -51,7 +55,8 @@ export function Portfolio({ projects }: { projects: Project[] }) {
                 </div>
               </article>
             </Reveal>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

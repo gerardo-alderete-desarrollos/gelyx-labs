@@ -34,7 +34,7 @@ describe("GelyxAiChatWidget", () => {
 
     expect(await screen.findByText("Hola desde Gelyx AI")).toBeInTheDocument();
     expect(localStorage.getItem("gelyx-ai-chat-token")).toBe("chat-token");
-    expect(fetchMock).toHaveBeenCalledWith("/api/public/gelyx-ai/chat", expect.objectContaining({ method: "POST" }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/public/gelyx-ai/chat", expect.objectContaining({ method: "POST", body: expect.stringContaining("\"language\":\"es\"") }));
     vi.unstubAllGlobals();
   });
 

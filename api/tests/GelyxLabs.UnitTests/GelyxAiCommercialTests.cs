@@ -114,6 +114,21 @@ public sealed class GelyxAiCommercialTests
     }
 
     [Fact]
+    public async Task StartPublicChat_PassesTheVisitorLanguageHint()
+    {
+        var (repository, workspace, orchestrator) = Setup();
+        AgentRunRequest? captured = null;
+        orchestrator.RunStreamAsync(Arg.Do<AgentRunRequest>(request => captured = request), Arg.Any<CancellationToken>())
+            .Returns(EmptyStream());
+
+        await new StartPublicChatHandler(repository, workspace, orchestrator)
+            .Handle(new StartPublicChatCommand(null, "Hello", "en"), CancellationToken.None);
+
+        Assert.NotNull(captured);
+        Assert.Contains("English", captured!.SystemHint);
+    }
+
+    [Fact]
     public async Task StartPublicChat_CreatesAConversationWithAnUnguessableToken()
     {
         var (repository, workspace, orchestrator) = Setup();
