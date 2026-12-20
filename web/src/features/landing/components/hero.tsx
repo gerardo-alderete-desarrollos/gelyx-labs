@@ -8,9 +8,10 @@ import { SiteHeader } from "./site-header";
 export function Hero() {
   const t = useTranslations("landing.hero");
   return (
-    <section className="relative overflow-hidden">
-      <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,var(--brand-cyan)/15%,transparent_60%)]" />
+    <>
       <SiteHeader />
+      <section className="relative overflow-hidden">
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,var(--brand-cyan)/15%,transparent_60%)]" />
 
       <div className="mx-auto max-w-7xl px-6 pb-24 pt-16 md:pt-24">
         <p className="mb-4 inline-flex items-center rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground">
@@ -30,7 +31,8 @@ export function Hero() {
           <div><span className="font-heading text-2xl font-bold text-foreground"><Counter to={100} suffix="%" /></span><br />{t("stats.practical")}</div>
           <div><span className="font-heading text-2xl font-bold text-foreground">MX</span><br />{t("stats.global")}</div>
         </div>
-      </div>
-    </section>
+        </div>
+      </section>
+    </>
   );
 }
