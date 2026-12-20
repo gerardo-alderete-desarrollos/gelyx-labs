@@ -121,8 +121,15 @@ public sealed class StartPublicChatHandler(IGelyxAiRepository repository, IWorks
             await repository.SaveChangesAsync(cancellationToken);
         }
 
+        // The visitor language only guides the reply; the model still follows the customer's own language.
+        var languageHint = command.Language switch
+        {
+            "en" => "The visitor's interface is in English: reply in English unless they write in Spanish.",
+            "es" => "La interfaz del visitante está en español: responde en español salvo que escriba en inglés.",
+            _ => "Responde en el mismo idioma en que escribe el visitante (español o inglés)."
+        };
         var events = orchestrator.RunStreamAsync(
-            new AgentRunRequest(workspaceId, GelyxAiAgentKeys.Commercial, conversation.Id, message, null),
+            new AgentRunRequest(workspaceId, GelyxAiAgentKeys.Commercial, conversation.Id, message, null, SystemHint: languageHint),
             cancellationToken);
         return Result.Success(new PublicChatStream(conversation.Id, conversation.PublicToken!, events));
     }

@@ -100,7 +100,7 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 
     private static async Task PublicChatAsync([FromBody] PublicChatRequest request, IDispatcher dispatcher, HttpContext context, CancellationToken cancellationToken)
     {
-        var result = await dispatcher.Send(new StartPublicChatCommand(request.Token, request.Message), cancellationToken);
+        var result = await dispatcher.Send(new StartPublicChatCommand(request.Token, request.Message, request.Language), cancellationToken);
         if (result.IsFailure)
         {
             context.Response.StatusCode = StatusCodeFor(result.Error);
@@ -215,6 +215,6 @@ public sealed class GelyxAiEndpoints : IEndpointGroup
 public sealed record UpdateAgentRequest(string SystemPrompt, string? Model, decimal? Temperature, int MaxToolIterations, IReadOnlyList<string>? Tools = null);
 public sealed record ChatRequest(string AgentKey, Guid? ConversationId, string Message, bool AllowWriteActions = false, IReadOnlyList<Guid>? ConfirmedExecutionIds = null);
 public sealed record CreateKnowledgeRequest(string Title, string Content);
-public sealed record PublicChatRequest(string? Token, string Message);
+public sealed record PublicChatRequest(string? Token, string Message, string? Language = null);
 public sealed record CreateFollowUpRequest(string Title, string? Notes, Guid? LeadId, DateTimeOffset? DueAt);
 

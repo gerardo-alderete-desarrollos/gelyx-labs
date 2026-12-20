@@ -57,6 +57,9 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
   }), [source, t]);
 
   const supportPlans = source.supportPlans;
+  // Catalog entries are data in Spanish: translate known keys, fall back to the catalog name.
+  const extraLabel = (id: string, fallback: string) => t.has(`extras.${id}`) ? t(`extras.${id}`) : fallback;
+  const supportName = (id: string, fallback: string) => t.has(`supportPlans.${id}`) ? t(`supportPlans.${id}`) : fallback;
   const [pkgId, setPkgId] = useState(packages[0]?.id ?? "");
   // The support plan is optional: empty means the client does not want support.
   const [supportPlanId, setSupportPlanId] = useState("");
@@ -66,12 +69,12 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
   const supportPlan = supportPlans.find((entry) => entry.id === supportPlanId);
 
   const planExtras = useMemo((): Extra[] => supportPlan ? [
-    { id: "plan-mensual", label: t("monthlyPlan", { name: supportPlan.name }), price: supportPlan.price },
-    { id: "plan-anual", label: t("annualPlan", { name: supportPlan.name }), price: Math.round(supportPlan.price * 12 * 0.9), originalPrice: supportPlan.price * 12 },
+    { id: "plan-mensual", label: t("monthlyPlan", { name: supportName(supportPlan.id, supportPlan.name) }), price: supportPlan.price },
+    { id: "plan-anual", label: t("annualPlan", { name: supportName(supportPlan.id, supportPlan.name) }), price: Math.round(supportPlan.price * 12 * 0.9), originalPrice: supportPlan.price * 12 },
   ] : [], [supportPlan, t]);
 
   const extras = useMemo((): Extra[] => [
-    ...source.extras.map((entry) => ({ id: entry.id, label: entry.name, price: entry.price })),
+    ...source.extras.map((entry) => ({ id: entry.id, label: extraLabel(entry.id, entry.name), price: entry.price })),
     ...planExtras,
   ], [source, planExtras]);
 
@@ -116,7 +119,7 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
         extras: selectedExtras.map((extra) => ({ id: extra.id, label: extra.label, price: extra.price })),
         scope: pkg.includes,
         supportPlanId: hasSupport ? supportPlan?.id : undefined,
-        supportPlanName: hasSupport ? supportPlan?.name : undefined,
+        supportPlanName: hasSupport && supportPlan ? supportName(supportPlan.id, supportPlan.name) : undefined,
         annualSupport: selected.includes("plan-anual") || undefined,
         subtotal: total,
         currency: "MXN",
@@ -183,7 +186,7 @@ export function QuoteCalculator({ catalog }: Readonly<{ catalog?: PublicCatalog 
                     <button key={plan.id} type="button" onClick={() => setSupportPlanId(plan.id)}
                       className={`rounded-xl border p-4 text-left transition ${supportPlanId === plan.id ? "border-[var(--brand-cyan)] bg-[var(--brand-cyan)]/5 ring-1 ring-[var(--brand-cyan)]" : "border-border bg-card hover:border-foreground/20"}`}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-heading font-semibold">{plan.name}</span>
+                        <span className="font-heading font-semibold">{supportName(plan.id, plan.name)}</span>
                         <span className="text-xs text-muted-foreground">{fmt(plan.price)}{t("perMonth")}</span>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">{t("supportDesc")}</p>

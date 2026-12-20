@@ -125,6 +125,22 @@ public sealed class GelyxAiTests
     }
 
     [Fact]
+    public async Task Orchestrator_AppendsTheSystemHint()
+    {
+        var (repository, provider, tools, agent, conversation) = Setup();
+        provider.CompleteAsync(Arg.Any<AiRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success(new AiResponse("ok", [], AiUsage.Empty)));
+
+        await new AgentOrchestrator(repository, provider, tools).RunAsync(
+            new AgentRunRequest(agent.WorkspaceId, agent.Key, conversation.Id, "Hello", null, SystemHint: "Reply in English."),
+            CancellationToken.None);
+
+        await provider.Received(1).CompleteAsync(
+            Arg.Is<AiRequest>(request => request.SystemPrompt != null && request.SystemPrompt.Contains("prompt") && request.SystemPrompt.Contains("Reply in English.")),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Orchestrator_ExecutesConfirmedPendingActions()
     {
         var (repository, provider, tools, agent, conversation) = Setup();
