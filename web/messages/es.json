@@ -63,7 +63,9 @@
     "two_factor_setup_failed": "No se pudo configurar la autenticación de dos factores.",
     "payment_plan_locked": "El plan de pagos ya tiene comprobantes registrados y no se puede regenerar.",
     "payment_plan_invalid": "El plan de pagos no es válido. Revisa los porcentajes.",
-    "payment_milestone_not_found": "No se encontró el hito de pago."
+    "payment_milestone_not_found": "No se encontró el hito de pago.",
+    "lead_booking_unavailable": "No se pudo generar el enlace para agendar.",
+    "lead_delivery_failed": "No se pudo enviar el mensaje por ningún canal."
   },
   "errorBoundary": {
     "title": "Algo salió mal",
@@ -647,7 +649,31 @@
   },
   "leads": {
     "metadata": "Leads",
-    "title": "Leads"
+    "title": "Leads",
+    "bookingLinkTitle": "Enlace para agendar reunión",
+    "bookingLinkDescription": "Envía al cliente un mensaje con el enlace directo para elegir día y hora, por correo y por WhatsApp.",
+    "sendBookingLink": "Enviar enlace (correo + WhatsApp)",
+    "sendBookingLinkConfirm": "¿Enviar el enlace para agendar por correo y por WhatsApp?",
+    "sending": "Enviando…",
+    "bookingLinkSent": "Enlace enviado por {channels}",
+    "bookingLinkError": "No se pudo enviar el enlace para agendar",
+    "channelEmail": "correo",
+    "channelWhatsApp": "WhatsApp",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado",
+    "openWhatsApp": "Abrir WhatsApp",
+    "sendBoth": "Enviar por correo y WhatsApp",
+    "sentBoth": "Correo y WhatsApp enviados",
+    "resentBoth": "Cotización reenviada por correo y WhatsApp",
+    "sentEmail": "Correo enviado",
+    "resentEmail": "Cotización reenviada",
+    "sentWhatsAppFallback": "WhatsApp abierto y lead marcado como respondido",
+    "respondError": "No se pudo enviar la respuesta",
+    "resendConfirm": "¿Reenviar la cotización por {channel}?",
+    "channelLabelEmail": "correo",
+    "channelLabelWhatsApp": "WhatsApp",
+    "channelLabelBoth": "correo y WhatsApp",
+    "respondedVia": "Enviada el {date} por {channel}."
   },
   "projects": {
     "metadata": "Proyectos",

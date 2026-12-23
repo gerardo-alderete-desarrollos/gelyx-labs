@@ -82,6 +82,58 @@ public static class QuoteTemplateBuilder
         sb.AppendLine($"- Cotización válida por {texts.ValidityDays} días hábiles.");
         sb.AppendLine("- No incluye hosting, correo empresarial, licencias de terceros, comisiones de pasarela ni pauta, salvo indicación expresa.");
         sb.AppendLine();
+        AppendBookingSection(sb, bookingUrl, texts.MeetingHint);
+        sb.AppendLine();
+        sb.AppendLine("PRÓXIMOS PASOS");
+        sb.AppendLine("1. Agenda tu videollamada (o respóndenos con tus dudas).");
+        sb.AppendLine("2. Revisamos tu proyecto juntos y ajustamos el alcance.");
+        sb.AppendLine("3. Te enviamos la cotización final para tu firma.");
+        sb.AppendLine();
+        AppendFooter(sb);
+
+        return new QuoteTemplateDto(subject, sb.ToString().Trim(), bookingUrl);
+    }
+
+    /// <summary>Builds the default response for leads without a structured quote selection (e.g. WhatsApp leads).</summary>
+    public static QuoteTemplateDto BuildGeneral(string name, string? projectType, string? bookingUrl = null)
+    {
+        var kind = string.IsNullOrWhiteSpace(projectType) ? "desarrollo" : projectType;
+        var subject = $"Reunión GELYX Labs - {kind}";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Hola {name},");
+        sb.AppendLine();
+        sb.AppendLine($"Gracias por contactarnos en GELYX Labs. Revisamos tu solicitud para {kind}.");
+        sb.AppendLine();
+        sb.AppendLine("Si te parece, podemos agendar una videollamada de 60 minutos para revisar tu proyecto y preparar una propuesta a la medida.");
+        sb.AppendLine();
+        AppendBookingSection(sb, bookingUrl, DefaultTexts.MeetingHint);
+        sb.AppendLine();
+        AppendFooter(sb);
+        return new QuoteTemplateDto(subject, sb.ToString().Trim(), bookingUrl);
+    }
+
+    /// <summary>Builds a short message focused on sharing the booking link by email and WhatsApp.</summary>
+    public static QuoteTemplateDto BuildBookingMessage(string name, string? projectType, string bookingUrl)
+    {
+        var kind = string.IsNullOrWhiteSpace(projectType) ? "tu proyecto" : projectType;
+        var subject = $"Agenda tu reunión con GELYX Labs - {kind}";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Hola {name},");
+        sb.AppendLine();
+        sb.AppendLine("Gracias por contactarnos en GELYX Labs. Nos gustaría platicar contigo sobre tu proyecto.");
+        sb.AppendLine();
+        sb.AppendLine("Elige el día y la hora que prefieras para tu videollamada inicial de 60 minutos:");
+        sb.AppendLine(bookingUrl);
+        sb.AppendLine();
+        sb.AppendLine("Si tienes dudas o prefieres otro horario, responde a este mensaje o escríbenos por WhatsApp al +52 56 6507 6883.");
+        sb.AppendLine();
+        sb.AppendLine("Saludos,");
+        sb.AppendLine("Equipo GELYX Labs");
+        return new QuoteTemplateDto(subject, sb.ToString().Trim(), bookingUrl);
+    }
+
+    private static void AppendBookingSection(StringBuilder sb, string? bookingUrl, string meetingHint)
+    {
         if (!string.IsNullOrWhiteSpace(bookingUrl))
         {
             sb.AppendLine("AGENDA TU VIDEOLLAMADA (60 min)");
@@ -89,22 +141,18 @@ public static class QuoteTemplateBuilder
         }
         else
         {
-            sb.AppendLine(texts.MeetingHint);
+            sb.AppendLine(meetingHint);
         }
-        sb.AppendLine();
-        sb.AppendLine("PRÓXIMOS PASOS");
-        sb.AppendLine("1. Agenda tu videollamada (o respóndenos con tus dudas).");
-        sb.AppendLine("2. Revisamos tu proyecto juntos y ajustamos el alcance.");
-        sb.AppendLine("3. Te enviamos la cotización final para tu firma.");
-        sb.AppendLine();
+    }
+
+    private static void AppendFooter(StringBuilder sb)
+    {
         sb.AppendLine("¿Dudas? Responde este correo o escríbenos por WhatsApp al +52 56 6507 6883.");
         sb.AppendLine("Aviso de privacidad: https://gelyxs-labs.vercel.app/privacidad");
         sb.AppendLine();
         sb.AppendLine("Saludos,");
         sb.AppendLine("Equipo GELYX Labs");
         sb.AppendLine("gelyxlabs@gmail.com");
-
-        return new QuoteTemplateDto(subject, sb.ToString().Trim());
     }
 
     /// <summary>

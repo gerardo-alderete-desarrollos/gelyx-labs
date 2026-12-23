@@ -171,6 +171,132 @@ public sealed class LeadsBusinessRulesTests
         await meetings.DidNotReceiveWithAnyArgs().AddInvitationAsync(default!, default);
     }
 
+    [Fact]
+    public void BuildGeneral_IncludesBookingUrlAndNoPlaceholder()
+    {
+        var template = QuoteTemplateBuilder.BuildGeneral("Gerardo", "landing", "https://gelyxs-labs.vercel.app/agendar/tok123");
+
+        Assert.Contains("Hola Gerardo", template.BodyText);
+        Assert.Contains("https://gelyxs-labs.vercel.app/agendar/tok123", template.BodyText);
+        Assert.DoesNotContain("[Incluye aquí", template.BodyText);
+        Assert.Equal("https://gelyxs-labs.vercel.app/agendar/tok123", template.BookingUrl);
+    }
+
+    [Fact]
+    public void BuildBookingMessage_IncludesBookingUrl()
+    {
+        var template = QuoteTemplateBuilder.BuildBookingMessage("Gerardo", "landing", "https://gelyxs-labs.vercel.app/agendar/tok123");
+
+        Assert.Contains("AGENDA", template.Subject.ToUpperInvariant());
+        Assert.Contains("https://gelyxs-labs.vercel.app/agendar/tok123", template.BodyText);
+        Assert.DoesNotContain("[Incluye aquí", template.BodyText);
+    }
+
+    [Fact]
+    public async Task ResponseTemplate_WithoutQuote_CreatesBookingInvitation()
+    {
+        var leads = Substitute.For<ILeadsRepository>();
+        var meetings = Substitute.For<IMeetingsRepository>();
+        var lead = new Lead { Name = "Gerardo", Email = "gerardo@example.com", Phone = "5562300984" };
+        leads.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        meetings.FindMeetingTypeAsync("discovery", Arg.Any<CancellationToken>()).Returns(new MeetingType { Key = "discovery", Name = "Videollamada inicial" });
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
+            .Build();
+
+        var handler = new GetLeadResponseTemplateHandler(leads, meetings,
+            Substitute.For<GelyxLabs.Application.Abstractions.Settings.IAppSettingsService>(), configuration);
+        var result = await handler.Handle(new GetLeadResponseTemplateQuery(lead.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("https://gelyxs-labs.vercel.app/agendar/", result.Value!.BodyText);
+        Assert.NotNull(result.Value.BookingUrl);
+        Assert.DoesNotContain("[Incluye aquí", result.Value.BodyText);
+        await meetings.Received(1).AddInvitationAsync(Arg.Any<MeetingInvitation>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SendBookingLink_SendsEmailAndWhatsAppAndRecordsActivity()
+    {
+        var leads = Substitute.For<ILeadsRepository>();
+        var meetings = Substitute.For<IMeetingsRepository>();
+        var emailSender = Substitute.For<IEmailSender>();
+        var whatsAppSender = Substitute.For<GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender>();
+        whatsAppSender.IsConfigured.Returns(true);
+        var audit = Substitute.For<IAuditLogger>();
+        var lead = new Lead { Name = "Gerardo", Email = "gerardo@example.com", Phone = "5562300984" };
+        leads.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        meetings.FindOpenInvitationAsync(lead.Id, "discovery", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new MeetingInvitation { LeadId = lead.Id, MeetingTypeKey = "discovery", Token = "tok-existente" });
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
+            .Build();
+
+        var handler = new SendLeadBookingLinkHandler(leads, meetings, emailSender, whatsAppSender, audit, configuration);
+        var result = await handler.Handle(new SendLeadBookingLinkCommand(lead.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("https://gelyxs-labs.vercel.app/agendar/tok-existente", result.Value!.BookingUrl);
+        Assert.True(result.Value.EmailSent);
+        Assert.True(result.Value.WhatsAppSent);
+        Assert.Contains(result.Value.BookingUrl, result.Value.BodyText);
+        await emailSender.Received(1).SendAsync(
+            Arg.Is<EmailMessage>(m => m.To == "gerardo@example.com" && m.HtmlBody.Contains("/agendar/tok-existente")),
+            Arg.Any<CancellationToken>());
+        await whatsAppSender.Received(1).SendTextAsync("5562300984",
+            Arg.Is<string>(s => s.Contains("/agendar/tok-existente")), Arg.Any<CancellationToken>());
+        await leads.Received(1).AddActivityAsync(
+            Arg.Is<LeadActivity>(a => a.Type == "booking_link_sent" && a.Description.Contains("/agendar/tok-existente")),
+            Arg.Any<CancellationToken>());
+        await audit.Received(1).LogAsync("lead.booking_link_sent", "lead", lead.Id.ToString(), Arg.Any<Dictionary<string, object?>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SendBookingLink_WhenWhatsAppNotConfigured_ProvidesFallbackUrl()
+    {
+        var leads = Substitute.For<ILeadsRepository>();
+        var meetings = Substitute.For<IMeetingsRepository>();
+        var emailSender = Substitute.For<IEmailSender>();
+        var whatsAppSender = Substitute.For<GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender>();
+        whatsAppSender.IsConfigured.Returns(false);
+        var lead = new Lead { Name = "Gerardo", Email = "gerardo@example.com", Phone = "5562300984" };
+        leads.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        meetings.FindOpenInvitationAsync(lead.Id, "discovery", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new MeetingInvitation { LeadId = lead.Id, MeetingTypeKey = "discovery", Token = "tok-existente" });
+        var configuration = new ConfigurationBuilder().Build();
+
+        var handler = new SendLeadBookingLinkHandler(leads, meetings, emailSender, whatsAppSender,
+            Substitute.For<IAuditLogger>(), configuration);
+        var result = await handler.Handle(new SendLeadBookingLinkCommand(lead.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.EmailSent);
+        Assert.False(result.Value.WhatsAppSent);
+        Assert.StartsWith("https://wa.me/525562300984?text=", result.Value.WhatsAppFallbackUrl);
+        await whatsAppSender.DidNotReceiveWithAnyArgs().SendTextAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Respond_BothChannels_SendsEmailAndWhatsApp()
+    {
+        var repository = Substitute.For<ILeadsRepository>();
+        var emailSender = Substitute.For<IEmailSender>();
+        var whatsAppSender = Substitute.For<GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender>();
+        whatsAppSender.IsConfigured.Returns(true);
+        var lead = new Lead { Name = "Ana", Email = "ana@example.com", Phone = "5562300984" };
+        repository.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        repository.GetLeadAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(BuildDto(lead));
+
+        var handler = new RespondLeadHandler(repository, emailSender, Substitute.For<IAuditLogger>(), whatsAppSender);
+        var result = await handler.Handle(new RespondLeadCommand(lead.Id, "both", "Asunto", "Cuerpo"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.WhatsAppSentByApi);
+        Assert.Equal("both", lead.ResponseChannel);
+        await emailSender.Received(1).SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await whatsAppSender.Received(1).SendTextAsync("5562300984", Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
     private static LeadDto BuildDto(Lead lead) => new(
         lead.Id, lead.Name, lead.Email, lead.Phone, lead.Company, lead.Service, lead.Budget, lead.Message,
         lead.Status, lead.Notes, lead.CreatedAt, lead.ContactedAt, lead.RespondedAt, lead.ResponseChannel,
