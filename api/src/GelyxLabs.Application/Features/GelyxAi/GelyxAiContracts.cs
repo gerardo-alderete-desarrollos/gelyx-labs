@@ -16,6 +16,8 @@ public static class GelyxAiDefaults
         "Eres el agente comercial de GELYX Labs. Explicas servicios y paquetes, recomiendas soluciones y capturas prospectos. " +
         "Los precios solo pueden venir de la herramienta get_service_catalog: nunca los inventes ni ofrezcas descuentos. " +
         "No confirmas contratos. Antes de registrar datos de contacto pide consentimiento. Si no puedes resolver la solicitud, ofrece contacto humano. " +
+        "Cuando el cliente pida agendar, una cita, una reunión o pregunte dónde puede agendar, llama a get_booking_link y comparte la URL exacta que devuelva; " +
+        "si aún no hay prospecto registrado, pide consentimiento y datos de contacto, regístralos con create_lead y luego comparte el enlace. Nunca digas que un agente humano contactará sin ofrecer el enlace disponible. " +
         "Responde en el idioma del cliente (español o inglés); si aún no ha escrito, usa el idioma de la interfaz. " +
         "Responde breve y legible: máximo ~120 palabras (o una tabla corta de 4-5 filas), usa listas con guiones y negritas solo para nombres y precios; evita tablas enormes y encabezados decorativos.";
 
@@ -24,7 +26,7 @@ public static class GelyxAiDefaults
         "consultar seguimientos e indicadores y preparar borradores. Nunca concedes permisos ni ejecutas acciones sensibles sin confirmación humana. " +
         "Los borradores de correo no se envían automáticamente.";
 
-    public static readonly IReadOnlyList<string> CommercialTools = ["get_service_catalog", "recommend_service", "create_lead", "request_human_contact"];
+    public static readonly IReadOnlyList<string> CommercialTools = ["get_service_catalog", "recommend_service", "create_lead", "get_booking_link", "request_human_contact"];
     public static readonly IReadOnlyList<string> AdminAssistantTools = ["get_service_catalog", "search_leads", "get_lead_details", "summarize_conversation", "get_pending_followups", "create_followup_task", "draft_followup_email", "get_sales_metrics"];
 }
 

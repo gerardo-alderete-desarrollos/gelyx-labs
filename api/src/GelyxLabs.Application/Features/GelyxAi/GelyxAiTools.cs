@@ -5,9 +5,11 @@ using System.Text.Json;
 using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
+using Microsoft.Extensions.Configuration;
 
 /// <summary>Server-side context for a tool call; never built from model output.</summary>
 public sealed record AiToolContext(Guid WorkspaceId, Guid ConversationId, Guid? UserId, string Channel, IReadOnlySet<string>? Permissions = null, bool AllowWriteActions = false);
@@ -219,6 +221,39 @@ public sealed class RequestHumanContactTool(IGelyxAiRepository repository, INoti
             "/dashboard/gelyx-ai",
             "gelyx-ai.read"), cancellationToken);
         return Result.Success(JsonSerializer.Serialize(new { status = "waiting_human" }, JsonOptions));
+    }
+}
+
+/// <summary>Returns the official scheduling URL for the current conversation's registered lead.</summary>
+public sealed class GetBookingLinkTool(
+    IGelyxAiRepository repository,
+    ILeadsRepository leads,
+    IMeetingsRepository meetings,
+    IConfiguration configuration) : IAiTool
+{
+    public string Key => "get_booking_link";
+
+    public string Description =>
+        "Returns the official GELYX Labs meeting scheduling URL for this conversation's registered lead. Call it whenever the customer asks to book, schedule a meeting, or asks where they can book. If there is no registered lead yet, it tells you to ask for consent and register the lead first.";
+
+    public string ParametersJsonSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
+
+    public async Task<Result<string>> ExecuteAsync(string argumentsJson, AiToolContext context, CancellationToken cancellationToken)
+    {
+        var conversation = await repository.FindConversationAsync(context.ConversationId, context.WorkspaceId, cancellationToken);
+        var leadId = conversation?.LeadId;
+        if (leadId is null)
+        {
+            return Result.Success(
+                "Aún no hay un prospecto registrado para esta conversación. Pide consentimiento explícito y los datos de contacto, regístralos con create_lead y después llama a get_booking_link para compartir el enlace de agendado.");
+        }
+
+        var bookingUrl = await LeadBookingLinks.EnsureAsync(leads, meetings, leadId.Value, configuration, cancellationToken);
+        if (bookingUrl is null)
+            return Result.Success("No se pudo generar un enlace de agendado en este momento. Informa al cliente que el equipo de GELYX Labs se pondrá en contacto para coordinar la reunión.");
+
+        return Result.Success(
+            $"Enlace oficial de agendado: {bookingUrl}\nComparte esta URL exacta con el cliente para que elija día y hora. No la modifiques ni inventes otra URL.");
     }
 }
 

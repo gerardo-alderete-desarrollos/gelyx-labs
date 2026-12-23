@@ -2,9 +2,11 @@ using GelyxLabs.Application.Abstractions.Dispatching;
 using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Application.Features.Leads;
+using GelyxLabs.Application.Features.Meetings;
 using GelyxLabs.Application.Features.Notifications;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
+using Microsoft.Extensions.Configuration;
 using NSubstitute;
 using Xunit;
 
@@ -111,6 +113,43 @@ public sealed class GelyxAiCommercialTests
         await notifications.Received(1).NotifyAsync(
             Arg.Is<NotificationRequest>(request => request.Type == "ai.human_requested"),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetBookingLink_RequiresARegisteredLead()
+    {
+        var repository = Substitute.For<IGelyxAiRepository>();
+        repository.FindConversationAsync(Context.ConversationId, Context.WorkspaceId, Arg.Any<CancellationToken>())
+            .Returns(new Conversation { WorkspaceId = Context.WorkspaceId });
+
+        var tool = new GetBookingLinkTool(repository, Substitute.For<ILeadsRepository>(),
+            Substitute.For<IMeetingsRepository>(), new ConfigurationBuilder().Build());
+        var result = await tool.ExecuteAsync("{}", Context, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("create_lead", result.Value);
+        Assert.DoesNotContain("/agendar/", result.Value);
+    }
+
+    [Fact]
+    public async Task GetBookingLink_ReturnsTheExactSchedulingUrl()
+    {
+        var leadId = Guid.NewGuid();
+        var repository = Substitute.For<IGelyxAiRepository>();
+        repository.FindConversationAsync(Context.ConversationId, Context.WorkspaceId, Arg.Any<CancellationToken>())
+            .Returns(new Conversation { WorkspaceId = Context.WorkspaceId, LeadId = leadId });
+        var meetings = Substitute.For<IMeetingsRepository>();
+        meetings.FindOpenInvitationAsync(leadId, "discovery", Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(new MeetingInvitation { LeadId = leadId, MeetingTypeKey = "discovery", Token = "tok-ai" });
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Web:PublicBaseUrl"] = "https://gelyxs-labs.vercel.app" })
+            .Build();
+
+        var tool = new GetBookingLinkTool(repository, Substitute.For<ILeadsRepository>(), meetings, configuration);
+        var result = await tool.ExecuteAsync("{}", Context, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains("https://gelyxs-labs.vercel.app/agendar/tok-ai", result.Value);
     }
 
     [Fact]
