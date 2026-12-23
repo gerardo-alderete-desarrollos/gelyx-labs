@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetServiceCatalogTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.RecommendServiceTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.CreateLeadTool>();
+        services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetBookingLinkTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.RequestHumanContactTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.SearchLeadsTool>();
         services.AddScoped<Features.GelyxAi.IAiTool, Features.GelyxAi.GetLeadDetailsTool>();
