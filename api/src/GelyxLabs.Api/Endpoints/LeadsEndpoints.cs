@@ -21,6 +21,8 @@ public sealed class LeadsEndpoints : IEndpointGroup
         group.MapPost("{id:guid}/respond", RespondAsync).RequirePermission("leads.respond");
         group.MapPost("{id:guid}/resend", ResendAsync).RequirePermission("leads.respond");
         group.MapGet("{id:guid}/quote-template", GetQuoteTemplateAsync).RequirePermission("leads.read");
+        group.MapGet("{id:guid}/response-template", GetResponseTemplateAsync).RequirePermission("leads.read");
+        group.MapPost("{id:guid}/booking-link", SendBookingLinkAsync).RequirePermission("leads.respond");
         group.MapGet("{id:guid}/activities", GetActivitiesAsync).RequirePermission("leads.read");
     }
 
@@ -77,6 +79,18 @@ public sealed class LeadsEndpoints : IEndpointGroup
         return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
     }
 
+    private static async Task<IResult> GetResponseTemplateAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new GetLeadResponseTemplateQuery(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
+    private static async Task<IResult> SendBookingLinkAsync(Guid id, IDispatcher dispatcher, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.Send(new SendLeadBookingLinkCommand(id), cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : CreateProblemResult(result.Error);
+    }
+
     private static async Task<IResult> ResendAsync(Guid id, [FromBody] ResendLeadRequest request, IDispatcher dispatcher, CancellationToken cancellationToken)
     {
         var result = await dispatcher.Send(new ResendLeadQuoteCommand(id, request.Channel), cancellationToken);
@@ -95,7 +109,8 @@ public sealed class LeadsEndpoints : IEndpointGroup
         {
             "lead_not_found" => StatusCodes.Status404NotFound,
             "lead_already_responded" or "lead_not_responded" => StatusCodes.Status409Conflict,
-            "lead_without_quote" => StatusCodes.Status422UnprocessableEntity,
+            "lead_without_quote" or "lead_booking_unavailable" => StatusCodes.Status422UnprocessableEntity,
+            "lead_delivery_failed" => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest
         };
         return Results.Problem(statusCode: statusCode, title: error.Description,

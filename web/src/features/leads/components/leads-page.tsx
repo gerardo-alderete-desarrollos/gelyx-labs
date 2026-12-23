@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notify } from "@/lib/notify";
@@ -38,6 +39,22 @@ type QuoteSummary = {
   supportPlanName?: string; annualSupport?: boolean; subtotal?: number;
 };
 
+type ResponseTemplate = { subject: string; bodyText: string; bookingUrl?: string | null };
+type DeliveryResult = {
+  whatsAppSentByApi?: boolean | null;
+  whatsappFallbackUrl?: string | null;
+};
+type BookingLinkResult = {
+  bookingUrl: string;
+  subject: string;
+  bodyText: string;
+  emailSent: boolean;
+  whatsAppSent: boolean;
+  emailError?: string | null;
+  whatsAppError?: string | null;
+  whatsappFallbackUrl?: string | null;
+};
+
 const fmt = (n: number) => n.toLocaleString("es-MX");
 
 function parseQuote(json?: string | null): QuoteSummary | null {
@@ -51,6 +68,8 @@ type LeadActivity = { id: string; type: string; description: string; createdAt: 
 const projectLabels: Record<string, string> = { landing: "Landing page", web: "Sitio web", ecommerce: "Tienda en línea", sistema: "Sistema a la medida", app: "App / producto", otro: "Otro" };
 
 export function LeadsPage() {
+  const t = useTranslations("leads");
+  const errors = useTranslations("errors");
   const [items, setItems] = useState<Lead[]>([]);
   const [selected, setSelected] = useState<Lead | null>(null);
   const [notes, setNotes] = useState("");
@@ -64,6 +83,9 @@ export function LeadsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
   const [responding, setResponding] = useState(false);
+  const [templateLoading, setTemplateLoading] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
+  const [bookingResult, setBookingResult] = useState<BookingLinkResult | null>(null);
 
   const [total, setTotal] = useState(0);
   const pageSize = 10;
@@ -105,18 +127,59 @@ export function LeadsPage() {
       .then((r) => (r.ok ? r.json() : []))
       .then((items: LeadActivity[]) => setActivities(items))
       .catch(() => {});
-    const kind = projectLabels[lead.projectType ?? ""] ?? lead.service ?? "desarrollo";
-    setSubject(lead.responseSubject ?? `Cotización GELYX Labs - ${kind}`);
-    setBody(lead.responseBody ?? `Hola ${lead.name},\n\nGracias por contactarnos en GELYX Labs. Revisamos tu solicitud para ${kind}.\n\n[Incluye aquí la propuesta / precio / alcance]\n\nSi te parece, podemos agendar una breve reunión para revisar tu proyecto.\n\nSaludos,\nGELYX Labs`);
-    if (lead.quoteJson) {
-      fetch(`/api/leads/${lead.id}/quote-template`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((t: { subject?: string; bodyText?: string } | null) => {
-          if (!t) return;
-          setSubject((prev) => (prev.startsWith("Cotización GELYX Labs - ") ? t.subject ?? prev : prev));
-          setBody((prev) => (prev.includes("[Incluye aquí") ? t.bodyText ?? prev : prev));
-        })
-        .catch(() => {});
+    setBookingResult(null);
+    setSubject("");
+    setBody("");
+    setTemplateLoading(true);
+    fetch(`/api/leads/${lead.id}/response-template`)
+      .then((r) => (r.ok ? (r.json() as Promise<ResponseTemplate>) : null))
+      .then((template) => {
+        if (!template) return;
+        setSubject(template.subject);
+        setBody(template.bodyText);
+      })
+      .catch(() => {})
+      .finally(() => setTemplateLoading(false));
+  }
+
+  function errorMessage(code?: string): string {
+    return code && errors.has(code) ? errors(code) : errors("generic");
+  }
+
+  function channelLabel(channel: string): string {
+    return channel === "both" ? t("channelLabelBoth")
+      : channel === "whatsapp" ? t("channelLabelWhatsApp")
+        : t("channelLabelEmail");
+  }
+
+  function openFallbackWhatsApp(data: DeliveryResult | null) {
+    if (data && !data.whatsAppSentByApi && data.whatsappFallbackUrl) {
+      window.open(data.whatsappFallbackUrl, "_blank");
+    }
+  }
+
+  async function sendBookingLink() {
+    if (!selected || sendingLink) return;
+    if (!window.confirm(t("sendBookingLinkConfirm"))) return;
+    setSendingLink(true);
+    try {
+      const res = await fetch(`/api/leads/${selected.id}/booking-link`, { method: "POST" });
+      const data = res.ok ? (await res.json()) as BookingLinkResult : null;
+      if (res.ok && data) {
+        setBookingResult(data);
+        const channels = [
+          data.emailSent ? t("channelEmail") : null,
+          data.whatsAppSent ? t("channelWhatsApp") : null,
+        ].filter(Boolean).join(" + ");
+        notify.success(t("bookingLinkSent", { channels }));
+        load();
+      } else {
+        const errorBody = (await res.json().catch(() => null)) as { code?: string } | null;
+        const code = errorBody?.code;
+        notify.error(code && errors.has(code) ? errors(code) : t("bookingLinkError"));
+      }
+    } finally {
+      setSendingLink(false);
     }
   }
 
@@ -131,36 +194,36 @@ export function LeadsPage() {
     else notify.error("No se pudo actualizar");
   }
 
-  async function resend(channel: "email" | "whatsapp") {
+  async function resend(channel: "email" | "whatsapp" | "both") {
     if (!selected) return;
-    if (!window.confirm(`¿Reenviar la cotización por ${channel === "email" ? "correo" : "WhatsApp"}?`)) return;
-    if (channel === "whatsapp") {
-      const phone = (selected.phone ?? "").replace(/\D/g, "");
-      const text = encodeURIComponent(selected.responseBody ?? "");
-      window.open(phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`, "_blank");
-    }
+    if (!window.confirm(t("resendConfirm", { channel: channelLabel(channel) }))) return;
     const res = await fetch(`/api/leads/${selected.id}/resend`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ channel }),
     });
-    if (res.ok) { notify.success("Cotización reenviada"); load(); }
-    else notify.error("No se pudo reenviar");
+    const data = res.ok ? (await res.json()) as DeliveryResult : null;
+    if (res.ok) {
+      openFallbackWhatsApp(data);
+      notify.success(channel === "both" ? t("resentBoth") : t("resentEmail"));
+      load();
+    } else {
+      const errorBody = (await res.json().catch(() => null)) as { code?: string } | null;
+      notify.error(errorMessage(errorBody?.code));
+    }
   }
 
-  async function respond(channel: "email" | "whatsapp") {
+  async function respond(channel: "email" | "whatsapp" | "both") {
     if (!selected || responding) return;
     setResponding(true);
     try {
-      if (channel === "whatsapp") {
-        const phone = (selected.phone ?? "").replace(/\D/g, "");
-        const text = encodeURIComponent(body);
-        const url = phone ? `https://wa.me/52${phone}?text=${text}` : `https://wa.me/?text=${text}`;
-        window.open(url, "_blank");
-      }
       const res = await fetch(`/api/leads/${selected.id}/respond`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel, subject, body }) });
+      const data = res.ok ? (await res.json()) as DeliveryResult : null;
       if (res.ok) {
-        notify.success(channel === "whatsapp" ? "WhatsApp abierto y lead marcado como respondido" : "Correo enviado");
+        openFallbackWhatsApp(data);
+        notify.success(channel === "both" ? t("sentBoth")
+          : channel === "whatsapp" ? t("sentWhatsAppFallback")
+            : t("sentEmail"));
         load();
         setSelected(null);
         return;
@@ -168,11 +231,7 @@ export function LeadsPage() {
       const errorBody = (await res.json().catch(() => null)) as { code?: string; title?: string; detail?: string } | null;
       const message = errorBody?.code === "lead_already_responded"
         ? "Esta cotización ya fue enviada. Usa \"Reenviar\" desde el detalle del lead."
-        : errorBody?.code === "lead_not_found"
-          ? "El lead ya no existe."
-          : res.status >= 500
-            ? "El servidor no pudo enviar el correo (¿problema con Gmail?). Revisa los logs o intenta de nuevo."
-            : errorBody?.title ?? "No se pudo enviar";
+        : errorMessage(errorBody?.code);
       notify.error(message);
     } finally {
       setResponding(false);
@@ -284,6 +343,31 @@ export function LeadsPage() {
             );
           })()}
 
+          <div className="rounded-xl border border-[var(--brand-cyan)]/40 bg-[var(--brand-cyan)]/5 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-heading text-sm font-semibold">{t("bookingLinkTitle")}</h3>
+                <p className="text-xs text-muted-foreground">{t("bookingLinkDescription")}</p>
+              </div>
+              <Button size="sm" onClick={sendBookingLink} disabled={sendingLink}>
+                {sendingLink ? t("sending") : t("sendBookingLink")}
+              </Button>
+            </div>
+            {bookingResult && (
+              <div className="space-y-2 rounded-lg bg-background/80 p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{t("bookingLinkSent", { channels: [bookingResult.emailSent ? t("channelEmail") : null, bookingResult.whatsAppSent ? t("channelWhatsApp") : null].filter(Boolean).join(" + ") })}</span>
+                  <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(bookingResult.bookingUrl); notify.success(t("linkCopied")); }}>{t("copyLink")}</Button>
+                  {bookingResult.whatsappFallbackUrl && <Button size="sm" variant="outline" onClick={() => window.open(bookingResult.whatsappFallbackUrl!, "_blank")}>{t("openWhatsApp")}</Button>}
+                </div>
+                <a className="break-all text-[var(--brand-cyan)] underline" href={bookingResult.bookingUrl} target="_blank" rel="noreferrer">{bookingResult.bookingUrl}</a>
+                {(bookingResult.emailError || bookingResult.whatsAppError) && (
+                  <p className="text-xs text-destructive">{[bookingResult.emailError, bookingResult.whatsAppError].filter(Boolean).join(" · ")}</p>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="grid gap-3 md:grid-cols-2">
             <label className="text-sm">
               <span className="mb-1 block text-muted-foreground">Estado del lead</span>
@@ -336,24 +420,26 @@ export function LeadsPage() {
             <div className="border-t border-border pt-4 space-y-2">
               <h3 className="font-heading text-sm font-semibold">Cotización enviada</h3>
               <p className="text-sm text-muted-foreground">
-                Enviada el {new Date(selected.respondedAt).toLocaleString("es-MX")} por {selected.responseChannel === "email" ? "correo" : "WhatsApp"}.
+                {t("respondedVia", { date: new Date(selected.respondedAt).toLocaleString("es-MX"), channel: channelLabel(selected.responseChannel ?? "email") })}
               </p>
               {selected.responseSubject && <p className="text-sm font-medium">{selected.responseSubject}</p>}
               {selected.responseBody && <div className="max-h-60 overflow-auto rounded-xl bg-muted/40 p-4 text-sm whitespace-pre-wrap">{selected.responseBody}</div>}
-              <div className="flex gap-3">
-                <Button size="sm" onClick={() => resend("email")}>Reenviar por correo</Button>
-                <Button size="sm" variant="outline" onClick={() => resend("whatsapp")}>Abrir WhatsApp de nuevo</Button>
+              <div className="flex flex-wrap gap-3">
+                <Button size="sm" onClick={() => resend("email")}>{t("resentEmail")}</Button>
+                <Button size="sm" variant="outline" onClick={() => resend("whatsapp")}>{t("channelWhatsApp")}</Button>
+                <Button size="sm" variant="outline" onClick={() => resend("both")}>{t("sendBoth")}</Button>
               </div>
             </div>
           ) : (
             <div className="border-t border-border pt-4 space-y-3">
               <h3 className="font-heading text-sm font-semibold">Responder cotización</h3>
-              <p className="text-xs text-muted-foreground">La plantilla se genera según la selección del cotizador; puedes ajustarla antes de enviar. Una vez enviada, ya no se puede volver a responder.</p>
-              <Input placeholder="Asunto" value={subject} onChange={(e) => setSubject(e.target.value)} />
-              <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs" rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
-              <div className="flex gap-3">
-                <Button onClick={() => respond("email")} disabled={responding}>{responding ? "Enviando…" : "Enviar por correo"}</Button>
-                <Button variant="outline" onClick={() => respond("whatsapp")} disabled={responding}>Abrir WhatsApp</Button>
+              <p className="text-xs text-muted-foreground">La plantilla incluye el enlace para agendar reunión y se genera según la selección del cotizador; puedes ajustarla antes de enviar. Una vez enviada, ya no se puede volver a responder.</p>
+              <Input placeholder="Asunto" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={templateLoading} />
+              <textarea className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs" rows={10} value={body} onChange={(e) => setBody(e.target.value)} disabled={templateLoading} />
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={() => respond("email")} disabled={responding || templateLoading}>{responding ? t("sending") : t("sentEmail")}</Button>
+                <Button variant="outline" onClick={() => respond("whatsapp")} disabled={responding || templateLoading}>{t("channelWhatsApp")}</Button>
+                <Button variant="outline" onClick={() => respond("both")} disabled={responding || templateLoading}>{t("sendBoth")}</Button>
               </div>
             </div>
           )}

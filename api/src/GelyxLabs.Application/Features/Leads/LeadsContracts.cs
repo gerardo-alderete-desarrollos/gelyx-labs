@@ -34,6 +34,8 @@ public sealed record RespondLeadCommand(
     string? Body) : ICommand<LeadDto>;
 
 public sealed record GetQuoteTemplateQuery(Guid Id) : IQuery<QuoteTemplateDto>;
+public sealed record GetLeadResponseTemplateQuery(Guid Id) : IQuery<QuoteTemplateDto>;
+public sealed record SendLeadBookingLinkCommand(Guid Id) : ICommand<LeadBookingLinkDto>;
 public sealed record GetLeadActivitiesQuery(Guid LeadId) : IQuery<IReadOnlyList<LeadActivityDto>>;
 public sealed record ExportLeadsQuery : IQuery<string>;
 public sealed record ResendLeadQuoteCommand(Guid Id, string Channel) : ICommand<LeadDto>;
@@ -55,7 +57,17 @@ public sealed record LeadQuoteDto(
     string? Currency = "MXN",
     DateTimeOffset? GeneratedAt = null);
 
-public sealed record QuoteTemplateDto(string Subject, string BodyText);
+public sealed record QuoteTemplateDto(string Subject, string BodyText, string? BookingUrl = null);
+
+public sealed record LeadBookingLinkDto(
+    string BookingUrl,
+    string Subject,
+    string BodyText,
+    bool EmailSent,
+    bool WhatsAppSent,
+    string? EmailError = null,
+    string? WhatsAppError = null,
+    string? WhatsAppFallbackUrl = null);
 
 public sealed record LeadDto(
     Guid Id,
@@ -82,7 +94,9 @@ public sealed record LeadDto(
     string? QuoteJson = null,
     decimal? QuoteTotal = null,
     string? ResponseSubject = null,
-    string? ResponseBody = null);
+    string? ResponseBody = null,
+    bool? WhatsAppSentByApi = null,
+    string? WhatsAppFallbackUrl = null);
 
 public interface ILeadsRepository
 {
@@ -110,4 +124,10 @@ public static class LeadsError
 
     public static readonly GelyxLabs.Domain.Errors.Error NotResponded =
         new("lead_not_responded", "The quote has not been sent yet, nothing to resend.");
+
+    public static readonly GelyxLabs.Domain.Errors.Error BookingUnavailable =
+        new("lead_booking_unavailable", "A booking invitation could not be created for this lead.");
+
+    public static readonly GelyxLabs.Domain.Errors.Error DeliveryFailed =
+        new("lead_delivery_failed", "The message could not be delivered through any channel.");
 }

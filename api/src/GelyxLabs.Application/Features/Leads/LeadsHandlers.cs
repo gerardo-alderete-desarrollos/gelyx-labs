@@ -199,17 +199,9 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
 
         var subject = command.Subject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
         var body = command.Body ?? $"Hola {lead.Name},\n\nGracias por contactarnos. Te compartimos nuestra propuesta.\n\nSaludos,\nGELYX Labs";
-        if (command.Channel == "email")
-        {
-            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject,
-                EmailLayout.Wrap(subject, QuoteTemplateBuilder.ToHtml(body)), "es"), cancellationToken);
-        }
-        else if (command.Channel == "whatsapp" && _whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
-        {
-            // When the Cloud API is configured the message is sent by the API;
-            // otherwise the admin UI opens wa.me with the same text.
-            await _whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{body}", cancellationToken);
-        }
+        var delivery = await LeadMessageDelivery.SendAsync(_emailSender, _whatsAppSender, lead, subject, body, command.Channel, cancellationToken);
+        if (command.Channel == "both" && !delivery.EmailSent && !delivery.WhatsAppSent)
+            return Result.Failure<LeadDto>(LeadsError.DeliveryFailed);
 
         lead.Status = "responded";
         lead.RespondedAt = DateTimeOffset.UtcNow;
@@ -221,13 +213,13 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
         {
             LeadId = lead.Id,
             Type = "responded",
-            Description = $"Cotización enviada por {command.Channel}"
+            Description = delivery.Describe($"Cotización enviada por {command.Channel}")
         }, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("lead.responded", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["channel"] = command.Channel }, cancellationToken);
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The responded lead could not be loaded.");
-        return Result.Success(dto);
+        return Result.Success(dto with { WhatsAppSentByApi = delivery.WhatsAppSent || command.Channel == "whatsapp" && _whatsAppSender.IsConfigured, WhatsAppFallbackUrl = delivery.WhatsAppFallbackUrl });
     }
 }
 
@@ -254,24 +246,108 @@ public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuer
         var quote = QuoteTemplateBuilder.ParseQuote(lead.QuoteJson);
         if (quote is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NoQuote);
 
-        var bookingUrl = await EnsureBookingUrlAsync(lead.Id, cancellationToken);
-        var texts = await ReadTextsAsync(cancellationToken);
+        var bookingUrl = await LeadBookingLinks.EnsureAsync(_repository, _meetingsRepository, lead.Id, _configuration, cancellationToken);
+        var texts = await LeadTemplateTexts.ReadAsync(_settings, cancellationToken);
         return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote, bookingUrl, texts));
     }
+}
 
-    private async Task<QuoteTemplateBuilder.TemplateTexts> ReadTextsAsync(CancellationToken cancellationToken)
+public sealed class GetLeadResponseTemplateHandler : IQueryHandler<GetLeadResponseTemplateQuery, QuoteTemplateDto>
+{
+    private readonly ILeadsRepository _repository;
+    private readonly GelyxLabs.Application.Features.Meetings.IMeetingsRepository _meetingsRepository;
+    private readonly GelyxLabs.Application.Abstractions.Settings.IAppSettingsService _settings;
+    private readonly IConfiguration _configuration;
+
+    public GetLeadResponseTemplateHandler(ILeadsRepository repository, GelyxLabs.Application.Features.Meetings.IMeetingsRepository meetingsRepository,
+        GelyxLabs.Application.Abstractions.Settings.IAppSettingsService settings, IConfiguration configuration)
+    {
+        _repository = repository;
+        _meetingsRepository = meetingsRepository;
+        _settings = settings;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<QuoteTemplateDto>> Handle(GetLeadResponseTemplateQuery query, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindByIdAsync(query.Id, cancellationToken);
+        if (lead is null) return Result.Failure<QuoteTemplateDto>(LeadsError.NotFound);
+        var bookingUrl = await LeadBookingLinks.EnsureAsync(_repository, _meetingsRepository, lead.Id, _configuration, cancellationToken);
+        var quote = QuoteTemplateBuilder.ParseQuote(lead.QuoteJson);
+        if (quote is not null)
+        {
+            var texts = await LeadTemplateTexts.ReadAsync(_settings, cancellationToken);
+            return Result.Success(QuoteTemplateBuilder.Build(lead.Name, lead.ProjectType, quote, bookingUrl, texts));
+        }
+        return Result.Success(QuoteTemplateBuilder.BuildGeneral(lead.Name, lead.ProjectType ?? lead.Service, bookingUrl));
+    }
+}
+
+public sealed class SendLeadBookingLinkHandler : ICommandHandler<SendLeadBookingLinkCommand, LeadBookingLinkDto>
+{
+    private readonly ILeadsRepository _repository;
+    private readonly GelyxLabs.Application.Features.Meetings.IMeetingsRepository _meetingsRepository;
+    private readonly IEmailSender _emailSender;
+    private readonly GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender _whatsAppSender;
+    private readonly IAuditLogger _auditLogger;
+    private readonly IConfiguration _configuration;
+
+    public SendLeadBookingLinkHandler(ILeadsRepository repository, GelyxLabs.Application.Features.Meetings.IMeetingsRepository meetingsRepository,
+        IEmailSender emailSender, GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender whatsAppSender,
+        IAuditLogger auditLogger, IConfiguration configuration)
+    {
+        _repository = repository;
+        _meetingsRepository = meetingsRepository;
+        _emailSender = emailSender;
+        _whatsAppSender = whatsAppSender;
+        _auditLogger = auditLogger;
+        _configuration = configuration;
+    }
+
+    public async Task<Result<LeadBookingLinkDto>> Handle(SendLeadBookingLinkCommand command, CancellationToken cancellationToken)
+    {
+        var lead = await _repository.FindByIdAsync(command.Id, cancellationToken);
+        if (lead is null) return Result.Failure<LeadBookingLinkDto>(LeadsError.NotFound);
+        var bookingUrl = await LeadBookingLinks.EnsureAsync(_repository, _meetingsRepository, lead.Id, _configuration, cancellationToken);
+        if (bookingUrl is null) return Result.Failure<LeadBookingLinkDto>(LeadsError.BookingUnavailable);
+
+        var template = QuoteTemplateBuilder.BuildBookingMessage(lead.Name, lead.ProjectType ?? lead.Service, bookingUrl);
+        var delivery = await LeadMessageDelivery.SendAsync(_emailSender, _whatsAppSender, lead, template.Subject, template.BodyText, "both", cancellationToken);
+        if (!delivery.EmailSent && !delivery.WhatsAppSent)
+            return Result.Failure<LeadBookingLinkDto>(LeadsError.DeliveryFailed);
+
+        await _repository.AddActivityAsync(new LeadActivity
+        {
+            LeadId = lead.Id,
+            Type = "booking_link_sent",
+            Description = delivery.Describe($"Enlace para agendar enviado: {bookingUrl}")
+        }, cancellationToken);
+        await _repository.SaveChangesAsync(cancellationToken);
+        await _auditLogger.LogAsync("lead.booking_link_sent", "lead", lead.Id.ToString(),
+            new Dictionary<string, object?> { ["leadId"] = lead.Id, ["bookingUrl"] = bookingUrl, ["emailSent"] = delivery.EmailSent, ["whatsAppSent"] = delivery.WhatsAppSent }, cancellationToken);
+
+        return Result.Success(new LeadBookingLinkDto(bookingUrl, template.Subject, template.BodyText,
+            delivery.EmailSent, delivery.WhatsAppSent, delivery.EmailError, delivery.WhatsAppError, delivery.WhatsAppFallbackUrl));
+    }
+}
+
+internal static class LeadTemplateTexts
+{
+    public static async Task<QuoteTemplateBuilder.TemplateTexts> ReadAsync(
+        GelyxLabs.Application.Abstractions.Settings.IAppSettingsService settings, CancellationToken cancellationToken)
     {
         var defaults = QuoteTemplateBuilder.DefaultTexts;
         return new QuoteTemplateBuilder.TemplateTexts(
-            await ReadSettingAsync("quote.paymentTerms", defaults.PaymentTerms, cancellationToken),
-            await ReadSettingAsync("quote.validityDays", defaults.ValidityDays, cancellationToken),
-            await ReadSettingAsync("quote.preliminaryNotice", defaults.PreliminaryNotice, cancellationToken),
-            await ReadSettingAsync("quote.meetingHint", defaults.MeetingHint, cancellationToken));
+            await ReadSettingAsync(settings, "quote.paymentTerms", defaults.PaymentTerms, cancellationToken),
+            await ReadSettingAsync(settings, "quote.validityDays", defaults.ValidityDays, cancellationToken),
+            await ReadSettingAsync(settings, "quote.preliminaryNotice", defaults.PreliminaryNotice, cancellationToken),
+            await ReadSettingAsync(settings, "quote.meetingHint", defaults.MeetingHint, cancellationToken));
     }
 
-    private async Task<string> ReadSettingAsync(string key, string fallback, CancellationToken cancellationToken)
+    private static async Task<string> ReadSettingAsync(GelyxLabs.Application.Abstractions.Settings.IAppSettingsService settings,
+        string key, string fallback, CancellationToken cancellationToken)
     {
-        var setting = await _settings.GetAsync(key, cancellationToken);
+        var setting = await settings.GetAsync(key, cancellationToken);
         if (setting is null || string.IsNullOrWhiteSpace(setting.Value) || setting.Value == "null") return fallback;
         var value = setting.Value;
         if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
@@ -280,28 +356,90 @@ public sealed class GetQuoteTemplateHandler : IQueryHandler<GetQuoteTemplateQuer
         }
         return string.IsNullOrWhiteSpace(value) ? fallback : value;
     }
+}
 
-    /// <summary>Reuses an open booking invitation or creates a new one so the quote always includes the link.</summary>
-    private async Task<string?> EnsureBookingUrlAsync(Guid leadId, CancellationToken cancellationToken)
+internal sealed record LeadDeliveryResult(
+    bool EmailSent,
+    bool WhatsAppSent,
+    string? EmailError,
+    string? WhatsAppError,
+    string? WhatsAppFallbackUrl)
+{
+    public string Describe(string baseDescription)
     {
-        var now = DateTimeOffset.UtcNow;
-        var invitation = await _meetingsRepository.FindOpenInvitationAsync(leadId, "discovery", now, cancellationToken);
-        if (invitation is null)
+        var notes = new List<string>();
+        if (EmailError is not null) notes.Add($"correo falló: {EmailError}");
+        if (WhatsAppError is not null) notes.Add($"WhatsApp falló: {WhatsAppError}");
+        if (WhatsAppFallbackUrl is not null) notes.Add("WhatsApp pendiente (abrir manualmente)");
+        return notes.Count == 0 ? baseDescription : $"{baseDescription} ({string.Join("; ", notes)})";
+    }
+}
+
+internal static class LeadMessageDelivery
+{
+    public static async Task<LeadDeliveryResult> SendAsync(
+        IEmailSender emailSender,
+        GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender whatsAppSender,
+        Lead lead,
+        string subject,
+        string body,
+        string channel,
+        CancellationToken cancellationToken)
+    {
+        var sendEmail = channel is "email" or "both";
+        var sendWhatsApp = channel is "whatsapp" or "both";
+        var emailSent = false;
+        var whatsappSent = false;
+        string? emailError = null;
+        string? whatsappError = null;
+
+        if (sendEmail)
         {
-            var type = await _meetingsRepository.FindMeetingTypeAsync("discovery", cancellationToken);
-            if (type is null) return null;
-            invitation = new MeetingInvitation
+            var email = new EmailMessage(lead.Email, subject,
+                EmailLayout.Wrap(subject, QuoteTemplateBuilder.ToHtml(body)), "es");
+            if (channel == "email")
             {
-                LeadId = leadId,
-                MeetingTypeKey = type.Key,
-                Token = GelyxLabs.Application.Features.Meetings.MeetingReminders.CreateAttendeeToken(),
-                ExpiresAt = now.AddDays(14)
-            };
-            await _meetingsRepository.AddInvitationAsync(invitation, cancellationToken);
-            await _meetingsRepository.SaveChangesAsync(cancellationToken);
+                await emailSender.SendAsync(email, cancellationToken);
+                emailSent = true;
+            }
+            else
+            {
+                try
+                {
+                    await emailSender.SendAsync(email, cancellationToken);
+                    emailSent = true;
+                }
+                catch (Exception ex) { emailError = ex.Message; }
+            }
         }
-        var baseUrl = (_configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app").TrimEnd('/');
-        return $"{baseUrl}/agendar/{invitation.Token}";
+
+        string? fallbackUrl = null;
+        if (sendWhatsApp)
+        {
+            if (whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
+            {
+                if (channel == "whatsapp")
+                {
+                    // When the Cloud API is configured the message is sent by the API;
+                    // otherwise the admin UI opens wa.me with the same text.
+                    await whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{body}", cancellationToken);
+                    whatsappSent = true;
+                }
+                else
+                {
+                    try
+                    {
+                        await whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{body}", cancellationToken);
+                        whatsappSent = true;
+                    }
+                    catch (Exception ex) { whatsappError = ex.Message; }
+                }
+            }
+            if (!whatsappSent)
+                fallbackUrl = LeadBookingLinks.WaMeFallback(lead.Phone, subject, body);
+        }
+
+        return new LeadDeliveryResult(emailSent, whatsappSent, emailError, whatsappError, fallbackUrl);
     }
 }
 
@@ -343,22 +481,16 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
             return Result.Failure<LeadDto>(LeadsError.NotResponded);
 
         var subject = lead.ResponseSubject ?? $"Cotización GELYX Labs - {lead.ProjectType ?? lead.Service ?? "desarrollo"}";
-        if (command.Channel == "email")
-        {
-            await _emailSender.SendAsync(new EmailMessage(lead.Email, subject,
-                EmailLayout.Wrap(subject, QuoteTemplateBuilder.ToHtml(lead.ResponseBody)), "es"), cancellationToken);
-        }
-        else if (command.Channel == "whatsapp" && _whatsAppSender.IsConfigured && !string.IsNullOrWhiteSpace(lead.Phone))
-        {
-            await _whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{lead.ResponseBody}", cancellationToken);
-        }
+        var delivery = await LeadMessageDelivery.SendAsync(_emailSender, _whatsAppSender, lead, subject, lead.ResponseBody, command.Channel, cancellationToken);
+        if (command.Channel == "both" && !delivery.EmailSent && !delivery.WhatsAppSent)
+            return Result.Failure<LeadDto>(LeadsError.DeliveryFailed);
 
         lead.ResponseChannel = command.Channel;
         await _repository.AddActivityAsync(new LeadActivity
         {
             LeadId = lead.Id,
             Type = "quote_resent",
-            Description = $"Cotización reenviada por {command.Channel}"
+            Description = delivery.Describe($"Cotización reenviada por {command.Channel}")
         }, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
         await _auditLogger.LogAsync("lead.quote_resent", "lead", lead.Id.ToString(),
@@ -366,7 +498,7 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
 
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The resent lead could not be loaded.");
-        return Result.Success(dto);
+        return Result.Success(dto with { WhatsAppSentByApi = delivery.WhatsAppSent || command.Channel == "whatsapp" && _whatsAppSender.IsConfigured, WhatsAppFallbackUrl = delivery.WhatsAppFallbackUrl });
     }
 }
 

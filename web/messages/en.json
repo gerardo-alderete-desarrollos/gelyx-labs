@@ -63,7 +63,9 @@
     "two_factor_setup_failed": "Two-factor authentication could not be configured.",
     "payment_plan_locked": "The payment plan already has registered receipts and cannot be regenerated.",
     "payment_plan_invalid": "The payment plan is not valid. Check the percentages.",
-    "payment_milestone_not_found": "The payment milestone was not found."
+    "payment_milestone_not_found": "The payment milestone was not found.",
+    "lead_booking_unavailable": "The scheduling link could not be generated.",
+    "lead_delivery_failed": "The message could not be delivered through any channel."
   },
   "errorBoundary": {
     "title": "Something went wrong",
@@ -647,7 +649,31 @@
   },
   "leads": {
     "metadata": "Leads",
-    "title": "Leads"
+    "title": "Leads",
+    "bookingLinkTitle": "Meeting scheduling link",
+    "bookingLinkDescription": "Send the client a message with the direct link to pick a date and time, by email and WhatsApp.",
+    "sendBookingLink": "Send link (email + WhatsApp)",
+    "sendBookingLinkConfirm": "Send the scheduling link by email and WhatsApp?",
+    "sending": "Sending…",
+    "bookingLinkSent": "Link sent via {channels}",
+    "bookingLinkError": "Could not send the scheduling link",
+    "channelEmail": "email",
+    "channelWhatsApp": "WhatsApp",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "openWhatsApp": "Open WhatsApp",
+    "sendBoth": "Send by email and WhatsApp",
+    "sentBoth": "Email and WhatsApp sent",
+    "resentBoth": "Quote resent by email and WhatsApp",
+    "sentEmail": "Email sent",
+    "resentEmail": "Quote resent",
+    "sentWhatsAppFallback": "WhatsApp opened and lead marked as responded",
+    "respondError": "Could not send the response",
+    "resendConfirm": "Resend the quote via {channel}?",
+    "channelLabelEmail": "email",
+    "channelLabelWhatsApp": "WhatsApp",
+    "channelLabelBoth": "email and WhatsApp",
+    "respondedVia": "Sent on {date} via {channel}."
   },
   "projects": {
     "metadata": "Projects",
