@@ -1,3 +1,5 @@
+using GelyxLabs.Application.Abstractions.Settings;
+using Microsoft.Extensions.Configuration;
 using GelyxLabs.Application.Features.ClientProjects;
 using GelyxLabs.Domain.Entities;
 using NSubstitute;
@@ -41,7 +43,9 @@ public sealed class PublicContractHandlerTests
         repository.GetMilestonesByQuoteAsync(quote.Id, Arg.Any<CancellationToken>()).Returns(new List<PaymentMilestone>());
         repository.GetSignaturesAsync(quote.Id, Arg.Any<CancellationToken>()).Returns(new List<QuoteSignature>());
 
-        var handler = new GetPublicContractHandler(repository);
+        var settings = Substitute.For<IAppSettingsService>();
+        settings.GetAsync("payments.bankName", Arg.Any<CancellationToken>()).Returns(new AppSettingValue("payments.bankName", "\"BBVA\"", "string", DateTimeOffset.UtcNow, null));
+        var handler = new GetPublicContractHandler(repository, settings, Substitute.For<IConfiguration>());
         var result = await handler.Handle(new GetPublicContractQuery("tok"), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -50,6 +54,10 @@ public sealed class PublicContractHandlerTests
         Assert.Contains("Acme", result.Value.Html);
         Assert.Contains("Diseno", result.Value.Html);
         Assert.Contains("GLX-P-2026-0001", result.Value.Html);
+        Assert.Contains("Anexo informativo", result.Value.Html);
+        Assert.Contains("Banco: BBVA", result.Value.Html);
+        Assert.Contains("+52 56 6507 6883", result.Value.Html);
+        Assert.Contains("no forma parte de la huella", result.Value.Html);
     }
 
     [Fact]
@@ -58,7 +66,7 @@ public sealed class PublicContractHandlerTests
         var repository = Substitute.For<IFinalQuotesRepository>();
         repository.FindFinalQuoteByTokenAsync("missing", Arg.Any<CancellationToken>()).Returns((FinalQuote?)null);
 
-        var handler = new GetPublicContractHandler(repository);
+        var handler = new GetPublicContractHandler(repository, Substitute.For<IAppSettingsService>(), Substitute.For<IConfiguration>());
         var result = await handler.Handle(new GetPublicContractQuery("missing"), CancellationToken.None);
 
         Assert.True(result.IsFailure);

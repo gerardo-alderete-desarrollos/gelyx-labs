@@ -8,7 +8,7 @@ namespace GelyxLabs.UnitTests;
 
 public sealed class ContractTextTests
 {
-    private static FinalQuote CreateQuote() => new()
+    private static FinalQuote CreateQuote(DateTimeOffset? deliveryAt = null) => new()
     {
         Id = Guid.NewGuid(),
         ClientProjectId = Guid.NewGuid(),
@@ -21,7 +21,7 @@ public sealed class ContractTextTests
         DepositAmount = 5800m,
         Conditions = "Condiciones particulares",
         ItemsJson = "[{\"concept\":\"Diseno\",\"quantity\":1,\"unitPrice\":10000}]",
-        EstimatedDeliveryAt = DateTimeOffset.UtcNow.AddDays(30)
+        EstimatedDeliveryAt = deliveryAt ?? DateTimeOffset.UtcNow.AddDays(30)
     };
 
     private static ContractData CreateData(FinalQuote quote, LeadQuoteDto? leadQuote, bool withSupport)
@@ -91,5 +91,36 @@ public sealed class ContractTextTests
 
         Assert.Contains("plan de soporte «Soporte Pro»", html);
         Assert.DoesNotContain("90 días naturales", html);
+    }
+
+    [Fact]
+    public void Build_IncludesInformationalAnnexWithoutAffectingDocumentHash()
+    {
+        var quote = CreateQuote();
+        var data = CreateData(quote, null, false) with
+        {
+            BankLines = ["Banco: BBVA", "CLABE: 012345678901234567"],
+            PrivacyUrl = "https://gelyxs-labs.vercel.app/privacidad",
+            ContactWhatsapp = "+52 56 6507 6883"
+        };
+        var hashBefore = FinalQuoteText.DocumentHash(quote);
+        var html = ContractText.Build(data);
+
+        Assert.Contains("Anexo informativo", html);
+        Assert.Contains("Banco: BBVA", html);
+        Assert.Contains("CLABE: 012345678901234567", html);
+        Assert.Contains("https://gelyxs-labs.vercel.app/privacidad", html);
+        Assert.Contains("no forma parte de la huella", html);
+        Assert.Equal(hashBefore, FinalQuoteText.DocumentHash(quote));
+    }
+
+    [Fact]
+    public void DocumentHash_CoversEstimatedDeliveryDate()
+    {
+        var quote = CreateQuote();
+        var hash = FinalQuoteText.DocumentHash(quote);
+        var changed = FinalQuoteText.DocumentHash(CreateQuote(quote.EstimatedDeliveryAt!.Value.AddDays(1)));
+
+        Assert.NotEqual(hash, changed);
     }
 }

@@ -5,6 +5,7 @@ using GelyxLabs.Application.Abstractions.Cqrs;
 using GelyxLabs.Application.Abstractions.Email;
 using GelyxLabs.Application.Features.Catalog;
 using GelyxLabs.Application.Features.Notifications;
+using GelyxLabs.Application.Features.GelyxAi;
 using GelyxLabs.Domain.Common;
 using GelyxLabs.Domain.Entities;
 using Microsoft.Extensions.Configuration;
@@ -422,14 +423,14 @@ internal static class LeadMessageDelivery
                 {
                     // When the Cloud API is configured the message is sent by the API;
                     // otherwise the admin UI opens wa.me with the same text.
-                    await whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{body}", cancellationToken);
+                    await whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{WhatsAppText.ToPlainText(body)}", cancellationToken);
                     whatsappSent = true;
                 }
                 else
                 {
                     try
                     {
-                        await whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{body}", cancellationToken);
+                        await whatsAppSender.SendTextAsync(lead.Phone, $"{subject}\n\n{WhatsAppText.ToPlainText(body)}", cancellationToken);
                         whatsappSent = true;
                     }
                     catch (Exception ex) { whatsappError = ex.Message; }

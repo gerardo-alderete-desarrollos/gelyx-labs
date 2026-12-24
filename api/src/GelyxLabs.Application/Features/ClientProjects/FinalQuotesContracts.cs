@@ -62,7 +62,8 @@ public sealed record PublicQuoteDto(
     IReadOnlyList<string> BankLines,
     IReadOnlyList<PaymentMilestoneDto> Milestones,
     bool CanClientReject = false,
-    string? RejectionReason = null);
+    string? RejectionReason = null,
+    DateTimeOffset? EstimatedDeliveryAt = null);
 
 public sealed record ReceiptDto(Guid Id, Guid ClientProjectId, Guid? FinalQuoteId, Guid? MilestoneId, decimal Amount, string? Reference, string? Link, string Status, DateTimeOffset ReceivedAt, DateTimeOffset? VerifiedAt);
 

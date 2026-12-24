@@ -257,7 +257,8 @@ public sealed class SendWhatsAppOutboundHandler(IGelyxAiRepository repository, I
         if (conversation?.LastInboundAt is { } lastInbound && DateTimeOffset.UtcNow - lastInbound > TimeSpan.FromHours(24))
             return Result.Failure<string?>(GelyxAiError.WhatsAppWindowClosed);
 
-        var providerMessageId = await sender.SendTextAsync(payload.To, payload.Text, cancellationToken);
+        // WhatsApp does not render markdown; strip it before sending.
+        var providerMessageId = await sender.SendTextAsync(payload.To, WhatsAppText.ToPlainText(payload.Text), cancellationToken);
         return Result.Success(providerMessageId);
     }
 }
