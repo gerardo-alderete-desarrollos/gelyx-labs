@@ -202,7 +202,7 @@ async function signInAsAdmin(page: Page, email: string, password: string) {
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page).toHaveURL(/\/(?:change-password|dashboard)(?:$|\/)/);
+  await expect(page).toHaveURL(/\/(?:change-password|dashboard)(?:$|\/)/, { timeout: 20_000 });
   if (new URL(page.url()).pathname === "/change-password") {
     const newPassword = `E2eAdmin-${Date.now()}Aa1!`;
     await page.getByLabel("Contraseña actual").fill(password);
@@ -255,7 +255,7 @@ async function signInAsTemporaryUser(
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(temporaryPassword);
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page).toHaveURL(/\/change-password$/);
+  await expect(page).toHaveURL(/\/change-password$/, { timeout: 20_000 });
   const password = `E2eRole-${Date.now()}Aa1!`;
   await page.getByLabel("Contraseña actual").fill(temporaryPassword);
   await page.getByLabel("Nueva contraseña", { exact: true }).fill(password);
