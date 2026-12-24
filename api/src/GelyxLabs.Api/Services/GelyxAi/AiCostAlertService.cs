@@ -54,7 +54,10 @@ public sealed class AiCostAlertService : BackgroundService
         var repository = scope.ServiceProvider.GetRequiredService<IGelyxAiRepository>();
         var notifications = scope.ServiceProvider.GetRequiredService<INotificationService>();
         var workspaceId = await workspace.GetWorkspaceIdAsync(cancellationToken);
-        var metrics = await repository.GetAiMetricsAsync(workspaceId, DateTimeOffset.UtcNow.Date, cancellationToken);
+        // Npgsql requires a zero offset for timestamptz parameters; DateTimeOffset.UtcNow.Date
+        // yields a DateTime with Unspecified kind that would pick up the machine's local offset.
+        var since = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        var metrics = await repository.GetAiMetricsAsync(workspaceId, since, cancellationToken);
         if (metrics.EstimatedCostUsd < threshold) return;
 
         await notifications.NotifyAsync(new NotificationRequest(
