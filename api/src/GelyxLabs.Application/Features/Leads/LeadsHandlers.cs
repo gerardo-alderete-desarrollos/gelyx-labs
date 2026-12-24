@@ -220,7 +220,7 @@ public sealed class RespondLeadHandler : ICommandHandler<RespondLeadCommand, Lea
         await _auditLogger.LogAsync("lead.responded", "lead", lead.Id.ToString(), new Dictionary<string, object?> { ["leadId"] = lead.Id, ["channel"] = command.Channel }, cancellationToken);
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The responded lead could not be loaded.");
-        return Result.Success(dto with { WhatsAppSentByApi = delivery.WhatsAppSent || command.Channel == "whatsapp" && _whatsAppSender.IsConfigured, WhatsAppFallbackUrl = delivery.WhatsAppFallbackUrl });
+        return Result.Success(dto with { WhatsAppSentByApi = delivery.WhatsAppSent, WhatsAppFallbackUrl = delivery.WhatsAppFallbackUrl });
     }
 }
 
@@ -499,7 +499,7 @@ public sealed class ResendLeadQuoteHandler : ICommandHandler<ResendLeadQuoteComm
 
         var dto = await _repository.GetLeadAsync(lead.Id, cancellationToken)
             ?? throw new InvalidOperationException("The resent lead could not be loaded.");
-        return Result.Success(dto with { WhatsAppSentByApi = delivery.WhatsAppSent || command.Channel == "whatsapp" && _whatsAppSender.IsConfigured, WhatsAppFallbackUrl = delivery.WhatsAppFallbackUrl });
+        return Result.Success(dto with { WhatsAppSentByApi = delivery.WhatsAppSent, WhatsAppFallbackUrl = delivery.WhatsAppFallbackUrl });
     }
 }
 
