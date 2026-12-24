@@ -297,6 +297,29 @@ public sealed class LeadsBusinessRulesTests
         await whatsAppSender.Received(1).SendTextAsync("5562300984", Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Respond_BothChannels_WhenWhatsAppApiConfiguredButFails_KeepsFallbackUrl()
+    {
+        var leads = Substitute.For<ILeadsRepository>();
+        var emailSender = Substitute.For<IEmailSender>();
+        var whatsAppSender = Substitute.For<GelyxLabs.Application.Abstractions.Messaging.IWhatsAppSender>();
+        whatsAppSender.IsConfigured.Returns(true);
+        whatsAppSender.SendTextAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<string?>(new InvalidOperationException("boom")));
+        var audit = Substitute.For<IAuditLogger>();
+        var lead = new Lead { Name = "Ana", Email = "ana@example.com", Phone = "5562300984" };
+        leads.FindByIdAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(lead);
+        leads.GetLeadAsync(lead.Id, Arg.Any<CancellationToken>()).Returns(BuildDto(lead));
+
+        var handler = new RespondLeadHandler(leads, emailSender, audit, whatsAppSender);
+        var result = await handler.Handle(new RespondLeadCommand(lead.Id, "both", "Asunto", "Cuerpo"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value!.WhatsAppSentByApi);
+        Assert.NotNull(result.Value.WhatsAppFallbackUrl);
+        Assert.StartsWith("https://wa.me/525562300984", result.Value.WhatsAppFallbackUrl);
+    }
+
     private static LeadDto BuildDto(Lead lead) => new(
         lead.Id, lead.Name, lead.Email, lead.Phone, lead.Company, lead.Service, lead.Budget, lead.Message,
         lead.Status, lead.Notes, lead.CreatedAt, lead.ContactedAt, lead.RespondedAt, lead.ResponseChannel,
