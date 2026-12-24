@@ -19,7 +19,10 @@ public sealed record ContractData(
     bool AnnualSupport,
     string? CompanyRfc,
     string ContactEmail,
-    DateTimeOffset GeneratedAt);
+    DateTimeOffset GeneratedAt,
+    IReadOnlyList<string>? BankLines = null,
+    string? PrivacyUrl = null,
+    string? ContactWhatsapp = null);
 
 /// <summary>
 /// Renders the service contract that accompanies the final quote: parties, scope,
@@ -218,11 +221,43 @@ public static class ContractText
         sb.AppendLine("  </div>");
         sb.AppendLine("  </div>");
         sb.AppendLine();
+        sb.Append(Annex(data));
+        sb.AppendLine();
         sb.Append($"<p class=\"foot\">Documento generado automáticamente a partir de la cotización final {E(quote.Folio)} (v{quote.Version}). Huella del documento: {E(quote.DocumentHash)} · Generado: {Date(data.GeneratedAt)}.</p>");
         sb.AppendLine();
         sb.Append("</body>");
         sb.AppendLine("</html>");
         sb.AppendLine();
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Informational annex: operational details that are deliberately excluded from the
+    /// signature document hash, so bank/contact changes never invalidate a signed contract.
+    /// </summary>
+    private static string Annex(ContractData data)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("<h2 class=\"annex\">Anexo informativo</h2>");
+        sb.Append("<p class=\"muted\">Este anexo es únicamente informativo, no modifica las cláusulas del contrato y <strong>no forma parte de la huella del documento firmado</strong>.</p>");
+        sb.AppendLine();
+        if (data.BankLines is { Count: > 0 })
+        {
+            sb.Append("<p><strong>Datos para transferencia (SPEI):</strong></p>");
+            sb.Append("<ul>");
+            foreach (var line in data.BankLines) sb.AppendLine($"  <li>{E(line)}</li>");
+            sb.AppendLine("  </ul>");
+            sb.AppendLine();
+        }
+        sb.Append("<p><strong>Contacto y canales de atención:</strong> ");
+        sb.Append(E(data.ContactEmail));
+        if (!string.IsNullOrWhiteSpace(data.ContactWhatsapp)) sb.Append($" · WhatsApp {E(data.ContactWhatsapp)}");
+        sb.Append(".</p>");
+        sb.AppendLine();
+        if (!string.IsNullOrWhiteSpace(data.PrivacyUrl))
+            sb.Append($"<p><strong>Aviso de privacidad:</strong> {E(data.PrivacyUrl)}</p>");
+        sb.AppendLine();
+        sb.Append("<p class=\"muted\">Cualquier cambio de datos bancarios o de contacto se notificará por correo y en el portal del cliente; la información vigente se muestra también en la página de la cotización.</p>");
         return sb.ToString();
     }
 
@@ -289,6 +324,7 @@ public static class ContractText
           .box { border: 1px solid #ccc; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
           .signatures { display: flex; gap: 40px; margin-top: 40px; }
           .signatures div { flex: 1; border-top: 1px solid #333; padding-top: 6px; text-align: center; }
+          .annex { margin-top: 24px; border-top: 1px dashed #aaa; padding-top: 10px; }
           .foot { margin-top: 28px; font-size: 10px; color: #666; word-break: break-all; }
           @media print {
             body { margin: 0; max-width: none; font-size: 11.5px; }

@@ -24,7 +24,9 @@ internal static class FinalQuoteText
 
     public static string DocumentHash(FinalQuote quote)
     {
-        var canonical = $"{quote.ClientProjectId}|{quote.Version}|{quote.ItemsJson}|{quote.Subtotal:0.00}|{quote.Tax:0.00}|{quote.Total:0.00}|{quote.DepositAmount:0.00}|{quote.Conditions}";
+        // The informational annex (bank lines, contact details, privacy link) is intentionally excluded:
+        // it is operational information that can change without altering the signed agreement.
+        var canonical = $"{quote.ClientProjectId}|{quote.Version}|{quote.ItemsJson}|{quote.Subtotal:0.00}|{quote.Tax:0.00}|{quote.Total:0.00}|{quote.DepositAmount:0.00}|{quote.Conditions}|{quote.EstimatedDeliveryAt:O}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }
 
@@ -407,30 +409,28 @@ public sealed class GetPublicQuoteHandler : IQueryHandler<GetPublicQuoteQuery, P
             bankLines,
             milestones.Select(FinalQuoteText.MapMilestone).ToArray(),
             quote.Status == FinalQuoteStatuses.Sent,
-            quote.RejectionReason));
+            quote.RejectionReason,
+            quote.EstimatedDeliveryAt));
     }
 }
 
-public sealed class GetPublicContractHandler : IQueryHandler<GetPublicContractQuery, PublicContractDto>
+public sealed class GetPublicContractHandler(IFinalQuotesRepository repository, IAppSettingsService settings, IConfiguration configuration)
+    : IQueryHandler<GetPublicContractQuery, PublicContractDto>
 {
-    private readonly IFinalQuotesRepository _repository;
-
-    public GetPublicContractHandler(IFinalQuotesRepository repository)
-    {
-        _repository = repository;
-    }
+    private const string PublicWhatsapp = "+52 56 6507 6883";
 
     public async Task<Result<PublicContractDto>> Handle(GetPublicContractQuery query, CancellationToken cancellationToken)
     {
-        var quote = await _repository.FindFinalQuoteByTokenAsync(query.Token, cancellationToken);
+        var quote = await repository.FindFinalQuoteByTokenAsync(query.Token, cancellationToken);
         if (quote is null) return Result.Failure<PublicContractDto>(FinalQuotesError.QuoteNotFound);
         if (FinalQuoteText.IsTokenExpired(quote, DateTimeOffset.UtcNow)) return Result.Failure<PublicContractDto>(FinalQuotesError.TokenExpired);
-        var project = await _repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
-        var lead = project?.LeadId is null ? null : await _repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
+        var project = await repository.FindProjectAsync(quote.ClientProjectId, cancellationToken);
+        var lead = project?.LeadId is null ? null : await repository.FindLeadAsync(project.LeadId.Value, cancellationToken);
         var leadQuote = lead is null ? null : QuoteTemplateBuilder.ParseQuote(lead.QuoteJson);
-        var milestones = await _repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
-        var signatures = await _repository.GetSignaturesAsync(quote.Id, cancellationToken);
+        var milestones = await repository.GetMilestonesByQuoteAsync(quote.Id, cancellationToken);
+        var signatures = await repository.GetSignaturesAsync(quote.Id, cancellationToken);
         var clientRfc = signatures.FirstOrDefault(s => s.SignerType == "client")?.SignerRfc;
+        var bankLines = await FinalQuoteText.BankLinesAsync(settings, cancellationToken);
         var data = new ContractData(
             Quote: quote,
             Milestones: milestones,
@@ -443,7 +443,10 @@ public sealed class GetPublicContractHandler : IQueryHandler<GetPublicContractQu
             AnnualSupport: leadQuote?.AnnualSupport ?? false,
             CompanyRfc: null,
             ContactEmail: ContractText.CompanyEmail,
-            GeneratedAt: DateTimeOffset.UtcNow);
+            GeneratedAt: DateTimeOffset.UtcNow,
+            BankLines: bankLines,
+            PrivacyUrl: $"{((configuration["Web:PublicBaseUrl"] ?? "https://gelyxs-labs.vercel.app")).TrimEnd('/')}/privacidad",
+            ContactWhatsapp: PublicWhatsapp);
         return Result.Success(new PublicContractDto(ContractText.Build(data)));
     }
 }
@@ -533,7 +536,7 @@ public sealed class SignClientQuoteHandler : ICommandHandler<SignClientQuoteComm
         return Result.Success(new PublicQuoteDto(project?.Name ?? "Proyecto", quote.Status, quote.ItemsJson, quote.Subtotal, quote.Tax,
             quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             (await _repository.GetSignaturesAsync(quote.Id, cancellationToken)).Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-            false, false, bankLines, milestones.Select(FinalQuoteText.MapMilestone).ToArray()));
+            false, false, bankLines, milestones.Select(FinalQuoteText.MapMilestone).ToArray(), EstimatedDeliveryAt: quote.EstimatedDeliveryAt));
     }
 }
 
@@ -761,7 +764,7 @@ public sealed class RejectFinalQuoteHandler : ICommandHandler<RejectFinalQuoteCo
         return Result.Success(new PublicQuoteDto(project?.Name ?? "Proyecto", quote.Status, quote.ItemsJson, quote.Subtotal, quote.Tax,
             quote.Total, quote.DepositAmount, quote.Conditions, quote.DocumentHash,
             signatures.Select(SaveFinalQuoteHandler.MapSignature).ToArray(),
-            false, false, [], milestones.Select(FinalQuoteText.MapMilestone).ToArray(), false, quote.RejectionReason));
+            false, false, [], milestones.Select(FinalQuoteText.MapMilestone).ToArray(), false, quote.RejectionReason, quote.EstimatedDeliveryAt));
     }
 }
 

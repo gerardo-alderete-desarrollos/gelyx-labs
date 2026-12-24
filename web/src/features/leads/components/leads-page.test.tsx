@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadsPage } from "./leads-page";
 
+const bookingUrl = "https://gelyxs-labs.vercel.app/agendar/tok-123";
+
 const baseLead = {
   id: "11111111-1111-4111-8111-111111111111",
   name: "Gerardo Alderete Flores",
@@ -13,11 +15,10 @@ const baseLead = {
   respondedAt: "2026-12-23T22:41:35Z",
   responseChannel: "whatsapp",
   responseSubject: "Cotización GELYX Labs - desarrollo",
-  responseBody: "[Incluye aquí la propuesta / precio / alcance]",
+  responseBody: "Hola Gerardo,\n\nElige el día y la hora aquí: " + bookingUrl,
   createdAt: "2026-12-23T22:30:20Z",
 };
 
-const bookingUrl = "https://gelyxs-labs.vercel.app/agendar/tok-123";
 let lead: Omit<typeof baseLead, "respondedAt" | "responseChannel"> & { respondedAt?: string | null; responseChannel?: string | null } = baseLead;
 
 describe("LeadsPage", () => {
