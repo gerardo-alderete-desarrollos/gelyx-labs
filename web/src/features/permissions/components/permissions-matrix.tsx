@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/features/auth/components/can";
-import { useSession } from "@/features/auth/hooks/use-session";
+import { sessionQueryKey, useSession } from "@/features/auth/hooks/use-session";
 import { getPermissionsMatrix, saveRolePermissions } from "@/features/permissions/services/permissions.service";
 import type { PermissionsMatrixData } from "@/features/permissions/schemas/permissions.schema";
 import { useTranslations } from "next-intl";
@@ -92,7 +92,7 @@ export function PermissionsMatrix({ focusedRoleId }: Readonly<{ focusedRoleId?: 
       }
       setDraftOverride(null);
       await queryClient.invalidateQueries({ queryKey: ["permissions"] });
-      await queryClient.invalidateQueries({ queryKey: ["session"] });
+      await queryClient.invalidateQueries({ queryKey: sessionQueryKey });
       notify.success(t("saved"));
       setConfirming(false);
     } catch (error) {

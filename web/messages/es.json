@@ -546,7 +546,8 @@
   "modules": {
     "metadata": "Módulos",
     "title": "Módulos",
-    "description": "Descripción ({locale})",
+    "description": "Administra los módulos del sistema y su visibilidad en el menú.",
+    "descriptionLabel": "Descripción ({locale})",
     "loading": "Cargando módulos",
     "loadError": "No se pudieron cargar los módulos.",
     "nameColumn": "Nombre",

@@ -91,10 +91,14 @@ describe("fetchBff", () => {
   });
 
   describe("duplicados idénticos", () => {
-    it("mismetas idénticas comparten la misma promesa", () => {
+    it("mismetas idénticas comparten la solicitud pero permiten leer el cuerpo por separado", async () => {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
       const promise1 = fetchBff("/api/test", { method: "GET" });
       const promise2 = fetchBff("/api/test", { method: "GET" });
-      expect(promise1).toBe(promise2);
+      const [response1, response2] = await Promise.all([promise1, promise2]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(await response1.json()).toEqual({ ok: true });
+      expect(await response2.json()).toEqual({ ok: true });
     });
 
     it("mutaciones diferentes no se deduplican", () => {

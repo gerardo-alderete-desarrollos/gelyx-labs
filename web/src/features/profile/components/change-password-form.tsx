@@ -47,7 +47,6 @@ export function ChangePasswordForm() {
       channel.postMessage("password-changed");
       channel.close();
       router.replace("/login?reason=password-changed");
-      router.refresh();
     } catch {
       setServerError(t("connectionError"));
       return;

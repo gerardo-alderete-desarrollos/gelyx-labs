@@ -74,5 +74,6 @@ export function fetchBff(path: string, init: ClientRequestOptions = {}): Promise
     });
 
   if (key) inFlight.set(key, request);
-  return request;
+  // Every caller receives its own clone so concurrent consumers can each read the body.
+  return request.then((response) => response.clone());
 }
