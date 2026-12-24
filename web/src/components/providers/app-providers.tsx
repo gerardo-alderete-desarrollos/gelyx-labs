@@ -38,14 +38,12 @@ export function AppProviders({
     const handleExpired = () => {
       queryClient.clear();
       router.replace("/login?reason=session-expired");
-      router.refresh();
     };
     const handleMessage = (event: MessageEvent<unknown>) => {
       if (event.data === "logout" || event.data === "password-changed") {
         queryClient.clear();
         const reason = event.data === "password-changed" ? "password-changed" : "signed-out";
         router.replace(`/login?reason=${reason}`);
-        router.refresh();
       }
     };
     window.addEventListener("gelyx-labs:session-expired", handleExpired);

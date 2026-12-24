@@ -546,7 +546,8 @@
   "modules": {
     "metadata": "Modules",
     "title": "Modules",
-    "description": "Description ({locale})",
+    "description": "Manage system modules and their visibility in the menu.",
+    "descriptionLabel": "Description ({locale})",
     "loading": "Loading modules",
     "loadError": "Could not load the modules.",
     "nameColumn": "Name",

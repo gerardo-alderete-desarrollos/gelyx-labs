@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { sessionQueryKey } from "@/features/auth/hooks/use-session";
 import { ModuleFormDialog } from "@/features/modules/components/module-form-dialog";
 import { useModules } from "@/features/modules/hooks/use-modules";
 import type { ManagedModule } from "@/features/modules/schemas/modules.schema";
@@ -31,7 +32,7 @@ export function ModulesPage() {
   const [editingModule, setEditingModule] = useState<ManagedModule | null>(null);
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ["modules"] });
-    await queryClient.invalidateQueries({ queryKey: ["session"] });
+    await queryClient.invalidateQueries({ queryKey: sessionQueryKey });
     router.refresh();
   };
   const updateMutation = useMutation({

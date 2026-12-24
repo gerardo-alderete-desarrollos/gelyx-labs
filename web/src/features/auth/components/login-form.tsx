@@ -50,10 +50,11 @@ export function LoginForm({
     mutationFn: login,
     onSuccess: (session) => {
       if ("twoFactorRequired" in session) { setTwoFactorToken(session.twoFactorToken); return; }
+      // router.replace already fetches a fresh RSC payload; an immediate refresh of the
+      // current /login route can override the navigation and bounce back to /login.
       router.replace(
         session.mustChangePassword ? "/change-password" : safeReturnUrl(returnUrl),
       );
-      router.refresh();
     },
   });
   const {
@@ -88,7 +89,7 @@ export function LoginForm({
     const response = await fetch("/api/auth/login/2fa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ twoFactorToken, code: twoFactorCode }) });
     if (!response.ok) { const body = await response.json().catch(() => null) as { code?: string } | null; throw new Error(body?.code ?? "generic"); }
     const session = await response.json() as { mustChangePassword: boolean };
-    router.replace(session.mustChangePassword ? "/change-password" : safeReturnUrl(returnUrl)); router.refresh();
+    router.replace(session.mustChangePassword ? "/change-password" : safeReturnUrl(returnUrl));
   }
 
   if (twoFactorToken) return <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void submitTwoFactor().catch(() => {}); }}><p className="text-sm text-muted-foreground">{t("twoFactorDescription")}</p><div className="space-y-2"><FieldLabel htmlFor="two-factor-login-code">{t("twoFactorCode")}</FieldLabel><Input id="two-factor-login-code" autoComplete="one-time-code" inputMode="numeric" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} /></div><Button className="h-11 w-full" type="submit">{t("twoFactorSubmit")}</Button></form>;

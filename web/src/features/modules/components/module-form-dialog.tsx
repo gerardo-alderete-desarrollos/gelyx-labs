@@ -74,8 +74,8 @@ export function ModuleFormDialog({
                 {form.formState.errors.translations?.[index]?.name && <span role="alert" className="text-destructive">{validation(form.formState.errors.translations[index]?.name?.message ?? "requiredModuleName")}</span>}
               </label>
               <label className="block space-y-1.5 text-sm">
-                <span>{t("description", { locale: t(`locale.${locale}`) })}</span>
-                <textarea aria-label={t("description", { locale: t(`locale.${locale}`) })} rows={3} className="w-full rounded-lg border border-input bg-background px-3 py-2" {...form.register(`translations.${index}.description`)} />
+                <span>{t("descriptionLabel", { locale: t(`locale.${locale}`) })}</span>
+                <textarea aria-label={t("descriptionLabel", { locale: t(`locale.${locale}`) })} rows={3} className="w-full rounded-lg border border-input bg-background px-3 py-2" {...form.register(`translations.${index}.description`)} />
                 {form.formState.errors.translations?.[index]?.description && <span role="alert" className="text-destructive">{validation(form.formState.errors.translations[index]?.description?.message ?? "moduleDescriptionTooLong")}</span>}
               </label>
             </fieldset>

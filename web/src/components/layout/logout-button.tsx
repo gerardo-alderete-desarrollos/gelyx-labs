@@ -30,7 +30,6 @@ export function LogoutButton() {
     channel.postMessage("logout");
     channel.close();
     router.replace(response.ok ? "/login?reason=signed-out" : "/login?reason=logout-failed");
-    router.refresh();
   }
 
   return (
